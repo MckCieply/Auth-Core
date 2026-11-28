@@ -8767,7 +8767,8 @@ more screenshot of `start-uk-375-footer`.
 - [ ] **Step 11: Accessibility (criterion 14)**
 
 1. **axe (owner's yes first):** the download is the npm package `axe-core` (one tarball from registry.npmjs.org, about 0.5 MB; the
-   version is the one `npm view axe-core version` prints, named in the report). After the yes:
+   version is the one `npm view axe-core version` prints, named in the report). If `.claude/run-state.md` records the owner's yes
+   for downloading `axe-core`, go on; otherwise ask the owner and stop until the answer. After the yes:
 
 ```bash
 AXE="$V/axe"
