@@ -19,7 +19,7 @@ restores it.
 | 9 | `confirm` after a punctuation edit, no translation touched | [Task 15] Step 5 (verifier) |
 | 10 | Every page in six paths, `html lang`, five footer links without JavaScript | [Task 8] `language links: from each Start page, the other five Start pages`, `language links: from each inner page, the same page in the other five`, `language links: each link carries the label and lang of its locale; the site list gives every other locale`; [Task 15] Step 6 (`read-dist.mjs`, `curl`) |
 | 11 | Binding note in `de`, `fr`, `es`, `uk` on License and Pricing only | [Task 11] `binding note: License and Pricing in the binding locales, with both links`, `binding note: none in English and Polish, and none on other pages`; [Task 12] `binding note: the real catalogs of the binding locales`; [Task 15] Step 6 |
-| 12 | Cyrillic in the chosen font, Latin in Space Grotesk | [Task 13] Step 11 and [Task 15] Step 7 (canvas widths and `document.fonts.check`) |
+| 12 | Cyrillic in Manrope, Latin in Space Grotesk | [Task 13] Step 7 and [Task 15] Step 7 (canvas widths and `document.fonts.check`) |
 | 13 | No other host, no cookie | [Task 15] Step 8 (dist scan, `set-cookie`, network log) |
 | 14 | `axe` clean on Start, Pricing, Comparison of four locales, both themes | [Task 15] Step 11 (24 runs, after the owner's yes; touch targets) |
 | 15 | First `/translate` run green, owner's yes | [Task 12] Steps 2-4 and 8 (`i18n check: ok`, the lock count); [Task 15] Step 12.1 |

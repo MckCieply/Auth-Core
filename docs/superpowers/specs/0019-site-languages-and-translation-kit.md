@@ -421,9 +421,9 @@ the six files.
 Space Grotesk has no Cyrillic subset (it ships latin, latin-ext and vietnamese), so Ukrainian text would fall back to
 a system font. A second family is added for Cyrillic only: its `cyrillic` subset files for weights 400, 500 and 700,
 pinned exactly in `site/package.json`, placed after Space Grotesk in the font stack, so Latin letters keep Space
-Grotesk and only Cyrillic letters use it. Candidates: `@fontsource/manrope` and `@fontsource/onest` (both have
-`cyrillic` and `cyrillic-ext`). The owner picks from screenshots of the Ukrainian Start page in both, at 1440 px, dark
-theme. IBM Plex Mono has Cyrillic already.
+Grotesk and only Cyrillic letters use it. The family is Manrope (`@fontsource/manrope`): the owner left the choice
+between Manrope and Onest to the plan (2026-11-28), and the plan took the smaller package. IBM Plex Mono has Cyrillic
+already.
 
 #### Prebuild and workflow
 
@@ -544,7 +544,7 @@ theme. IBM Plex Mono has Cyrillic already.
 
 ## Open questions for the owner
 
-1. **The Cyrillic font:** Manrope or Onest, from the screenshots (during implementation).
+None. (The Cyrillic font, open here before, is Manrope: the owner left the choice to the plan, 2026-11-28.)
 
 ## Verification notes (for the local verifiers)
 

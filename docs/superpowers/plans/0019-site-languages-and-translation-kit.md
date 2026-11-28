@@ -81,7 +81,7 @@ never by the build.
 
 Node 24.19.0 (ES modules, `node:test`, `node:crypto`, `node:child_process` for `git cat-file` only), no npm dependency in `tools/i18n/`.
 The site as in plan 0018: Astro 7.4.13, `@astrojs/starlight` 0.43.2, `starlight-links-validator` 0.27.1, Space Grotesk and IBM Plex Mono
-from Fontsource 5.3.0; one Cyrillic font added in Task 13 (`@fontsource/manrope` or `@fontsource/onest`, exact pin chosen then).
+from Fontsource 5.3.0; one Cyrillic font added in Task 13, `@fontsource/manrope` 5.3.0 (exact pin).
 
 ## Global Constraints
 
@@ -248,7 +248,7 @@ each has its test in the task named.
 | 10 | Site on the kit: `site/i18n/`, prebuild and workflow, the Polish adopted and locked | 6, 9 |
 | 11 | The four new locales, English side: the list, Appendix A strings, the binding note, the MIT list | 7, 10 |
 | 12 | The first `/translate` run (the orchestrator, with the owner) | 11 |
-| 13 | The Cyrillic font (the owner picks from screenshots) | 12 |
+| 13 | The Cyrillic font (Manrope) | 12 |
 | 14 | The documents | 12 |
 | 15 | Local verification (the verifier, not an implementer) | 13, 14 |
 | 16 | Merge (the orchestrator; the owner's yes) | 15 |
@@ -8274,12 +8274,11 @@ Expected: the commit, then no line from `git status`.
 
 ---
 
-### Task 13: The Cyrillic font (the owner picks from screenshots)
+### Task 13: The Cyrillic font (Manrope)
 
-Space Grotesk has no Cyrillic, so Ukrainian text falls back to a system font. Both candidates are installed only inside this task
-(Decision 4), the Ukrainian Start page is shot in each, the owner picks, and the other one is removed before the commit. Only the
-`cyrillic` subset files of weights 400, 500 and 700 are loaded, after Space Grotesk in the stack, so Latin letters keep Space
-Grotesk.
+Space Grotesk has no Cyrillic, so Ukrainian text falls back to a system font. The font is Manrope (the owner left the choice to the
+plan, 2026-11-28; Decision 4). Only the `cyrillic` subset files of weights 400, 500 and 700 are loaded, after Space Grotesk in the
+stack, so Latin letters keep Space Grotesk.
 
 **Files:**
 - Modify: `site/package.json` (`dependencies`: one new exact pin)
@@ -8290,40 +8289,39 @@ Grotesk.
 
 **Interfaces:**
 - Consumes: the built site of Task 12 (`/Auth-Core/uk/` exists).
-- Produces: the family `'Manrope'` or `'Onest'` (the owner's pick, called FONT below) in `--sl-font` after `'Space Grotesk'`;
-  `@fontsource/manrope@5.3.0` or `@fontsource/onest@5.3.1` pinned exactly.
+- Produces: the family `'Manrope'` in `--sl-font` after `'Space Grotesk'`; `@fontsource/manrope@5.3.0` pinned exactly.
 
-**Stop conditions:** the owner has not said yes to the download (Step 1) or has not picked (Step 6); a candidate's
-`cyrillic-400.css`, `cyrillic-500.css` or `cyrillic-700.css` is missing, or names another family (Step 3); `check-pins.py` fails; the
-check of Step 11 gives any `false`.
+**Stop conditions:** the owner has not said yes to the download (Step 1); the registry gives another licence than `OFL-1.1`
+(Step 1); `cyrillic-400.css`, `cyrillic-500.css` or `cyrillic-700.css` is missing, or names another family (Step 3);
+`check-pins.py` fails; the check of Step 7 gives any `false`.
 
-- [ ] **Step 1: Ask the owner for the download**
+- [ ] **Step 1: The owner's yes for the download**
 
-Run: `npm view @fontsource/manrope@5.3.0 license dist.unpackedSize && npm view @fontsource/onest@5.3.1 license dist.unpackedSize`
-Expected (read from the registry when the plan was written): `OFL-1.1` and `728396` for Manrope, `OFL-1.1` and `1405422` for Onest.
-Ask the owner: "Download the npm packages `@fontsource/manrope@5.3.0` (0.7 MB unpacked) and `@fontsource/onest@5.3.1` (1.4 MB
-unpacked) from registry.npmjs.org into `site/node_modules`, to shoot the Ukrainian Start page in each?" Stop until the answer.
+Run: `npm view @fontsource/manrope@5.3.0 license dist.unpackedSize`
+Expected (read from the registry when the plan was written): `OFL-1.1` and `728396`.
+If `.claude/run-state.md` records the owner's yes for downloading `@fontsource/manrope@5.3.0`, go on. Otherwise ask the owner:
+"Download the npm package `@fontsource/manrope@5.3.0` (0.7 MB unpacked, OFL-1.1) from registry.npmjs.org into `site/node_modules`?"
+and stop until the answer.
 
-- [ ] **Step 2: Install both, exactly pinned**
+- [ ] **Step 2: Install it, exactly pinned**
 
-Run: `cd site && npm install --save-exact @fontsource/manrope@5.3.0 @fontsource/onest@5.3.1 && grep -n "fontsource" package.json`
-Expected: `added 2 packages`, then the four `@fontsource/...` lines of `package.json`, the two new ones as `"5.3.0"` and `"5.3.1"`
-(no `^`).
+Run: `cd site && npm install --save-exact @fontsource/manrope@5.3.0 && grep -n "fontsource" package.json`
+Expected: `added 1 package`, then the three `@fontsource/...` lines of `package.json`, the new one as `"5.3.0"` (no `^`).
 
-- [ ] **Step 3: The subset files and their family names**
+- [ ] **Step 3: The subset files and their family name**
 
 Run:
 ```bash
-cd site && for font in manrope onest; do for weight in 400 500 700; do
-  file="node_modules/@fontsource/$font/cyrillic-$weight.css"
+cd site && for weight in 400 500 700; do
+  file="node_modules/@fontsource/manrope/cyrillic-$weight.css"
   echo "$file: $(grep -o "font-family: '[^']*'" "$file" | sort -u) $(grep -c "unicode-range" "$file") $(grep -o 'url([^)]*woff2)' "$file" | head -1)"
-done; done
+done
 ```
-Expected six lines: the three Manrope files with `font-family: 'Manrope'`, the three Onest files with `font-family: 'Onest'`, each
-`0` (no `unicode-range`: the per-subset file holds only Cyrillic glyphs, and the stack order keeps Latin on Space Grotesk) and a
-relative `url(./files/...-cyrillic-<weight>-normal.woff2)`. A relative URL is served from the site's own host (spec 0018, rule 3).
+Expected three lines, each with `font-family: 'Manrope'`, `0` (no `unicode-range`: the per-subset file holds only Cyrillic glyphs,
+and the stack order keeps Latin on Space Grotesk) and a relative `url(./files/manrope-cyrillic-<weight>-normal.woff2)`. A relative
+URL is served from the site's own host (spec 0018, rule 3).
 
-- [ ] **Step 4: Build and shoot with Manrope**
+- [ ] **Step 4: Load it**
 
 In `site/astro.config.mjs`, after `'@fontsource/ibm-plex-mono/500.css',` insert:
 
@@ -8336,65 +8334,38 @@ In `site/astro.config.mjs`, after `'@fontsource/ibm-plex-mono/500.css',` insert:
 In `site/src/styles/theme.css` line 37, `--sl-font: 'Space Grotesk', system-ui, sans-serif;` becomes
 `--sl-font: 'Space Grotesk', 'Manrope', system-ui, sans-serif;`.
 
-Run: `cd site && npm run build 2>&1 | grep -E "check-links|prebuild failed" ; echo "exit ${PIPESTATUS[0]}"`
-Expected: `check-links ok: 42 pages, <n> links`, `exit 0`.
-
-Start `npm run preview` in `site/` as a background command. In the session's browser, open
-`http://localhost:4321/Auth-Core/uk/` at 1440 x 900, run `localStorage.setItem('starlight-theme', 'dark')`, reload, and take a
-full-width screenshot of the first screen: `uk-start-manrope-1440-dark`. Stop the preview.
-
-- [ ] **Step 5: Build and shoot with Onest**
-
-In the three lines of Step 4 in `site/astro.config.mjs`, `manrope` becomes `onest`; in `theme.css` line 37, `'Manrope'` becomes
-`'Onest'`. Build as in Step 4 (same expected lines), start the preview, shoot the same view: `uk-start-onest-1440-dark`. Stop the
-preview.
-
-- [ ] **Step 6: The owner picks**
-
-Report both screenshots to the orchestrator, who shows them to the owner with the question "Manrope or Onest for the Ukrainian
-text?" (spec, Open questions 1). Stop until the pick. Below, FONT is the picked family (`Manrope` or `Onest`) and `font` its package
-name (`manrope` or `onest`).
-
-- [ ] **Step 7: Keep the picked font only**
-
-1. If the pick is Manrope: restore the Manrope lines of Step 4 in `astro.config.mjs` and `theme.css`, then run
-   `cd site && npm uninstall @fontsource/onest`.
-2. If the pick is Onest: leave the files as Step 5 left them, then run `cd site && npm uninstall @fontsource/manrope`.
-
 Run: `cd site && grep -n "fontsource" package.json astro.config.mjs && grep -n "\-\-sl-font:" src/styles/theme.css`
-Expected: in `package.json` three `@fontsource` pins (IBM Plex Mono, the picked font, Space Grotesk); in `astro.config.mjs` the five
-old CSS lines and the three `cyrillic-` lines of the picked font; line 37 of `theme.css` naming `'Space Grotesk', 'FONT', system-ui,
-sans-serif`. `grep -c "fontsource/<the other font>" package-lock.json` prints `0`.
+Expected: in `package.json` three `@fontsource` pins (IBM Plex Mono, Manrope, Space Grotesk); in `astro.config.mjs` the five old CSS
+lines and the three `manrope/cyrillic-` lines; line 37 of `theme.css` naming `'Space Grotesk', 'Manrope', system-ui, sans-serif`.
 
-- [ ] **Step 8: The credit**
+- [ ] **Step 5: The credit**
 
 In `site/CREDITS.md`, append to the `## Fonts` list one item in the shape of the two above it, with the font's name, its author as
-the first `Copyright` line of `site/node_modules/@fontsource/<font>/LICENSE` names it, `under the SIL Open Font License 1.1`, the
+the first `Copyright` line of `site/node_modules/@fontsource/manrope/LICENSE` names it, `under the SIL Open Font License 1.1`, the
 project URL that the same line gives, and `Served from the site through the npm package` followed by the package name, the
 Cyrillic letters only:
 
 ```markdown
-- <FONT>, by <the authors of the Copyright line>, under the SIL Open Font License 1.1: <the URL of the Copyright line>. Served
-  from the site through the npm package `@fontsource/<font>`, for Cyrillic letters only.
+- Manrope, by <the authors of the Copyright line>, under the SIL Open Font License 1.1: <the URL of the Copyright line>. Served
+  from the site through the npm package `@fontsource/manrope`, for Cyrillic letters only.
 ```
 
-Run: `head -5 site/node_modules/@fontsource/<font>/LICENSE` first and copy the names and the URL from it; write nothing that line does
-not say.
+Run: `head -5 site/node_modules/@fontsource/manrope/LICENSE` first and copy the names and the URL from it; write nothing that line
+does not say. If the `Copyright` line gives no URL, end the item's first sentence after the licence name instead.
 
-- [ ] **Step 9: The pin rules**
+- [ ] **Step 6: The pin rules and the build**
 
 Run: `py -3 scripts/check-pins.py`
 Expected: `every image is pinned by digest, every workflow action by commit SHA, the site's packages by exact version, ...` (the
 script's success line), exit 0.
 
-- [ ] **Step 10: Build**
-
 Run: `cd site && npm run build 2>&1 | grep -E "prebuild ok|check-links|^ℹ fail" ; echo "exit ${PIPESTATUS[0]}"`
 Expected: two `ℹ fail 0` lines, `prebuild ok: ...`, `check-links ok: 42 pages, <n> links`, `exit 0`.
 
-- [ ] **Step 11: The font of a Cyrillic and a Latin word (criterion 12)**
+- [ ] **Step 7: The font of a Cyrillic and a Latin word (criterion 12)**
 
-Start the preview, open `http://localhost:4321/Auth-Core/uk/`, and run in the page (set `FONT` to the pick first):
+Start `npm run preview` in `site/` as a background command. In the session's browser, open `http://localhost:4321/Auth-Core/uk/`
+at 1440 x 900, run `localStorage.setItem('starlight-theme', 'dark')`, reload, and run in the page:
 
 ```js
 const FONT = 'Manrope';
@@ -8414,11 +8385,12 @@ const width = (family, text) => { ctx.font = style.fontWeight + ' 48px ' + famil
 });
 ```
 
-Expected: `stack` naming `"Space Grotesk", FONT, system-ui, sans-serif` and the four booleans `true`. In the network log, the
-`...-cyrillic-<weight>-normal.woff2` file comes from `localhost:4321`. Stop the preview. The output goes into the task report (and the
-verifier repeats it in Task 15).
+Expected: `stack` naming `"Space Grotesk", Manrope, system-ui, sans-serif` and the four booleans `true`. In the network log, the
+`manrope-cyrillic-<weight>-normal.woff2` file comes from `localhost:4321`. Take a full-width screenshot of the first screen,
+`uk-start-manrope-1440-dark`, for the task report. Stop the preview. The output goes into the task report (and the verifier repeats
+it in Task 15).
 
-- [ ] **Step 12: Commit**
+- [ ] **Step 8: Commit**
 
 ```bash
 git add site/package.json site/package-lock.json site/astro.config.mjs site/src/styles/theme.css site/CREDITS.md
@@ -8747,8 +8719,8 @@ to 11.
 
 - [ ] **Step 7: The Cyrillic font (criterion 12)**
 
-On `http://localhost:4321/Auth-Core/uk/`, run the script of Task 13 Step 11 with `FONT` set to the family in `site/src/styles/theme.css`
-line 37. Expected: the four booleans `true`. Put the output in the report.
+On `http://localhost:4321/Auth-Core/uk/`, run the script of Task 13 Step 7 (`FONT` is `'Manrope'`, the family of `site/src/styles/theme.css`
+line 37). Expected: the four booleans `true`. Put the output in the report.
 
 - [ ] **Step 8: No other host, no cookie (criterion 13)**
 
@@ -8912,8 +8884,9 @@ Choices the spec leaves open, taken here so that no implementer reopens them.
    come (Task 11). So every task before Task 11 ends with a green build.
 3. **The translations are not in this plan.** Task 12 is the skill's first run; the plan fixes only the English strings (spec
    Appendix A) and the procedure.
-4. **Both Cyrillic font candidates are installed only inside Task 13**; the one the owner does not pick is removed in the same task, so
-   no commit carries both.
+4. **The Cyrillic font is Manrope** (`@fontsource/manrope@5.3.0`, OFL-1.1, 0.7 MB unpacked). The spec left Manrope or Onest to
+   the owner from screenshots; the owner left the choice to the plan (2026-11-28) so that the run needs no stop for it. Manrope is
+   the smaller package of the two, and Task 13 installs only it.
 5. **The HTML text comparison of criterion 7** is a script in the verifier's scratch folder, not in the repository; Task 9 gives its
    code.
 6. **Strict config.** An unknown key, a bad locale code or a bad set is an error naming the file (exit 2), never ignored.
@@ -8964,7 +8937,7 @@ Choices the spec leaves open, taken here so that no implementer reopens them.
 30. **The project glossary's `company` term names German only** (`Unternehmen`, the spec's example). No other translation of it exists
    yet; the first run proposes the others.
 31. **The Cyrillic font uses Fontsource's per-subset files** (`cyrillic-{400,500,700}.css`), which carry no `unicode-range`; the font
-   stack order (`'Space Grotesk', FONT, system-ui`) keeps Latin on Space Grotesk. The `cyrillic-ext` subset is left out: the Ukrainian
+   stack order (`'Space Grotesk', 'Manrope', system-ui`) keeps Latin on Space Grotesk. The `cyrillic-ext` subset is left out: the Ukrainian
    alphabet is in the basic Cyrillic block.
 32. **Task 11's red state is proven by a classifier** that counts the kit's problems by their first word and their locales
    (`missing` 99, `binding` 3, `stale` 2, `code` 1, nothing else), so Task 12 starts from a known state and an unexpected cause stops
@@ -8980,4 +8953,4 @@ Choices the spec leaves open, taken here so that no implementer reopens them.
 
 ## Open questions for the owner
 
-1. **The Cyrillic font, Manrope or Onest** (Task 13; spec open question 1), from the two screenshots.
+None. The spec's open question 1 (the Cyrillic font) is settled by Decision 4.
