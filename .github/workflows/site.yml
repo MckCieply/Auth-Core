@@ -12,6 +12,7 @@ on:
       - README.md
       - scripts/release-notes.py
       - .github/workflows/site.yml
+      - 'tools/i18n/**'
   workflow_dispatch:
 
 permissions:

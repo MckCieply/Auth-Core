@@ -1,0 +1,10 @@
+{
+  "keep": ["Auth-Core", "BSL 1.1", "Toviq"],
+  "terms": [
+    {
+      "en": "company",
+      "why": "the customer organisation that uses a product (Auth-Core's tenant), not a firm in general",
+      "de": "Unternehmen"
+    }
+  ]
+}

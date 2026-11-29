@@ -1,7 +1,7 @@
 // Tests of the build checks and the pure functions of the site (spec 0018, "Prebuild"). Run: node --test scripts/*.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkSummaries, checkParity, checkBodies, pickPython, outcomeOf, brokenLinks, SUMMARY_LIMIT, SUMMARY_FILES, summaryFile } from './checks.mjs';
+import { checkSummaries, checkBodies, pickPython, outcomeOf, brokenLinks, SUMMARY_LIMIT, SUMMARY_FILES, summaryFile } from './checks.mjs';
 import { formatDate, splitBody, firstSentence, findRawHtml, serverVersions } from '../src/lib/versions.mjs';
 import { languagePaths, langOf, pagePath, withBase, slugOf, BASE } from '../src/lib/paths.mjs';
 import footnoteLabels, { localeOfFile } from '../src/lib/footnote-labels.mjs';
@@ -99,46 +99,6 @@ test('summaries: one file per locale of the list', () => {
 test('summaries: a third language is checked like the others', () => {
   assert.deepEqual(checkSummaries(versions, { pl: goodPl, en: goodEn, de: { '0.2.0': 'X.' } }), [
     'src/data/version-summaries.de.json: no summary for 0.1.0',
-  ]);
-});
-
-const pages = ['index.mdx', 'fit.mdx', 'compare.md', 'pl/index.mdx', 'pl/fit.mdx', 'pl/compare.md'];
-
-test('parity: complete pages pass', () => {
-  assert.deepEqual(checkParity(pages), []);
-});
-
-test('parity: a missing Polish page is named', () => {
-  assert.deepEqual(checkParity(pages.filter((path) => path !== 'pl/compare.md')), [
-    'src/content/docs/compare.md has no Polish page src/content/docs/pl/compare.md',
-  ]);
-});
-
-test('parity: a missing English page is named', () => {
-  assert.deepEqual(checkParity(pages.filter((path) => path !== 'fit.mdx')), [
-    'src/content/docs/pl/fit.mdx has no English page src/content/docs/fit.mdx',
-  ]);
-});
-
-test('parity: the same page with another extension counts as missing', () => {
-  assert.deepEqual(checkParity(['fit.mdx', 'pl/fit.md']), [
-    'src/content/docs/fit.mdx has no Polish page src/content/docs/pl/fit.mdx',
-    'src/content/docs/pl/fit.md has no English page src/content/docs/fit.md',
-  ]);
-});
-
-test('parity: files that are not pages are ignored', () => {
-  assert.deepEqual(checkParity([...pages, 'pl', 'notes.txt', 'pl/image.webp']), []);
-});
-
-test('parity: a skipped name with no Polish twin passes, and without the skip it fails', () => {
-  assert.deepEqual(checkParity([...pages, '404.md'], ['404.md']), []);
-  assert.deepEqual(checkParity([...pages, '404.md']), ['src/content/docs/404.md has no Polish page src/content/docs/pl/404.md']);
-});
-
-test('parity: a skip does not hide any other missing page', () => {
-  assert.deepEqual(checkParity([...pages.filter((path) => path !== 'pl/compare.md'), '404.md'], ['404.md']), [
-    'src/content/docs/compare.md has no Polish page src/content/docs/pl/compare.md',
   ]);
 });
 
@@ -504,4 +464,26 @@ test('locales: no pl string literal in site/src or site/scripts outside the allo
     }
   }
   assert.deepEqual(found, []);
+});
+
+test('i18n config: the targets are the locales of the list without the source, in order', () => {
+  const config = JSON.parse(readText('i18n/config.json', 'utf8'));
+  assert.equal(config.project, 'auth-core-site');
+  assert.equal(config.root, '..');
+  assert.equal(config.source, SOURCE);
+  assert.deepEqual(config.targets, TARGETS);
+  assert.deepEqual(config.ownerLocales, ['pl']);
+  assert.deepEqual(config.sets.map((set) => set.name), ['pages', 'copy', 'summaries']);
+  const [pages, copy, summaries] = config.sets;
+  assert.equal(pages.source, 'src/content/docs');
+  assert.equal(copy.source, 'src/copy/' + SOURCE + '.json');
+  assert.equal(summaries.source, summaryFile(SOURCE));
+  for (const code of TARGETS) {
+    assert.equal(pages.target.replace('{locale}', code), 'src/content/docs/' + code);
+    assert.equal(copy.target.replace('{locale}', code), 'src/copy/' + code + '.json');
+    assert.equal(summaries.target.replace('{locale}', code), summaryFile(code));
+  }
+  assert.deepEqual(pages.exclude, ['404.mdx']);
+  assert.equal(pages.linkBase, BASE);
+  assert.equal(summaries.maxLength, SUMMARY_LIMIT);
 });

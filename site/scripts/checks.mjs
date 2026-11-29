@@ -52,22 +52,6 @@ export function checkSummaries(versions, files) {
   return problems;
 }
 
-// paths: every entry under src/content/docs/, relative to it, with forward slashes (fit.mdx, pl/fit.mdx and the folder pl).
-// skip: names of pages that have no twin by design (404.mdx is one page for every language).
-export function checkParity(paths, skip = []) {
-  const pages = paths.filter((path) => /\.mdx?$/.test(path) && !skip.includes(path));
-  const english = pages.filter((path) => !path.startsWith('pl/'));
-  const polish = pages.filter((path) => path.startsWith('pl/')).map((path) => path.slice(3));
-  const problems = [];
-  for (const path of english) {
-    if (!polish.includes(path)) problems.push('src/content/docs/' + path + ' has no Polish page src/content/docs/pl/' + path);
-  }
-  for (const path of polish) {
-    if (!english.includes(path)) problems.push('src/content/docs/pl/' + path + ' has no English page src/content/docs/' + path);
-  }
-  return problems.sort();
-}
-
 // Every server body has its Full changelog line and no raw HTML tag (the bodies are rendered unsanitised).
 export function checkBodies(versions) {
   const problems = [];

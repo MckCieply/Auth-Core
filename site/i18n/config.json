@@ -1,0 +1,35 @@
+{
+  "project": "auth-core-site",
+  "root": "..",
+  "source": "en",
+  "targets": ["pl"],
+  "kb": "../tools/i18n/kb",
+  "lock": "i18n/i18n.lock.json",
+  "glossary": "i18n/glossary.json",
+  "lessons": "i18n/lessons.md",
+  "style": "i18n/style",
+  "memory": "i18n/memory",
+  "memoryFrom": [],
+  "ownerLocales": ["pl"],
+  "sets": [
+    {
+      "name": "pages",
+      "kind": "document",
+      "source": "src/content/docs",
+      "target": "src/content/docs/{locale}",
+      "include": ["**/*.md", "**/*.mdx"],
+      "exclude": ["404.mdx"],
+      "frontMatter": ["title", "description", "hero.title"],
+      "props": { "Card": ["title"] },
+      "linkBase": "/Auth-Core/"
+    },
+    { "name": "copy", "kind": "catalog", "source": "src/copy/en.json", "target": "src/copy/{locale}.json" },
+    {
+      "name": "summaries",
+      "kind": "catalog",
+      "source": "src/data/version-summaries.en.json",
+      "target": "src/data/version-summaries.{locale}.json",
+      "maxLength": 300
+    }
+  ]
+}

@@ -1,10 +1,12 @@
-// prebuild (spec 0018): the parser's self-test, versions.json, the changelog bodies, the version summaries and the page
-// parity. Each failure prints its cause and exits 1. npm runs it before astro dev and astro build (site/package.json).
+// prebuild (spec 0018, 0019): the parser's self-test, versions.json, the changelog bodies, the version summaries and the
+// translations (the i18n kit's check over pages, copy and summaries). Each failure prints its cause and exits 1. npm runs
+// it before astro dev and astro build (site/package.json).
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, join, sep } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkBodies, checkParity, checkSummaries, pickPython, SUMMARY_FILES } from './checks.mjs';
+import { formatReport, runCheck } from '../../tools/i18n/lib/api.mjs';
+import { checkBodies, checkSummaries, pickPython, SUMMARY_FILES } from './checks.mjs';
 
 const site = join(dirname(fileURLToPath(import.meta.url)), '..');
 const root = join(site, '..');
@@ -57,10 +59,13 @@ if (readProblems.length) fail('the version summaries', readProblems);
 const summaryProblems = checkSummaries(versions, files);
 if (summaryProblems.length) fail('the version summaries', summaryProblems);
 
-// 4. the page parity
-const docs = join(site, 'src', 'content', 'docs');
-const parityProblems = checkParity(readdirSync(docs, { recursive: true }).map((name) => String(name).split(sep).join('/')), ['404.mdx']);
-if (parityProblems.length) fail('the page parity', parityProblems);
+// 4. the translations: every target locale of i18n/config.json complete, fresh and passing the kit's checks
+const report = await runCheck(join(site, 'i18n', 'config.json'));
+if (report.errors.length) {
+  console.error('prebuild failed at the translations:\n' + formatReport(report));
+  process.exit(1);
+}
+if (report.warnings.length) console.log('i18n: ' + report.warnings.length + ' warnings, shown by npm run i18n -- check');
 
 const server = versions.filter((entry) => entry.kind === 'server').length;
-console.log('prebuild ok: ' + python.join(' ') + ', ' + versions.length + ' versions (' + server + ' server), summaries and page parity checked');
+console.log('prebuild ok: ' + python.join(' ') + ', ' + versions.length + ' versions (' + server + ' server), summaries and translations checked');
