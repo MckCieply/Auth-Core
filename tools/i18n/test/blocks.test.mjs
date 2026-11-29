@@ -143,6 +143,37 @@ test('blocks: list items, continuations and nesting', () => {
     [8, 'item', '-', 0, 'dash'],
     [9, 'item', '*', 0, 'star'],
   ]);
+  const more = readDocument('+ plus\n\n1) paren\n\nLine one  \nline two\n\n#\n\n###### six\n');
+  assert.deepEqual(more.errors, []);
+  assert.deepEqual(more.blocks.map((block) => [block.line, block.type, block.marker ?? block.level, block.raw, block.text]), [
+    [1, 'item', '+', '+ plus', 'plus'],
+    [3, 'item', '1)', '1) paren', 'paren'],
+    [5, 'paragraph', undefined, 'Line one  \nline two', 'Line one  \nline two'],
+    [8, 'heading', 1, '#', ''],
+    [10, 'heading', 6, '###### six', 'six'],
+  ]);
+  assert.equal(readDocument('End  \n').blocks[0].raw, 'End');
+  assert.equal(readDocument('a \nb\n').blocks[0].raw, 'a\nb');
+  {
+    const BT3 = BT + BT + BT;
+    const { blocks, errors } = readDocument(
+      ["import 'x';", '', BT3 + 'js title', 'let a;', BT3, '', '~~~', 'tilde', '~~~', '', '---', '', '<Card>', '  ' + BT3, '  indented', '  ' + BT3, '</Card>', ''].join('\n'),
+    );
+    assert.deepEqual(errors, []);
+    assert.deepEqual(blocks.map((block) => [block.line, block.type, block.info, block.clause, block.from]), [
+      [1, 'import', undefined, '', 'x'],
+      [3, 'code', 'js title', undefined, undefined],
+      [7, 'code', '', undefined, undefined],
+      [11, 'rule', undefined, undefined, undefined],
+      [13, 'tag', undefined, undefined, undefined],
+      [14, 'code', '', undefined, undefined],
+      [17, 'tag', undefined, undefined, undefined],
+    ]);
+    assert.equal(blocks[1].raw, BT3 + 'js title\nlet a;\n' + BT3);
+    assert.equal(blocks[2].raw, '~~~\ntilde\n~~~');
+    assert.equal(blocks[5].raw, BT3 + '\nindented\n' + BT3);
+    assert.equal(blocks[5].depth, 1);
+  }
 });
 
 test('tokens: code, tags, links with titles, footnote references, autolinks and URLs', () => {
@@ -163,6 +194,12 @@ test('tokens: code, tags, links with titles, footnote references, autolinks and 
     ['link', 'a', '/Auth-Core/a b/', ''],
     ['text', ' and \\' + BT + 'x\\' + BT],
   ]);
+  assert.deepEqual(tokenize('**https://x.com/a**').tokens.map(compact), [['text', '**'], ['url', 'https://x.com/a'], ['text', '**']]);
+  assert.deepEqual(tokenize('see https://en.wikipedia.org/wiki/X_(y).').tokens.map(compact), [
+    ['text', 'see '], ['url', 'https://en.wikipedia.org/wiki/X_(y)'], ['text', '.'],
+  ]);
+  assert.deepEqual(tokenize('https://x.com/a_b*c').tokens.map(compact), [['url', 'https://x.com/a_b*c']]);
+  assert.deepEqual(tokenize('[t](/p/ (Hint))').tokens.map(compact), [['link', 't', '/p/', 'Hint']]);
   assert.deepEqual(tokenize('a <b c="1 d'), { tokens: [{ type: 'text', value: 'a <b c="1 d' }], errors: ['an inline tag cannot be read'] });
 });
 

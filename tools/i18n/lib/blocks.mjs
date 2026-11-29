@@ -9,7 +9,7 @@ const PUNCT = new RegExp('[!-/:-@[-' + BT + '{-~]');
 const FENCE = new RegExp('^(' + BT + '{3,}|~{3,})(.*)$');
 const IMPORT = /^import\s+(.+?)\s+from\s+(['"])([^'"]+)\2;?$/;
 const IMPORT_BARE = /^import\s+(['"])([^'"]+)\1;?$/;
-const HEADING = /^(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?$/;
+const HEADING = /^(#{1,6})(?:[ \t]+(.*?)(?:[ \t]+#+)?)?$/;
 const RULE = /^(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/;
 const SETEXT = /^(?:=+|-+)$/;
 const FOOTNOTE = /^\[\^([^\]\s]+)\]:[ \t]*(.*)$/;
@@ -279,7 +279,13 @@ export function tokenize(text) {
     if (c === 'h' && /^https?:\/\//.test(text.slice(i, i + 8)) && !(i > 0 && /[\p{L}\p{N}]/u.test(text[i - 1]))) {
       let end = i;
       while (end < text.length && !/[\s<]/.test(text[end])) end += 1;
-      while (end > i && '.,;:!?)'.includes(text[end - 1])) end -= 1;
+      for (;;) {
+        const last = text[end - 1];
+        const url = text.slice(i, end);
+        const unbalanced = last === ')' && url.split(')').length > url.split('(').length;
+        if (end > i && ('.,;:!?*_'.includes(last) || unbalanced)) end -= 1;
+        else break;
+      }
       flush();
       tokens.push({ type: 'url', target: text.slice(i, end) });
       i = end;
@@ -326,6 +332,7 @@ function isClosingFence(trimmed, mark) {
 
 // raw, text and tokens of a finished block; inline tags must balance inside it.
 function finish(block, fail) {
+  delete block.trail;
   block.raw = block.src.join('\n');
   block.text = block.content.join('\n');
   delete block.src;
@@ -358,8 +365,18 @@ export function readDocument(text) {
   let blank = true;
   let afterRow = false;
   const fail = (line, message) => errors.push({ line, message });
+  let trail = '';
+  const append = (block, body) => {
+    if (block.trail) {
+      block.src[block.src.length - 1] += block.trail;
+      block.content[block.content.length - 1] += block.trail;
+    }
+    block.src.push(body);
+    block.content.push(body);
+    block.trail = trail;
+  };
   const make = (type, line, body, content, extra = {}) => {
-    const block = { type, line, depth: stack.length, ...extra, src: [body], content };
+    const block = { type, line, depth: stack.length, ...extra, src: [body], content, trail };
     blocks.push(block);
     return block;
   };
@@ -388,6 +405,8 @@ export function readDocument(text) {
     }
     const indent = line.length - line.trimStart().length;
     const body = line.slice(indent).trimEnd();
+    const tail = /[ \t]+$/.exec(line);
+    trail = tail && /^ {2,}$/.test(tail[0]) ? tail[0] : '';
 
     const close = CLOSE.exec(body);
     if (close) {
@@ -422,8 +441,7 @@ export function readDocument(text) {
       const item = ITEM.exec(body);
       if (item && lists.length) startItem(rel, item, number, body);
       else if (!wasBlank && current) {
-        current.src.push(body);
-        current.content.push(body);
+        append(current, body);
       } else if (lists.length) fail(number, 'a second paragraph inside a list item is not supported');
       else if (rel >= 4) fail(number, 'indented code is not supported; use a fenced block');
       else fail(number, 'the indented line continues nothing');
@@ -476,7 +494,7 @@ export function readDocument(text) {
     }
     const heading = HEADING.exec(body);
     if (heading) {
-      make('heading', number, body, [heading[2]], { level: heading[1].length });
+      make('heading', number, body, [heading[2] ?? ''], { level: heading[1].length });
       lists = [];
       current = null;
       continue;
@@ -554,8 +572,7 @@ export function readDocument(text) {
       }
     }
     if (!wasBlank && current?.type === 'paragraph') {
-      current.src.push(body);
-      current.content.push(body);
+      append(current, body);
       continue;
     }
     if (!wasBlank && current) {
