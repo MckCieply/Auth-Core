@@ -22,12 +22,14 @@ test('units: document files skip locale folders and follow include and exclude',
     'docs/draft/new.md': 'x\n',
     'docs/pl/index.mdx': 'x\n',
     'docs/pl/only-polish.md': 'x\n',
+    'docs/xx/guide/ok.md': 'x\n',
+    'docs/xx/guide/pl/skipped.md': 'x\n',
   });
   try {
     const config = loadConfig(join(root, 'i18n', 'config.json'));
     assert.deepEqual(listDocumentFiles(config, config.sets[0]), ['guide/404.mdx', 'guide/start.md', 'index.mdx']);
     assert.deepEqual(listTargetFiles(config, config.sets[0], 'pl'), ['index.mdx', 'only-polish.md']);
-    assert.deepEqual(listTargetFiles(config, config.sets[0], 'xx'), []);
+    assert.deepEqual(listTargetFiles(config, config.sets[0], 'xx'), ['guide/ok.md']);
   } finally {
     removeProject(root);
   }
@@ -65,6 +67,7 @@ test('units: catalog leaves by JSON Pointer, escaped keys, non-string leaves are
     assert.deepEqual(getPointer(doc, '/a~1b/2'), { found: false });
     assert.deepEqual(getPointer(doc, '/a~1b/01'), { found: false });
     assert.deepEqual(getPointer({}, '/toString'), { found: false });
+    assert.deepEqual(getPointer(doc, 'a~1b/1'), { found: false });
     assert.deepEqual(getPointer(doc, ''), { found: true, value: doc });
   } finally {
     removeProject(root);
@@ -93,6 +96,9 @@ test('units: translation texts and files, missing ones are null', () => {
     assert.equal(translationText(config, cache, button, 'pl'), 'Sprawdź, czy pasuje');
     assert.equal(translationText(config, cache, button, 'xx'), null);
     assert.equal(translationText(config, cache, button, 'de'), null);
+    // a folder where a file is expected reads as missing, not as a raw EISDIR
+    assert.equal(cache.text(join(root, 'docs')), null);
+    assert.equal(cache.json(join(root, 'docs')).missing, true);
   } finally {
     removeProject(root);
   }

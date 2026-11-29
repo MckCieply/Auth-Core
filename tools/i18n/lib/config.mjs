@@ -88,6 +88,7 @@ function validate(raw) {
   if ('memoryFrom' in raw && !isTextList(raw.memoryFrom)) throw new Error('"memoryFrom" must be a list of non-empty strings');
   if ('ownerLocales' in raw) {
     if (!isTextList(raw.ownerLocales)) throw new Error('"ownerLocales" must be a list of locale codes');
+    if (new Set(raw.ownerLocales).size !== raw.ownerLocales.length) throw new Error('"ownerLocales" lists a locale twice');
     for (const locale of raw.ownerLocales) {
       if (!raw.targets.includes(locale)) throw new Error(`"ownerLocales" names "${locale}", which is not a target`);
     }

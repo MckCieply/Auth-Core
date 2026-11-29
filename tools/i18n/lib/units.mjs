@@ -38,6 +38,7 @@ export function nonStringCause(pointer, value) {
 
 export function getPointer(value, pointer) {
   if (pointer === '') return { found: true, value };
+  if (pointer[0] !== '/') return { found: false };
   let current = value;
   for (const token of pointer.slice(1).split('/').map(unescapeKey)) {
     if (Array.isArray(current)) {
@@ -66,6 +67,10 @@ function walkFiles(dir, prefix, skipFolders) {
   return out;
 }
 
+function isFile(file) {
+  return existsSync(file) && statSync(file).isFile();
+}
+
 function selected(set, rel) {
   return set.include.some((glob) => matchGlob(glob, rel)) && !set.exclude.some((glob) => matchGlob(glob, rel));
 }
@@ -92,7 +97,7 @@ export function createFileCache() {
   const texts = new Map();
   const jsons = new Map();
   function text(file) {
-    if (!texts.has(file)) texts.set(file, existsSync(file) ? readText(file) : null);
+    if (!texts.has(file)) texts.set(file, isFile(file) ? readText(file) : null);
     return texts.get(file);
   }
   function json(file) {

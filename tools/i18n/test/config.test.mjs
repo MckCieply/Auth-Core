@@ -18,6 +18,10 @@ test('glob: * stays inside a folder, ** crosses folders', () => {
   assert.equal(matchGlob('404.mdx', '404.mdx'), true);
   assert.equal(matchGlob('404.mdx', 'guide/404.mdx'), false);
   assert.equal(matchGlob('a.b', 'aXb'), false);
+  assert.equal(matchGlob('**', 'a.md'), true);
+  assert.equal(matchGlob('**', 'guide/deep/a.md'), true);
+  assert.equal(matchGlob('*', 'guide/a.md'), false);
+  assert.equal(matchGlob('guide/**', 'guide'), false);
 });
 
 test('config: resolves root from the config folder and every path from root', () => {
@@ -73,6 +77,7 @@ test('config: refuses unknown keys, bad locales, bad sets, naming the file', () 
     [{ targets: ['pl', 'pl'] }, '"targets" lists a locale twice'],
     [{ targets: ['pl', 'en'] }, 'the source "en" cannot be a target'],
     [{ targets: ['Polish'] }, '"Polish" is not a locale code'],
+    [{ ownerLocales: ['pl', 'pl'] }, '"ownerLocales" lists a locale twice'],
     [{ ownerLocales: ['de'] }, '"ownerLocales" names "de", which is not a target'],
     [{ models: { writer: 'sonnet' } }, 'unknown model role "writer"'],
     [{ sets: [{ ...PAGES, kind: 'page' }] }, 'set "pages": "kind" must be "document" or "catalog"'],
