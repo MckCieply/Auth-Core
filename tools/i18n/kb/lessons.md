@@ -10,8 +10,8 @@ project's text; a lesson about a product goes to that project's own lessons file
 ## de
 
 - 2026-11-29 (auth-core-site): Short month names in a date: write "März" in full and "Sept." with four letters, not "Mär." or "Sep.". Why: the reviewer read the date pattern with each month.
-- 2026-11-29 (auth-core-site): After replacing a noun, re-agree its article and any relative pronoun with the new noun's gender ("Seite" is feminine: "eine ..., auf der"). Why: a rename left "ein ...seite, in dem".
-- 2026-11-29 (auth-core-site): "Source-available" is "einsehbarer Quellcode", never "quelloffen", which means open source. Why: the orchestrator found "quelloffen einsehbar" on the licence page.
+- 2026-11-29 (auth-core-site): After replacing a noun, re-agree its article and any relative pronoun with the new noun's gender ("Seite" is feminine). Why: a renamed noun kept the old article and relative pronoun.
+- 2026-11-29 (auth-core-site): "Source-available" is "einsehbarer Quellcode", never "quelloffen", which means open source. Why: the orchestrator found "quelloffen" on the licence page.
 
 ## fr
 
@@ -29,4 +29,4 @@ project's text; a lesson about a product goes to that project's own lessons file
 - 2026-11-29 (auth-core-site): "Self-hosted" is "розгорнутий самостійно"; "власний" reads as "your own". Why: a comparison row changed meaning.
 - 2026-11-29 (auth-core-site): "Best-effort" is "у міру можливості". Why: the reviewer found "за можливості" off.
 - 2026-11-29 (auth-core-site): Put a dash between subject and noun predicate ("X — це Y"). Why: the subline and several sentences lacked it.
-- 2026-11-29 (auth-core-site): One verb does not carry over to nouns it cannot govern; give each noun its own verb ("розгорнути" a server, "мати" a domain). Why: a list read as "run a domain".
+- 2026-11-29 (auth-core-site): One verb does not carry over to nouns it cannot govern; give each noun its own verb ("розгорнути" a server, "мати" a domain). Why: a list joined a server, a domain and a relay to one verb.
