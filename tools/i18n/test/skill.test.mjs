@@ -30,7 +30,16 @@ function commandsOf(text) {
 }
 
 test('skill: every command in skill.md parses', () => {
-  const commands = commandsOf(readText(SKILL));
+  const text = readText(SKILL);
+  // every command sits in a code span that opens and closes on its own line, so commandsOf sees all of it
+  for (const line of text.split('\n')) {
+    for (const match of line.matchAll(/node tools\/i18n\/cli\.mjs/g)) {
+      const before = (line.slice(0, match.index).match(/`/g) ?? []).length;
+      const after = (line.slice(match.index).match(/`/g) ?? []).length;
+      assert.ok(before % 2 === 1 && after >= 1, `a command is not inside one-line code span: ${line}`);
+    }
+  }
+  const commands = commandsOf(text);
   assert.ok(commands.length >= 10, `only ${commands.length} commands found`);
   const seen = new Set();
   for (const command of commands) {

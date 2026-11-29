@@ -84,7 +84,8 @@ a term into a glossary proposal. Then, when the check passes, lock the person's 
 
 An English edit that changes no meaning (a typo, punctuation) needs no translation: on the owner's word, run
 `node tools/i18n/cli.mjs confirm <unit> --reason "<reason>" --config <config>` instead. `confirm` keeps each entry's `by` and
-`reviewed`, and refuses a unit whose English has errors.
+`reviewed`, refuses a unit whose English cannot be read, skips a locale that has no lock entry, and without `--locales`
+confirms every target locale.
 
 ## 8. Remember
 
