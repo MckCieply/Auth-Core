@@ -1,0 +1,39 @@
+---
+title: Porównanie
+description: Dlaczego Auth-Core i kiedy lepiej pasuje coś innego, ze źródłem każdego twierdzenia o innych.
+---
+
+import { CardGrid, Card } from '@astrojs/starlight/components';
+import Picks from '../../../components/Picks.astro';
+
+## Dlaczego Auth-Core
+
+<CardGrid>
+  <Card title="Twoje dane, Twój serwer">
+    Bez zewnętrznego dostawcy tożsamości i bez opłat za użytkownika. Działa na małym VPS z Linuksem x86-64 i Dockerem; logowanie przez Google, Microsoft i GitHub jest opcjonalne.
+  </Card>
+  <Card title="Stała cena">
+    490 EUR rocznie za produkt, dla dowolnej liczby użytkowników. [Zobacz cennik](/Auth-Core/pl/pricing/ "Cennik").
+  </Card>
+</CardGrid>
+
+## Kiedy co wybrać
+
+<Picks>
+
+|  | Wybierz, gdy | Auth-Core zamiast tego, gdy |
+|---|---|---|
+| **Better Auth** | Twój backend jest w TypeScripcie i chcesz auth jako biblioteki w aplikacji[^ba-docs], z 2FA[^ba-2fa] i passkeys[^ba-passkey]. | Twój backend jest w innym języku albo chcesz auth osobno od aplikacji, z własną bazą. |
+| **Keycloak** | Potrzebujesz SSO między produktami, SAML lub LDAP[^kc-home] albo najszerszego zestawu standardów. | Chcesz małej usługi dla jednego produktu, z wbudowanymi firmami i rolami. |
+| **Auth-Core** | Chcesz jednej usługi hostowanej u siebie na produkt, odseparowanej od aplikacji, z backendem w dowolnym języku. | |
+
+</Picks>
+
+Sprawdzono: 26 lis 2026.
+
+[^ba-docs]: Better Auth, dokumentacja: https://www.better-auth.com/docs/introduction
+[^ba-2fa]: Better Auth, wtyczka two-factor: https://www.better-auth.com/docs/plugins/2fa
+[^ba-passkey]: Better Auth, wtyczka passkey: https://www.better-auth.com/docs/plugins/passkey
+[^kc-home]: Keycloak, strona główna: https://www.keycloak.org/
+
+[Czy to dla mnie?](/Auth-Core/pl/fit/ "Czy to dla mnie?") mówi, czego Auth-Core potrzebuje i gdzie się kończy.
