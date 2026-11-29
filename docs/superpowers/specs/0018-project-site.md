@@ -329,8 +329,9 @@ The look is the board "L4 Noc" of the design canvas (owner decision 2026-11-26) 
   - `city-dark.webp`: the photo as it is, cropped to cover;
   - `city-light.webp`: grayscale, inverted, contrast 1.15 (Decision 13).
   The photos are decorative: CSS backgrounds, no text in them, nothing a screen reader announces.
-- **Pickers** (theme and language, Decision 17): closed, each is a pill with a 1 px border in the border colour,
-  radius 999 px, at least 44 px high, its icon and its arrow; on hover the border takes the text colour. No cyan.
+- **Pickers** (theme and language, Decisions 17 and 19): closed, each is a rounded box with a 1 px border in the border
+  colour, radius 10 px, at least 44 px high; its icon, its name and a small arrow sit in one row at even spacing, the icon
+  and the arrow in the muted colour, the box as wide as its name. On hover the border takes the text colour. No cyan.
   `color-scheme` follows the theme, so a browser's own list opens dark in the dark theme and light in the light one.
   Where `appearance: base-select` is supported, the open list is styled: the surface colour, the border colour, radius
   12 px, rows at least 44 px high, the hovered row on the text colour at 8 %, the chosen row marked with a check in the
@@ -511,6 +512,10 @@ Workflow and documents
     CSS only, no override of Starlight's components.
 18. **More languages later** (owner, 2026-11-26): German, French, Spanish and Ukrainian come in a stage of their own,
     whose core is a translation mechanism good enough to reuse in other projects. Not in this spec.
+19. **Pickers as rounded boxes** (owner, 2026-11-29): the pill with the icon pressed to its edge and a wide gap before the
+    arrow did not please the owner, who left the new shape to Claude. Each picker is a box with radius 10 px, its icon,
+    name and a small arrow in one row at even spacing (Look, "Pickers"), in CSS only. Rejected: joining both pickers
+    into one segmented control (Starlight places them as separate items, also in the mobile menu).
 
 ### Settled in this spec
 

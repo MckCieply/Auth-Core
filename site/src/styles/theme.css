@@ -516,25 +516,54 @@ a.sl-anchor-link {
   margin: -10px -10px -10px -10px;
 }
 
-/* Theme and language pickers: a pill closed, a styled list open (spec 0018, "Pickers"). No cyan. */
+/* Theme and language pickers (spec 0018, "Pickers", Decision 19): closed, a rounded box with the icon, the name and a small
+   arrow in one row at even spacing; the select fills the box, so a click anywhere opens it. No cyan. */
 starlight-theme-select label,
 starlight-lang-select label {
+  --ac-pick-pad: 0.75rem;
+  --ac-pick-icon: 1rem;
+  --ac-pick-caret: 1rem;
+  --ac-pick-gap: 0.5rem;
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
   min-height: 44px;
-  padding: 0 0.75rem;
+  padding: 0;
   border: 1px solid var(--ac-border);
-  border-radius: 999px;
+  border-radius: 10px;
   color: var(--ac-text);
+  transition: border-color 0.15s, background-color 0.15s;
 }
 starlight-theme-select label:hover,
 starlight-lang-select label:hover {
   border-color: var(--ac-text);
+  background-color: color-mix(in srgb, var(--ac-text) 5%, transparent);
+}
+starlight-theme-select label .label-icon,
+starlight-lang-select label .label-icon {
+  inset-inline-start: var(--ac-pick-pad);
+  font-size: var(--ac-pick-icon);
+  color: var(--ac-muted);
+}
+starlight-theme-select label .caret,
+starlight-lang-select label .caret {
+  inset-inline-end: calc(var(--ac-pick-pad) - 0.25rem);
+  font-size: var(--ac-pick-caret);
+  color: var(--ac-muted);
 }
 starlight-theme-select select,
 starlight-lang-select select {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  margin: 0;
+  padding-block: 0;
+  padding-inline: calc(var(--ac-pick-pad) + var(--ac-pick-icon) + var(--ac-pick-gap))
+    calc(var(--ac-pick-pad) + var(--ac-pick-caret));
+  width: auto;
+  field-sizing: content;
+  border-radius: 10px;
+  font-weight: 500;
   color: var(--ac-text);
 }
 :root[data-theme='dark'] starlight-theme-select select,
