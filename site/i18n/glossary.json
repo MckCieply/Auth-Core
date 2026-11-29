@@ -1,10 +1,28 @@
 {
-  "keep": ["Auth-Core", "BSL 1.1", "Toviq"],
+  "keep": [
+    "Auth-Core",
+    "BSL 1.1",
+    "Toviq"
+  ],
   "terms": [
     {
       "en": "company",
       "why": "the customer organisation that uses a product (Auth-Core's tenant), not a firm in general",
-      "de": "Unternehmen"
+      "de": "Unternehmen",
+      "fr": "entreprise",
+      "es": "empresa",
+      "uk": "компанія"
+    },
+    {
+      "en": "source-available",
+      "why": "the server licence (BSL 1.1): the code can be read, it is not open source",
+      "de": "einsehbarer Quellcode",
+      "uk": "вихідний код доступний"
+    },
+    {
+      "en": "translation kit",
+      "why": "the i18n kit in tools/i18n, named in the footer and the licence page",
+      "pl": "zestaw do tłumaczeń"
     }
   ]
 }

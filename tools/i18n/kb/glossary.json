@@ -1,7 +1,51 @@
 {
-  "keep": ["PostgreSQL", "Docker", "GitHub", "JWT", "JWKS", "RS256"],
+  "keep": [
+    "PostgreSQL",
+    "Docker",
+    "GitHub",
+    "JWT",
+    "JWKS",
+    "RS256"
+  ],
   "terms": [
-    { "en": "sign-in", "why": "the act; the button verb is 'sign in'",
-      "pl": "logowanie", "de": "Anmeldung", "fr": "connexion", "es": "inicio de sesión", "uk": "вхід" }
+    {
+      "en": "sign-in",
+      "why": "the act; the button verb is 'sign in'",
+      "pl": "logowanie",
+      "de": "Anmeldung",
+      "fr": "connexion",
+      "es": "inicio de sesión",
+      "uk": "вхід"
+    },
+    {
+      "en": "access token",
+      "why": "the short-lived token an API call carries",
+      "de": "Zugriffstoken"
+    },
+    {
+      "en": "refresh token",
+      "why": "the long-lived token that gets a new access token",
+      "de": "Refresh-Token"
+    },
+    {
+      "en": "reverse proxy",
+      "why": "the web server in front of a service",
+      "de": "Reverse-Proxy"
+    },
+    {
+      "en": "permission",
+      "why": "a right a role grants",
+      "de": "Berechtigung"
+    },
+    {
+      "en": "role",
+      "why": "a named set of permissions",
+      "de": "Rolle"
+    },
+    {
+      "en": "passkeys",
+      "why": "WebAuthn credentials; on first use the English word may follow in brackets",
+      "uk": "ключі доступу"
+    }
   ]
 }

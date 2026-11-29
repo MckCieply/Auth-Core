@@ -523,3 +523,34 @@ test('binding note: none in English and Polish, and none on other pages', () => 
     for (const slug of ['', 'fit', 'compare', 'versions', '404']) assert.equal(bindingNote(code, slug), null, code + ' ' + slug);
   }
 });
+
+test('copy: a catalog and a summary file for every locale of the list', () => {
+  assert.deepEqual(Object.keys(CATALOGS), CODES);
+  assert.deepEqual(Object.keys(SUMMARIES), CODES);
+  for (const item of sidebarItems()) assert.deepEqual(Object.keys(item.translations), TARGETS, item.slug);
+});
+
+test('dates: one date in each of the six locales', () => {
+  assert.equal(formatDate('2026-11-24', 'en'), '24 Nov 2026');
+  assert.equal(formatDate('2026-11-24', 'pl'), '24 lis 2026');
+  assert.equal(copyFor('de').date.pattern, '{d}. {m} {y}');
+  assert.equal(formatDate('2026-11-24', 'de'), '24. ' + copyFor('de').date.months[10] + ' 2026');
+  for (const code of ['fr', 'es', 'uk']) {
+    const { months, pattern } = copyFor(code).date;
+    assert.deepEqual(pattern.match(/\{[dmy]\}/g).sort(), ['{d}', '{m}', '{y}'], code);
+    assert.equal(formatDate('2026-11-24', code), pattern.replace('{d}', '24').replace('{m}', months[10]).replace('{y}', '2026'), code);
+  }
+});
+
+test('binding note: the real catalogs of the binding locales', () => {
+  for (const code of BINDING_LOCALES) {
+    for (const slug of BINDING_SLUGS) {
+      const note = bindingNote(code, slug);
+      assert.equal(note.note, copyFor(code).binding.note, code);
+      assert.equal(note.english, copyFor(code).binding.english, code);
+      assert.equal(note.license, copyFor(code).binding.license, code);
+      assert.equal(note.englishHref, '/Auth-Core/' + slug + '/');
+      assert.notEqual(note.note, copyFor(SOURCE).binding.note, code + ': the note is translated');
+    }
+  }
+});

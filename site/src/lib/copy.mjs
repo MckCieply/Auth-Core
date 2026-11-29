@@ -3,10 +3,14 @@
 // them as the set "copy".
 import en from '../copy/en.json' with { type: 'json' };
 import pl from '../copy/pl.json' with { type: 'json' };
+import de from '../copy/de.json' with { type: 'json' };
+import fr from '../copy/fr.json' with { type: 'json' };
+import es from '../copy/es.json' with { type: 'json' };
+import uk from '../copy/uk.json' with { type: 'json' };
 import { BINDING_LOCALES, LOCALES, SOURCE } from './locales.mjs';
 import { pagePath, REPO } from './paths.mjs';
 
-export const CATALOGS = { en, pl };
+export const CATALOGS = { en, pl, de, fr, es, uk };
 
 export function copyFor(code) {
   if (!Object.hasOwn(CATALOGS, code)) {

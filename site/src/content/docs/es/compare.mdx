@@ -1,0 +1,60 @@
+---
+title: Comparación
+description: Por qué Auth-Core, y cuándo encaja mejor otra herramienta, con una fuente para cada afirmación sobre las demás.
+---
+
+import { CardGrid, Card } from '@astrojs/starlight/components';
+import Picks from '../../../components/Picks.astro';
+
+## Por qué Auth-Core
+
+<CardGrid>
+  <Card title="Tus datos, tu servidor">
+    Sin proveedor de identidad externo y sin tarifas por usuario. Se ejecuta en un VPS Linux x86-64 pequeño con Docker; el inicio de sesión con Google, Microsoft y GitHub es opcional.
+  </Card>
+  <Card title="Cualquier lenguaje de backend">
+    Los tokens de acceso son JWT RS256 estándar. Tu backend los comprueba sin conexión con cualquier biblioteca JWT que lea un JWKS, así que Auth-Core no está en el camino de cada llamada a la API.
+  </Card>
+  <Card title="Empresas y roles integrados">
+    Los usuarios pertenecen a empresas, con miembros, roles, invitaciones y un catálogo de permisos que declara tu producto.
+  </Card>
+  <Card title="Un precio fijo">
+    490 EUR al año por producto, con cualquier número de usuarios. [Ver precios](/Auth-Core/es/pricing/ "Precios").
+  </Card>
+  <Card title="Aislado de tu aplicación">
+    Su propio contenedor, su propia base de datos PostgreSQL y sus propias claves de firma. Se ejecuta como usuario sin privilegios de root en un sistema de archivos de solo lectura, y tu backend nunca toca la base de datos de autenticación.
+  </Card>
+</CardGrid>
+
+Las mismas alternativas que en el README, en el mismo orden.
+
+## Cuándo elegir cuál
+
+<Picks>
+
+|  | Elígela cuando | Auth-Core en cambio cuando |
+|---|---|---|
+| **Better Auth** | Tu backend es TypeScript y quieres la autenticación como biblioteca dentro de la aplicación[^ba-docs], con 2FA[^ba-2fa] y passkeys[^ba-passkey]. | Tu backend está en otro lenguaje, o quieres la autenticación aparte de la aplicación, con su propia base de datos. |
+| **Keycloak** | Necesitas SSO entre productos, SAML o LDAP[^kc-home], o el conjunto más amplio de estándares. | Quieres un servicio pequeño para un solo producto, con empresas y roles integrados. |
+| **Clerk** | Quieres pantallas de inicio de sesión ya hechas[^cl-docs] y MFA[^cl-mfa] hoy, como servicio[^cl-terms]. | Quieres alojarlo tú mismo, mantener los datos de los usuarios en tu servidor y pagar un precio anual fijo. |
+| **WorkOS** | Vendes a grandes empresas y necesitas SSO[^wo-sso] y sincronización de directorios[^wo-dsync] por cliente. | Tus clientes inician sesión con contraseña o con Google, Microsoft o GitHub, y quieres alojarlo tú mismo. |
+| **Auth-Core** | Quieres un servicio autoalojado por producto, aislado de la aplicación, con cualquier lenguaje de backend. | |
+
+</Picks>
+
+Auth-Core no encaja cuando necesitas MFA hoy, SSO entre productos, SAML o SCIM, pantallas ya hechas, o un backend TypeScript que
+quiere la autenticación dentro de la aplicación.
+
+Comprobado: 26 nov 2026.
+
+[^ba-docs]: Better Auth, documentación: https://www.better-auth.com/docs/introduction
+[^ba-2fa]: Better Auth, complemento de dos factores: https://www.better-auth.com/docs/plugins/2fa
+[^ba-passkey]: Better Auth, complemento de passkeys: https://www.better-auth.com/docs/plugins/passkey
+[^kc-home]: Keycloak, página de inicio: https://www.keycloak.org/
+[^cl-docs]: Clerk, documentación: https://clerk.com/docs
+[^cl-mfa]: Clerk, opciones de registro e inicio de sesión: https://clerk.com/docs/authentication/configuration/sign-up-sign-in-options
+[^cl-terms]: Clerk, condiciones del servicio: https://clerk.com/legal/terms
+[^wo-sso]: WorkOS, inicio de sesión único: https://workos.com/docs/sso
+[^wo-dsync]: WorkOS, sincronización de directorios: https://workos.com/docs/directory-sync
+
+[¿Es para mí?](/Auth-Core/es/fit/ "¿Es para mí?") enumera lo que necesita Auth-Core y dónde se detiene.

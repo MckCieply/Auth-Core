@@ -1,0 +1,131 @@
+{
+  "start": {
+    "latest": "dernière",
+    "headline": "La connexion pour les produits utilisés par de nombreuses entreprises.",
+    "subline": "Auth-Core est un service .NET qui tourne à côté de votre produit, sous /auth sur votre domaine. Il gère la connexion, la réinitialisation du mot de passe, les invitations, les entreprises et les rôles. Votre backend vérifie ses jetons hors ligne, dans n'importe quel langage.",
+    "fitButton": "Vérifier si cela vous convient",
+    "quickstartButton": "Démarrage rapide sur GitHub",
+    "factsLabel": "En bref",
+    "facts": [
+      ".NET 10",
+      "PostgreSQL",
+      "Docker, linux/amd64",
+      "JWT RS256 + JWKS",
+      "API REST, vos propres écrans"
+    ],
+    "benefitsHeading": "Ce que vous obtenez",
+    "benefits": [
+      {
+        "title": "Une connexion à ne construire qu'une fois.",
+        "text": "Un conteneur et une base de données vous donnent la connexion, les sessions, la réinitialisation du mot de passe, la vérification de l'e-mail, les invitations, les entreprises et les rôles. La même chose dans chaque produit."
+      },
+      {
+        "title": "Des réglages sûrs par défaut.",
+        "text": "Le jeton de rafraîchissement reste dans un cookie HttpOnly et est renouvelé à chaque utilisation. Le jeton d'accès dure 10 minutes et ne vit qu'en mémoire. Le verrouillage de compte, les limites de débit et un journal d'audit sont actifs dès le départ."
+      },
+      {
+        "title": "Hors du chemin de votre API.",
+        "text": "Votre backend vérifie chaque jeton avec des clés publiques qu'il met en cache. Vos appels d'API ne passent jamais par Auth-Core."
+      },
+      {
+        "title": "Vos données, votre serveur.",
+        "text": "Les utilisateurs restent dans votre base PostgreSQL et vous ne payez aucun tarif par utilisateur. La connexion avec Google, Microsoft et GitHub est là quand vous l'activez."
+      }
+    ],
+    "diagramHeading": "Comment il se place à côté de votre produit",
+    "diagram": {
+      "frontend": {
+        "name": "Votre frontend",
+        "text": "dessine les écrans de connexion, de réinitialisation et d'invitation"
+      },
+      "proxy": {
+        "name": "Votre reverse proxy",
+        "text": "HTTPS, un seul domaine"
+      },
+      "auth": {
+        "path": "/auth",
+        "name": "Auth-Core",
+        "text": "émet les jetons, sert les clés, gère les entreprises"
+      },
+      "api": {
+        "path": "/api",
+        "name": "votre backend",
+        "text": "vérifie le JWT hors ligne"
+      }
+    },
+    "licenceHeading": "Licence et prix",
+    "licenceText": "Code source disponible sous la Business Source License 1.1. Gratuit pour le développement, les tests et l'évaluation, pour les projets personnels non commerciaux, et pour l'usage non commercial par des organisations à but non lucratif ou éducatives. Une entreprise qui l'exploite en production, même en interne, a besoin d'une licence commerciale : 490 EUR par an et par produit, hors TVA, pour un nombre illimité d'utilisateurs. Chaque version passe sous Apache 2.0 trois ans après sa publication.",
+    "licenceLink": "Voir les tarifs et ce qui est gratuit",
+    "fitHeading": "Est-ce pour moi ?",
+    "goodFitHeading": "Cela vous convient si",
+    "goodFit": [
+      "vous construisez un produit où les entreprises, leurs membres et leurs rôles comptent",
+      "votre backend sait vérifier un JWT, dans n'importe quel langage",
+      "vous pouvez exploiter un serveur Linux avec Docker, un domaine et un relais SMTP"
+    ],
+    "elsewhereHeading": "Cherchez ailleurs si",
+    "elsewhere": [
+      "vous voulez des écrans de connexion prêts à l'emploi : votre frontend les dessine",
+      "vous avez besoin de la MFA dès aujourd'hui : elle est prévue, sans date",
+      "plusieurs produits doivent partager un même ensemble d'utilisateurs",
+      "vous avez besoin de SAML, SCIM ou LDAP"
+    ],
+    "versionsHeading": "Dernières versions",
+    "versionsLink": "Toutes les versions et le changelog",
+    "stepsHeading": "Trois étapes jusqu'à la première connexion",
+    "steps": [
+      {
+        "title": "Déclarez les permissions.",
+        "text": "Listez dans un fichier YAML les permissions que votre code vérifie et les rôles avec lesquels démarre une nouvelle entreprise."
+      },
+      {
+        "title": "Lancez-le sur votre serveur.",
+        "text": "Un fichier compose de production et un guide vous mènent d'un serveur Linux avec Docker, un domaine et un relais SMTP jusqu'à une première connexion."
+      },
+      {
+        "title": "Créez la première entreprise.",
+        "text": "Une commande crée l'entreprise, une seconde invite son administrateur. L'administrateur invite les autres."
+      }
+    ]
+  },
+  "footer": {
+    "server": "Serveur : BSL 1.1.",
+    "open": "Clients, exemples, documentation et kit de traduction : MIT.",
+    "photo": "Photo de la ville : licence Unsplash.",
+    "edit": "Modifier cette page sur GitHub"
+  },
+  "versions": {
+    "latest": "Dernière",
+    "upgrading": "Mise à niveau",
+    "release": "Release GitHub",
+    "image": "Image",
+    "python": "Le paquet Python auth-core-fastapi a ses propres releases :",
+    "pythonLink": "les releases python-v sur GitHub",
+    "note": "Les détails ci-dessous sont en anglais, comme dans le changelog."
+  },
+  "sources": {
+    "heading": "Sources",
+    "back": "Retour à la référence"
+  },
+  "date": {
+    "months": ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."],
+    "pattern": "{d} {m} {y}"
+  },
+  "nav": {
+    "fit": "Est-ce pour moi ?",
+    "compare": "Comparaison",
+    "pricing": "Tarifs",
+    "license": "Licence",
+    "versions": "Versions"
+  },
+  "compare": {
+    "pickLabel": "À choisir quand",
+    "insteadLabel": "Auth-Core plutôt quand"
+  },
+  "binding": {
+    "note": "Cette page est une traduction fournie par commodité. La page anglaise fait foi.",
+    "english": "Lire la page anglaise",
+    "license": "LICENSE dans le dépôt"
+  },
+  "notFound": "Cette page n'existe pas. Utilisez le menu ou la recherche ci-dessus."
+}

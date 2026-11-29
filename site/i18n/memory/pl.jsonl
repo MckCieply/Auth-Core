@@ -51,6 +51,7 @@
 {"en":"- Version <CurrentVersion />. Auth-Core runs in production in Toviq. One author.","text":"- Wersja <CurrentVersion />. Auth-Core działa produkcyjnie w Toviq. Jeden autor.","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
 {"en":"- Your own sign-in, password reset and invitation screens.","text":"- Własnych ekranów logowania, resetu hasła i zaproszeń.","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
 {"en":"- `clients/`, `samples/`, `docs/` and `site/` are under the MIT License, with a `LICENSE` file in each.","text":"- `clients/`, `samples/`, `docs/` i `site/` są na licencji MIT, każdy z własnym plikiem `LICENSE`.","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
+{"en":"- `clients/`, `samples/`, `docs/`, `site/` and `tools/i18n/` are under the MIT License, with a `LICENSE` file in each.","text":"- `clients/`, `samples/`, `docs/`, `site/` i `tools/i18n/` są na licencji MIT, każdy z własnym plikiem `LICENSE`.","by":"machine","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
 {"en":"- `v0.1.0` and everything published before the licence change stay under the MIT License.","text":"- `v0.1.0` i wszystko, co wydano przed zmianą licencji, zostaje na licencji MIT.","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
 {"en":".NET 10","text":".NET 10","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
 {"en":"/api","text":"/api","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
@@ -77,6 +78,7 @@
 {"en":"Checked: 26 Nov 2026.","text":"Sprawdzono: 26 lis 2026.","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
 {"en":"City photo: Unsplash License.","text":"Zdjęcie miasta: licencja Unsplash.","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
 {"en":"Clients, samples and docs: MIT.","text":"Klienty, przykłady i dokumentacja: MIT.","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
+{"en":"Clients, samples, docs and the translation kit: MIT.","text":"Klienty, przykłady, dokumentacja i zestaw do tłumaczeń: MIT.","by":"machine","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
 {"en":"Commercial","text":"Komercyjnie","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
 {"en":"Companies and roles built in","text":"Firmy i role w pakiecie","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
 {"en":"Comparison","text":"Porównanie","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
@@ -104,6 +106,7 @@
 {"en":"Jan","text":"sty","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
 {"en":"Jul","text":"lip","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
 {"en":"Jun","text":"cze","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
+{"en":"LICENSE in the repository","text":"LICENSE w repozytorium","by":"machine","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
 {"en":"Latest","text":"Najnowsza","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
 {"en":"Latest versions","text":"Najnowsze wersje","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
 {"en":"License","text":"Licencja","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
@@ -127,6 +130,7 @@
 {"en":"Quickstart on GitHub","text":"Szybki start na GitHubie","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
 {"en":"REST API, your own screens","text":"REST API, Twoje ekrany","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
 {"en":"RS256 JWT + JWKS","text":"RS256 JWT + JWKS","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
+{"en":"Read the English page","text":"Przeczytaj wersję angielską","by":"machine","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
 {"en":"Read the [full LICENSE](https://github.com/MckCieply/Auth-Core/blob/main/LICENSE). The licence text decides; this page only explains it.","text":"Przeczytaj [pełny LICENSE](https://github.com/MckCieply/Auth-Core/blob/main/LICENSE). Rozstrzyga tekst licencji; ta strona go tylko objaśnia.","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
 {"en":"Run it on your server.","text":"Uruchom na swoim serwerze.","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
 {"en":"Safe defaults.","text":"Bezpieczne od startu.","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
@@ -146,6 +150,7 @@
 {"en":"The refresh token sits in an HttpOnly cookie and rotates on every use. The access token lasts 10 minutes and lives in memory only. Lockout, rate limits and an audit log are on from the start.","text":"Refresh token siedzi w ciasteczku HttpOnly i zmienia się przy każdym użyciu. Access token żyje 10 minut, tylko w pamięci. Blokada konta, limity zapytań i log audytu działają od pierwszego dnia.","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
 {"en":"The same alternatives as the README, in the same order.","text":"Te same alternatywy co w README, w tej samej kolejności.","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
 {"en":"This page does not exist. Use the menu or the search above.","text":"Ta strona nie istnieje. Skorzystaj z menu albo wyszukiwania powyżej.","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
+{"en":"This page is a translation for convenience. The English page is binding.","text":"Ta strona jest tłumaczeniem dla wygody. Wiążąca jest wersja angielska.","by":"machine","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
 {"en":"Three steps to the first sign-in","text":"Trzy kroki do pierwszego logowania","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
 {"en":"Upgrading","text":"Aktualizacja","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
 {"en":"Users belong to companies, with members, roles, invitations and a permission catalog that your product declares.","text":"Użytkownicy należą do firm, z członkami, rolami, zaproszeniami i katalogiem uprawnień, który deklaruje Twój produkt.","by":"human","reviewed":"owner","project":"auth-core-site","date":"2026-11-29"}
