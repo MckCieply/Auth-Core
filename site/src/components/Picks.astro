@@ -1,0 +1,11 @@
+---
+// The "When to pick which" table of the Comparison page (spec 0019, Pages): the div of the phone layout, whose two column
+// labels (theme.css: content: var(--ac-pick-label)) come from the catalog of the route's locale, so the MDX of every
+// Comparison page is the same.
+import { copyFor, cssString } from '../lib/copy.mjs';
+import { langOf } from '../lib/paths.mjs';
+
+const c = copyFor(langOf(Astro.locals.starlightRoute.id)).compare;
+---
+
+<div class="ac-picks" style={{ '--ac-pick-label': cssString(c.pickLabel), '--ac-instead-label': cssString(c.insteadLabel) }}><slot /></div>

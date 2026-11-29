@@ -1,9 +1,11 @@
 // The checks of the prebuild and postbuild steps. Pure functions (no file system, no process), tested in prebuild.test.mjs.
 import { splitBody, findRawHtml, serverVersions } from '../src/lib/versions.mjs';
+import { CODES } from '../src/lib/locales.mjs';
 
 export const PYTHONS = [['python3'], ['python'], ['py', '-3']];
 export const SUMMARY_LIMIT = 300;
-export const SUMMARY_FILES = { pl: 'src/data/version-summaries.pl.json', en: 'src/data/version-summaries.en.json' };
+export const summaryFile = (code) => 'src/data/version-summaries.' + code + '.json';
+export const SUMMARY_FILES = Object.fromEntries(CODES.map((code) => [code, summaryFile(code)]));
 
 // result: what spawnSync returned. 'ok', or the cause in a few words.
 export function outcomeOf(result) {
@@ -26,13 +28,12 @@ export function pickPython(run, script) {
   return { python: null, tried };
 }
 
-// versions: the entries of versions.json; files: { pl, en }, each the parsed JSON of its file.
+// versions: the entries of versions.json; files: { <code>: the parsed JSON of src/data/version-summaries.<code>.json }.
 export function checkSummaries(versions, files) {
   const server = serverVersions(versions).map((entry) => entry.version);
   const problems = [];
-  for (const lang of ['pl', 'en']) {
-    const name = SUMMARY_FILES[lang];
-    const summaries = files[lang];
+  for (const [code, summaries] of Object.entries(files)) {
+    const name = summaryFile(code);
     if (summaries === null || typeof summaries !== 'object' || Array.isArray(summaries)
       || Object.values(summaries).some((text) => typeof text !== 'string')) {
       problems.push(name + ': not an object from version to text');
@@ -49,22 +50,6 @@ export function checkSummaries(versions, files) {
     }
   }
   return problems;
-}
-
-// paths: every entry under src/content/docs/, relative to it, with forward slashes ('fit.mdx', 'pl/fit.mdx', 'pl').
-// skip: names of pages that have no twin by design (404.md is one page for both languages).
-export function checkParity(paths, skip = []) {
-  const pages = paths.filter((path) => /\.mdx?$/.test(path) && !skip.includes(path));
-  const english = pages.filter((path) => !path.startsWith('pl/'));
-  const polish = pages.filter((path) => path.startsWith('pl/')).map((path) => path.slice(3));
-  const problems = [];
-  for (const path of english) {
-    if (!polish.includes(path)) problems.push('src/content/docs/' + path + ' has no Polish page src/content/docs/pl/' + path);
-  }
-  for (const path of polish) {
-    if (!english.includes(path)) problems.push('src/content/docs/pl/' + path + ' has no English page src/content/docs/' + path);
-  }
-  return problems.sort();
 }
 
 // Every server body has its Full changelog line and no raw HTML tag (the bodies are rendered unsanitised).

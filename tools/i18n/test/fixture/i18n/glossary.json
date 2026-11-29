@@ -1,0 +1,7 @@
+{
+  "keep": ["Auth-Core"],
+  "terms": [
+    { "en": "sign-in", "why": "in this product the act and the screen", "pl": "logowanie" },
+    { "en": "company", "why": "the customer organisation, not a business in general", "pl": "firma", "de": "Unternehmen" }
+  ]
+}

@@ -17,3 +17,5 @@
   <https://github.com/floriankarsten/space-grotesk>. Served from the site through the npm package `@fontsource/space-grotesk`.
 - IBM Plex Mono, by IBM, under the SIL Open Font License 1.1: <https://github.com/IBM/plex>. Served from the site through the npm
   package `@fontsource/ibm-plex-mono`.
+- Manrope, by The Manrope Project Authors, under the SIL Open Font License 1.1: <https://github.com/sharanda/manrope>. Served
+  from the site through the npm package `@fontsource/manrope`, for Cyrillic letters only.

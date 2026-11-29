@@ -1,0 +1,11 @@
+i18n lock: 10 locked, 10 skipped (missing), 0 pruned
+  pages:compare.mdx [de]: missing, skipped
+  pages:index.mdx [de]: missing, skipped
+  pages:pricing.mdx [de]: missing, skipped
+  copy:/headline [de]: missing, skipped
+  copy:/fitButton [de]: missing, skipped
+  copy:/benefits/0/title [de]: missing, skipped
+  copy:/benefits/0/text [de]: missing, skipped
+  copy:/benefits/1/title [de]: missing, skipped
+  copy:/benefits/1/text [de]: missing, skipped
+  copy:/date/pattern [de]: missing, skipped

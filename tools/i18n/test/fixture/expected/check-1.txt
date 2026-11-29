@@ -1,0 +1,11 @@
+i18n check: 10 problems
+  pages:compare.mdx [de]: missing, no translation
+  pages:index.mdx [de]: missing, no translation
+  pages:pricing.mdx [de]: missing, no translation
+  copy:/headline [de]: missing, no translation
+  copy:/fitButton [de]: missing, no translation
+  copy:/benefits/0/title [de]: missing, no translation
+  copy:/benefits/0/text [de]: missing, no translation
+  copy:/benefits/1/title [de]: missing, no translation
+  copy:/benefits/1/text [de]: missing, no translation
+  copy:/date/pattern [de]: missing, no translation

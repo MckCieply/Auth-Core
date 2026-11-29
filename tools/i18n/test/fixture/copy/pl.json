@@ -1,0 +1,15 @@
+{
+  "headline": "Logowanie dla produktów, z których korzysta wiele firm.",
+  "fitButton": "Sprawdź, czy pasuje",
+  "benefits": [
+    {
+      "title": "Logowanie budujesz raz.",
+      "text": "Jeden kontener i baza dają logowanie, sesje, reset hasła, weryfikację e-maila, zaproszenia, firmy i role. Tak samo w każdym produkcie."
+    },
+    {
+      "title": "Twoje dane, Twój serwer.",
+      "text": "Użytkownicy zostają w Twojej bazie PostgreSQL i nie płacisz za użytkownika. Logowanie przez Google, Microsoft i GitHub włączasz, kiedy chcesz."
+    }
+  ],
+  "date": { "pattern": "{d} {m} {y}" }
+}

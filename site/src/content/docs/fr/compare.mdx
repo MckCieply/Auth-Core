@@ -1,0 +1,60 @@
+---
+title: Comparaison
+description: Pourquoi Auth-Core, et quand un autre outil convient mieux, avec une source pour chaque affirmation sur les autres.
+---
+
+import { CardGrid, Card } from '@astrojs/starlight/components';
+import Picks from '../../../components/Picks.astro';
+
+## Pourquoi Auth-Core
+
+<CardGrid>
+  <Card title="Vos données, votre serveur">
+    Aucun fournisseur d'identité externe et aucun tarif par utilisateur. Il tourne sur un petit VPS Linux x86-64 avec Docker ; la connexion avec Google, Microsoft et GitHub est facultative.
+  </Card>
+  <Card title="Backend dans n'importe quel langage">
+    Les jetons d'accès sont des JWT RS256 standard. Votre backend les vérifie hors ligne avec toute bibliothèque JWT qui lit un JWKS, si bien qu'Auth-Core ne se trouve pas sur le chemin de chaque appel d'API.
+  </Card>
+  <Card title="Entreprises et rôles intégrés">
+    Les utilisateurs appartiennent à des entreprises, avec des membres, des rôles, des invitations et un catalogue de permissions que votre produit déclare.
+  </Card>
+  <Card title="Un prix forfaitaire">
+    490 EUR par an et par produit, pour un nombre illimité d'utilisateurs. [Voir les tarifs](/Auth-Core/fr/pricing/ "Tarifs").
+  </Card>
+  <Card title="Isolé de votre application">
+    Son propre conteneur, sa propre base PostgreSQL et ses propres clés de signature. Il s'exécute sous un utilisateur non root sur un système de fichiers en lecture seule, et votre backend ne touche jamais la base d'authentification.
+  </Card>
+</CardGrid>
+
+Les mêmes alternatives que dans le README, dans le même ordre.
+
+## Quand choisir quoi
+
+<Picks>
+
+|  | À choisir quand | Auth-Core plutôt quand |
+|---|---|---|
+| **Better Auth** | Votre backend est en TypeScript et vous voulez l'authentification comme bibliothèque dans l'application[^ba-docs], avec 2FA[^ba-2fa] et passkeys[^ba-passkey]. | Votre backend est dans un autre langage, ou vous voulez l'authentification séparée de l'application, avec sa propre base. |
+| **Keycloak** | Vous avez besoin du SSO entre produits, de SAML ou LDAP[^kc-home], ou de l'éventail de standards le plus large. | Vous voulez un petit service pour un seul produit, avec entreprises et rôles intégrés. |
+| **Clerk** | Vous voulez des écrans de connexion prêts à l'emploi[^cl-docs] et la MFA[^cl-mfa] dès aujourd'hui, en tant que service[^cl-terms]. | Vous voulez l'héberger vous-même, garder les données des utilisateurs sur votre serveur et payer un prix annuel forfaitaire. |
+| **WorkOS** | Vous vendez à de grandes entreprises et avez besoin du SSO[^wo-sso] et de la synchronisation d'annuaire[^wo-dsync] pour chaque client. | Vos clients se connectent avec un mot de passe ou avec Google, Microsoft ou GitHub, et vous voulez l'héberger vous-même. |
+| **Auth-Core** | Vous voulez un service auto-hébergé par produit, isolé de l'application, avec un backend dans n'importe quel langage. | |
+
+</Picks>
+
+Auth-Core ne convient pas si vous avez besoin de la MFA dès aujourd'hui, du SSO entre produits, de SAML ou SCIM, d'écrans prêts à
+l'emploi, ou si votre backend en TypeScript veut l'authentification dans l'application.
+
+Vérifié le 26 nov. 2026.
+
+[^ba-docs]: Better Auth, documentation : https://www.better-auth.com/docs/introduction
+[^ba-2fa]: Better Auth, plug-in d'authentification à deux facteurs : https://www.better-auth.com/docs/plugins/2fa
+[^ba-passkey]: Better Auth, plug-in passkey : https://www.better-auth.com/docs/plugins/passkey
+[^kc-home]: Keycloak, page d'accueil : https://www.keycloak.org/
+[^cl-docs]: Clerk, documentation : https://clerk.com/docs
+[^cl-mfa]: Clerk, options d'inscription et de connexion : https://clerk.com/docs/authentication/configuration/sign-up-sign-in-options
+[^cl-terms]: Clerk, conditions d'utilisation : https://clerk.com/legal/terms
+[^wo-sso]: WorkOS, authentification unique : https://workos.com/docs/sso
+[^wo-dsync]: WorkOS, synchronisation d'annuaire : https://workos.com/docs/directory-sync
+
+[Est-ce pour moi ?](/Auth-Core/fr/fit/ "Est-ce pour moi ?") liste ce dont Auth-Core a besoin et où il s'arrête.

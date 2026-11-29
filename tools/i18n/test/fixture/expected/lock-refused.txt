@@ -1,0 +1,3 @@
+i18n lock: refused, the check reports errors; the lock file is unchanged
+  pages:pricing.mdx [pl]: number 490 of the English is missing
+  pages:pricing.mdx [pl]: number 450 is not in the English

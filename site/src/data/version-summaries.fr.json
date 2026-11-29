@@ -1,0 +1,8 @@
+{
+  "0.4.0": "Connexion avec GitHub, et un écran de réglages où l'on connecte et déconnecte des fournisseurs de connexion et où l'on change son mot de passe.",
+  "0.3.0": "Un compte dans plusieurs entreprises, avec passage de l'une à l'autre sans se reconnecter. Une personne connectée peut créer une autre entreprise quand le produit l'active, et accepter une invitation conserve les autres entreprises.",
+  "0.2.0": "Inscription autonome des entreprises, comptes privés pour les personnes sans entreprise, et connexion avec Google et Microsoft.",
+  "0.1.2": "Un correctif : le mail d'invitation ne nomme plus le rôle, qui affichait la clé du rôle dans le manifeste au lieu d'un mot.",
+  "0.1.1": "Un correctif : le même code avec des paquets transitifs corrigés, pour que la version se compile de nouveau depuis les sources.",
+  "0.1.0": "La première version : le service et son image, un paquet Python pour les backends, un exemple Angular pour les frontends et les documents pour l'exploiter."
+}

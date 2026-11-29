@@ -1,0 +1,39 @@
+---
+title: Comparison
+description: Why Auth-Core, and when another tool fits better, with a source for every claim about the others.
+---
+
+import { CardGrid, Card } from '@astrojs/starlight/components';
+import Picks from '../../components/Picks.astro';
+
+## Why Auth-Core
+
+<CardGrid>
+  <Card title="Your data, your server">
+    No external identity provider and no per-user fees. It runs on a small x86-64 Linux VPS with Docker; sign-in with Google, Microsoft and GitHub is optional.
+  </Card>
+  <Card title="A flat price">
+    EUR 490 a year per product, for any number of users. [See pricing](/Auth-Core/pricing/ "Pricing").
+  </Card>
+</CardGrid>
+
+## When to pick which
+
+<Picks>
+
+|  | Pick it when | Auth-Core instead when |
+|---|---|---|
+| **Better Auth** | Your backend is TypeScript and you want auth as a library inside the app[^ba-docs], with 2FA[^ba-2fa] and passkeys[^ba-passkey]. | Your backend is in another language, or you want auth apart from the app, with its own database. |
+| **Keycloak** | You need SSO across products, SAML or LDAP[^kc-home], or the broadest set of standards. | You want a small service for one product, with companies and roles built in. |
+| **Auth-Core** | You want one self-hosted service per product, isolated from the app, any backend language. | |
+
+</Picks>
+
+Checked: 26 Nov 2026.
+
+[^ba-docs]: Better Auth, documentation: https://www.better-auth.com/docs/introduction
+[^ba-2fa]: Better Auth, two-factor plug-in: https://www.better-auth.com/docs/plugins/2fa
+[^ba-passkey]: Better Auth, passkey plug-in: https://www.better-auth.com/docs/plugins/passkey
+[^kc-home]: Keycloak, home page: https://www.keycloak.org/
+
+[Is it for me?](/Auth-Core/fit/ "Is it for me?") lists what Auth-Core needs and where it stops.

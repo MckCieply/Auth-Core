@@ -1,23 +1,21 @@
 // Pure functions over versions.json (the output of release-notes.py --all-json). Shared by the components and the tests.
-const MONTHS = {
-  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
-  pl: ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru'],
-};
+import { copyFor } from './copy.mjs';
 const FENCE = String.fromCharCode(96).repeat(3);
 const BT = String.fromCharCode(96);
 const CODE_SPAN = new RegExp(BT + BT + '.*?' + BT + BT + '|' + BT + '[^' + BT + ']*' + BT, 'g');
 
 export const FULL_CHANGELOG = 'Full changelog: ';
 
-// '2026-11-24' -> '24 Nov 2026' (en) or '24 lis 2026' (pl): from the string, never through Date or Intl.
-export function formatDate(date, lang) {
+// '2026-11-24' -> '24 Nov 2026' in English, '24 lis 2026' in Polish: the month names and the pattern come from the
+// locale's catalog (date.months, date.pattern). From the string, never through Date or Intl.
+export function formatDate(date, code) {
   const found = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(date));
-  const months = MONTHS[lang];
-  if (!found || !months) throw new Error('formatDate: expected YYYY-MM-DD and en or pl, got ' + JSON.stringify(date) + ' and ' + JSON.stringify(lang));
+  if (!found) throw new Error('formatDate: expected YYYY-MM-DD, got ' + JSON.stringify(date));
+  const { months, pattern } = copyFor(code).date;
   const month = Number(found[2]);
   const day = Number(found[3]);
   if (month < 1 || month > 12 || day < 1 || day > 31) throw new Error('formatDate: no such date ' + date);
-  return day + ' ' + months[month - 1] + ' ' + found[1];
+  return pattern.replace('{d}', () => String(day)).replace('{m}', () => months[month - 1]).replace('{y}', () => found[1]);
 }
 
 // The server versions, in the order of the file (newest first).

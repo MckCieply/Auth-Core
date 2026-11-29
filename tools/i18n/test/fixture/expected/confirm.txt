@@ -1,0 +1,2 @@
+i18n confirm: 1 confirmed, 1 skipped (no lock entry)
+  pages:pricing.mdx [de]: no lock entry, skipped

@@ -1,0 +1,131 @@
+{
+  "start": {
+    "latest": "última",
+    "headline": "Inicio de sesión para productos que usan muchas empresas.",
+    "subline": "Auth-Core es un servicio .NET que se ejecuta junto a tu producto, en /auth de tu dominio. Se encarga del inicio de sesión, el restablecimiento de contraseña, las invitaciones, las empresas y los roles. Tu backend comprueba sus tokens sin conexión, en cualquier lenguaje.",
+    "fitButton": "Comprueba si encaja",
+    "quickstartButton": "Inicio rápido en GitHub",
+    "factsLabel": "Datos",
+    "facts": [
+      ".NET 10",
+      "PostgreSQL",
+      "Docker, linux/amd64",
+      "RS256 JWT + JWKS",
+      "API REST, tus propias pantallas"
+    ],
+    "benefitsHeading": "Qué obtienes",
+    "benefits": [
+      {
+        "title": "Un inicio de sesión que construyes una sola vez.",
+        "text": "Un contenedor y una base de datos te dan inicio de sesión, sesiones, restablecimiento de contraseña, verificación del correo, invitaciones, empresas y roles. Igual en todos tus productos."
+      },
+      {
+        "title": "Valores seguros por defecto.",
+        "text": "El token de actualización va en una cookie HttpOnly y rota en cada uso. El token de acceso dura 10 minutos y vive solo en memoria. El bloqueo de cuentas, los límites de peticiones y un registro de auditoría están activos desde el principio."
+      },
+      {
+        "title": "Fuera del camino de tu API.",
+        "text": "Tu backend comprueba cada token con claves públicas que guarda en caché. Las llamadas a tu API nunca pasan por Auth-Core."
+      },
+      {
+        "title": "Tus datos, tu servidor.",
+        "text": "Los usuarios se quedan en tu base de datos PostgreSQL y no pagas nada por usuario. El inicio de sesión con Google, Microsoft y GitHub está disponible cuando lo activas."
+      }
+    ],
+    "diagramHeading": "Cómo encaja junto a tu producto",
+    "diagram": {
+      "frontend": {
+        "name": "Tu frontend",
+        "text": "dibuja las pantallas de inicio de sesión, restablecimiento e invitación"
+      },
+      "proxy": {
+        "name": "Tu proxy inverso",
+        "text": "HTTPS, un solo dominio"
+      },
+      "auth": {
+        "path": "/auth",
+        "name": "Auth-Core",
+        "text": "emite tokens, sirve las claves, gestiona las empresas"
+      },
+      "api": {
+        "path": "/api",
+        "name": "tu backend",
+        "text": "comprueba el JWT sin conexión"
+      }
+    },
+    "licenceHeading": "Licencia y precio",
+    "licenceText": "Código disponible bajo la Business Source License 1.1. Gratis para desarrollo, pruebas y evaluación, para proyectos personales sin fines comerciales y para el uso no comercial de organizaciones sin ánimo de lucro o educativas. Una empresa que lo ejecute en producción, incluso para uso interno, necesita una licencia comercial: 490 EUR al año por producto, sin IVA, con cualquier número de usuarios. Cada versión pasa a Apache 2.0 tres años después de publicarse.",
+    "licenceLink": "Ver precios y qué es gratis",
+    "fitHeading": "¿Es para mí?",
+    "goodFitHeading": "Encaja bien si",
+    "goodFit": [
+      "construyes un producto donde importan las empresas, sus miembros y los roles",
+      "tu backend puede comprobar un JWT, en cualquier lenguaje",
+      "puedes ejecutar un servidor Linux con Docker, un dominio y un relé SMTP"
+    ],
+    "elsewhereHeading": "Busca otra opción si",
+    "elsewhere": [
+      "quieres pantallas de inicio de sesión ya hechas: las dibuja tu frontend",
+      "necesitas MFA hoy: está previsto, sin fecha",
+      "varios productos deben compartir un único grupo de usuarios",
+      "necesitas SAML, SCIM o LDAP"
+    ],
+    "versionsHeading": "Últimas versiones",
+    "versionsLink": "Todas las versiones y el registro de cambios",
+    "stepsHeading": "Tres pasos hasta el primer inicio de sesión",
+    "steps": [
+      {
+        "title": "Declara los permisos.",
+        "text": "Enumera en un único archivo YAML los permisos que comprueba tu código y los roles con los que empieza una empresa nueva."
+      },
+      {
+        "title": "Ejecútalo en tu servidor.",
+        "text": "Un archivo compose de producción y una guía te llevan desde un servidor Linux con Docker, un dominio y un relé SMTP hasta el primer inicio de sesión."
+      },
+      {
+        "title": "Crea la primera empresa.",
+        "text": "Un comando crea la empresa y otro invita a su administrador. El administrador invita al resto."
+      }
+    ]
+  },
+  "footer": {
+    "server": "Servidor: BSL 1.1.",
+    "open": "Clientes, ejemplos, documentación y el kit de traducción: MIT.",
+    "photo": "Foto de la ciudad: licencia de Unsplash.",
+    "edit": "Edita esta página en GitHub"
+  },
+  "versions": {
+    "latest": "Última",
+    "upgrading": "Actualización",
+    "release": "GitHub Release",
+    "image": "Imagen",
+    "python": "El paquete de Python auth-core-fastapi tiene sus propias versiones:",
+    "pythonLink": "las versiones python-v en GitHub",
+    "note": "Los detalles de abajo están en inglés, igual que en el registro de cambios."
+  },
+  "sources": {
+    "heading": "Fuentes",
+    "back": "Volver a la referencia"
+  },
+  "date": {
+    "months": ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"],
+    "pattern": "{d} {m} {y}"
+  },
+  "nav": {
+    "fit": "¿Es para mí?",
+    "compare": "Comparación",
+    "pricing": "Precios",
+    "license": "Licencia",
+    "versions": "Versiones"
+  },
+  "compare": {
+    "pickLabel": "Elígela cuando",
+    "insteadLabel": "Auth-Core en cambio cuando"
+  },
+  "binding": {
+    "note": "Esta página es una traducción de cortesía. La página en inglés es la vinculante.",
+    "english": "Leer la página en inglés",
+    "license": "LICENSE en el repositorio"
+  },
+  "notFound": "Esta página no existe. Usa el menú o el buscador de arriba."
+}

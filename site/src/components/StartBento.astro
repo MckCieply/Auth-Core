@@ -1,19 +1,16 @@
 ---
 // The Start page bento (spec 0018, Start, item 2), in the order of the spec. 12 columns from 64rem, one column below.
+// The language comes from the route, so the MDX of every Start page is the same (spec 0019, Settled 9).
 import versions from '../data/versions.json';
-import summariesEn from '../data/version-summaries.en.json';
-import summariesPl from '../data/version-summaries.pl.json';
 import { firstSentence, formatDate, serverVersions } from '../lib/versions.mjs';
-import { pagePath } from '../lib/paths.mjs';
-import { START_COPY, STEP_YAML } from '../lib/start-copy.mjs';
+import { copyFor } from '../lib/copy.mjs';
+import { langOf, pagePath } from '../lib/paths.mjs';
+import { summariesFor } from '../lib/summaries.mjs';
+import { STEP_YAML } from '../lib/start-copy.mjs';
 
-interface Props {
-  lang: 'en' | 'pl';
-}
-
-const { lang } = Astro.props;
-const c = START_COPY[lang];
-const summaries: Record<string, string> = lang === 'pl' ? summariesPl : summariesEn;
+const lang = langOf(Astro.locals.starlightRoute.id);
+const c = copyFor(lang).start;
+const summaries: Record<string, string> = summariesFor(lang);
 const latestThree = serverVersions(versions).slice(0, 3).map((entry) => ({
   label: 'v' + entry.version + ' · ' + formatDate(entry.date, lang),
   sentence: firstSentence(summaries[entry.version]),

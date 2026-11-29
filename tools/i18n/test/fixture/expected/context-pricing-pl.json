@@ -1,0 +1,44 @@
+{
+  "unit": "pages:pricing.mdx",
+  "locale": "pl",
+  "kind": "document",
+  "files": { "english": "docs/pricing.mdx", "translation": "docs/pl/pricing.mdx" },
+  "states": ["stale"],
+  "english": "<english>",
+  "englishThen": "<englishThen>",
+  "translation": "<translation>",
+  "rules": { "frontMatter": ["title", "description", "hero.title"], "props": { "Card": ["title"] }, "linkBase": "/Auth-Core/" },
+  "glossary": {
+    "keep": ["Auth-Core"],
+    "terms": [{ "en": "company", "why": "the customer organisation, not a business in general", "translation": "firma" }]
+  },
+  "style": ["kb/style/pl.md", "i18n/style/pl.md"],
+  "lessons": [
+    "2026-11-20 (fixture-site): Put the currency after the amount, as in 490 EUR. Why: the Polish pages of the site write prices that way.",
+    "2026-11-21 (fixture-site): Address the reader as Ty, capitalised. Why: the owner's review of the Polish pages."
+  ],
+  "memory": [
+    {
+      "line": 2,
+      "en": "Pricing",
+      "matches": [
+        { "source": "project", "text": "Cennik", "by": "machine", "reviewed": "agent", "project": "fixture-site", "date": "2026-11-20" }
+      ]
+    },
+    {
+      "line": 20,
+      "en": "- Production use.",
+      "matches": [
+        { "source": "project", "text": "- Użycie produkcyjne.", "by": "human", "reviewed": "owner", "project": "fixture-site", "date": "2026-11-26" },
+        { "source": "other/memory", "text": "- Użycie produkcyjne.", "by": "machine", "reviewed": "agent", "project": "other-site", "date": "2026-11-20" }
+      ]
+    },
+    {
+      "line": 21,
+      "en": "- Security fixes.",
+      "matches": [
+        { "source": "other/memory", "text": "- Poprawki bezpieczeństwa.", "by": "machine", "reviewed": "agent", "project": "other-site", "date": "2026-11-20" }
+      ]
+    }
+  ]
+}
