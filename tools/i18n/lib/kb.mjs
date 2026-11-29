@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { readText } from './text.mjs';
 import { LOCALE } from './config.mjs';
+import { termRegExp, escapeRegExp } from './checks.mjs';
 
 function readGlossary(file) {
   let raw;
@@ -62,4 +63,43 @@ export function termsFor(glossary, locale) {
   return glossary.terms
     .filter((term) => typeof term[locale] === 'string')
     .map((term) => ({ en: term.en, translation: term[locale] }));
+}
+
+// The style guides of a locale that exist: shared first, then the project's. A missing folder or file is simply not listed.
+export function styleGuides(config, locale) {
+  const candidates = [];
+  if (config.kb) candidates.push(join(config.kb, 'style', `${locale}.md`));
+  if (config.style) candidates.push(join(config.style, `${locale}.md`));
+  return candidates.filter((file) => existsSync(file));
+}
+
+// The lessons of one locale: the "- " lines of its "## <locale>" section, without the "- ". A null or missing file has none.
+export function readLessons(file, locale) {
+  if (!file || !existsSync(file)) return [];
+  const out = [];
+  let inside = false;
+  for (const line of readText(file).split('\n')) {
+    const heading = /^## (\S+)\s*$/.exec(line);
+    if (heading) {
+      inside = heading[1] === locale;
+      continue;
+    }
+    if (inside && line.startsWith('- ')) out.push(line.slice(2).trim());
+  }
+  return out;
+}
+
+export function lessonsFor(config, locale) {
+  return [...readLessons(config.kb ? join(config.kb, 'lessons.md') : null, locale), ...readLessons(config.lessons, locale)];
+}
+
+// The glossary entries of one unit (spec "Commands", context): kept terms found as check 9 finds them, and the terms with a
+// translation for the locale whose English occurs in the prose, case-insensitive, as the warning finds them.
+export function glossaryFor(glossary, locale, prose) {
+  return {
+    keep: glossary.keep.filter((term) => termRegExp(term).test(prose)),
+    terms: glossary.terms
+      .filter((term) => typeof term[locale] === 'string' && new RegExp(escapeRegExp(term.en), 'iu').test(prose))
+      .map((term) => ({ en: term.en, why: term.why ?? null, translation: term[locale] })),
+  };
 }

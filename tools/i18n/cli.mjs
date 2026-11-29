@@ -4,12 +4,16 @@
 import { parseArgs, UsageError, USAGE } from './lib/args.mjs';
 import { openProject } from './lib/project.mjs';
 import { runStatus, runCheckCommand, runLock, runConfirm } from './lib/commands.mjs';
+import { runContext } from './lib/context.mjs';
+import { runRemember } from './lib/memory.mjs';
 
 const HANDLERS = {
   status: runStatus,
   check: runCheckCommand,
+  context: runContext,
   lock: runLock,
   confirm: runConfirm,
+  remember: runRemember,
 };
 
 try {
