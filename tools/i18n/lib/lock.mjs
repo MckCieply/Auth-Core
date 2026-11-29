@@ -1,6 +1,6 @@
 // The lock of spec 0019 ("Hashes and the lock"). The file holds "version" first, then "units" with every key sorted, two-space
 // indentation and a final newline, so that its diffs stay small. A missing lock file is an empty lock.
-import { existsSync, renameSync } from 'node:fs';
+import { existsSync, renameSync, rmSync } from 'node:fs';
 import { readText, writeText, sha256, gitBlob } from './text.mjs';
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -33,7 +33,12 @@ export function writeLock(file, lock) {
   // A temp file in the same folder, then a rename over the lock: a crash never leaves a truncated lock.
   const temp = `${file}.tmp-${process.pid}`;
   writeText(temp, serialiseLock(lock));
-  renameSync(temp, file);
+  try {
+    renameSync(temp, file);
+  } catch (error) {
+    rmSync(temp, { force: true });
+    throw error;
+  }
 }
 
 // For a catalog unit the texts are the strings and the file texts the whole catalogs (spec: "fromBlob ... of the whole files").
