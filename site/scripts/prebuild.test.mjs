@@ -9,8 +9,7 @@ import { BINDING_LOCALES, CODES, LOCALES, SOURCE, TARGETS } from '../src/lib/loc
 import { CATALOGS, copyFor, cssString } from '../src/lib/copy.mjs';
 import { SUMMARIES, summariesFor } from '../src/lib/summaries.mjs';
 import { NAV_SLUGS, sidebarItems, starlightLocales } from '../src/lib/site-nav.mjs';
-import { readdirSync } from 'node:fs';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const PL = 'src/data/version-summaries.pl.json';
