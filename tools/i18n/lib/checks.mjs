@@ -25,12 +25,14 @@ export function multisetDiff(expected, actual) {
   return { missing, extra: rest };
 }
 
-export function tagSignature(tag, textProps = []) {
+export function tagSignature(tag, textProps = [], linkBase = null) {
   if (tag.kind === 'close') return `</${tag.name}>`;
   const parts = tag.props.map((prop) => {
     if (prop.kind === 'spread') return prop.raw;
     if (prop.kind === 'boolean') return prop.name;
     if (prop.kind === 'string' && textProps.includes(prop.name)) return `${prop.name}=<text>`;
+    // an internal link in a prop is compared by check 6 (it gains the locale), not as written
+    if (prop.kind === 'string' && linkBase && prop.value.startsWith(linkBase)) return `${prop.name}=<link>`;
     if (prop.kind === 'string') return `${prop.name}=${JSON.stringify(prop.value)}`;
     return `${prop.name}=${prop.raw}`;
   });
@@ -44,7 +46,7 @@ export function blockSignature(block, set) {
   else if (block.type === 'row') what = block.separator ? `table separator ${block.cells.join('|')}` : `table row of ${block.cells.length} cells`;
   else if (block.type === 'footnote') what = `footnote [^${block.id}]`;
   else if (block.type === 'code') what = 'code block';
-  else if (block.type === 'tag') what = 'tag ' + tagSignature(block, set.props[block.name] ?? []);
+  else if (block.type === 'tag') what = 'tag ' + tagSignature(block, set.props[block.name] ?? [], set.linkBase);
   else what = block.type;
   return `${what} at depth ${block.depth}`;
 }
@@ -161,14 +163,23 @@ export function structureDifference(en, tr, set) {
 
 export function emptyTextProps(tr, set) {
   const out = [];
-  for (const block of tr.blocks) {
-    if (block.type !== 'tag') continue;
-    const textProps = set.props[block.name] ?? [];
-    for (const prop of block.props) {
+  const visit = (tag, line) => {
+    const textProps = set.props[tag.name] ?? [];
+    for (const prop of tag.props) {
       if (prop.kind === 'string' && textProps.includes(prop.name) && prop.value.trim() === '') {
-        out.push(`structure, the text prop ${prop.name} of <${block.name}> on line ${block.line} is empty`);
+        out.push(`structure, the text prop ${prop.name} of <${tag.name}> on line ${line} is empty`);
       }
     }
+  };
+  const walk = (tokens, line) => {
+    for (const token of tokens ?? []) {
+      if (token.type === 'tag') visit(token, line);
+      else if (token.type === 'link') walk(token.children, line);
+    }
+  };
+  for (const block of tr.blocks) {
+    if (block.type === 'tag') visit(block, block.line);
+    walk(block.tokens, block.line);
   }
   return out;
 }
@@ -183,7 +194,7 @@ export function checkCode(enBlock, trBlock, set) {
     const walk = (tokens) => {
       for (const token of tokens) {
         if (token.type === 'code') out.push(token.raw);
-        else if (token.type === 'tag') out.push(tagSignature(token, set.props[token.name] ?? []));
+        else if (token.type === 'tag') out.push(tagSignature(token, set.props[token.name] ?? [], set.linkBase));
         else if (token.type === 'link') walk(token.children);
       }
     };
@@ -196,11 +207,30 @@ export function checkCode(enBlock, trBlock, set) {
 
 const isLink = (token) => token.type === 'link' || token.type === 'autolink' || token.type === 'url';
 
+// The links of a block: markdown links and URLs, and the string props of its tags that start with the link base.
+function linkItems(block, set) {
+  const out = block.tokens.filter(isLink);
+  const prop = (tag) => {
+    for (const p of tag.props) {
+      if (p.kind === 'string' && set.linkBase && p.value.startsWith(set.linkBase)) out.push({ type: 'prop', target: p.value });
+    }
+  };
+  if (block.type === 'tag') prop(block);
+  const walk = (tokens) => {
+    for (const token of tokens) {
+      if (token.type === 'tag') prop(token);
+      else if (token.type === 'link') walk(token.children);
+    }
+  };
+  walk(block.tokens);
+  return out;
+}
+
 // Check 6, per block; a footnote's URLs are check 7.
 export function checkLinks(enBlock, trBlock, set, locale) {
   if (enBlock.type === 'footnote') return [];
-  const enLinks = enBlock.tokens.filter(isLink);
-  const trLinks = trBlock.tokens.filter(isLink);
+  const enLinks = linkItems(enBlock, set);
+  const trLinks = linkItems(trBlock, set);
   const expected = enLinks.map((link) => expectLink(link.target, set.linkBase, locale));
   const { missing, extra } = multisetDiff(expected, trLinks.map((link) => link.target));
   const out = [];
@@ -259,10 +289,13 @@ export function checkKeptTerms(enProse, trProse, keep) {
     .map((term) => `keep, the term ${term} of the English is missing (it stays as written)`);
 }
 
+// Case-insensitive, with the word boundary of termRegExp (company is not in accompany).
+const wordRegExp = (text) => new RegExp('(?<![\\p{L}\\p{N}])' + escapeRegExp(text), 'iu');
+
 // The warning of a preferred glossary term, per unit, case-insensitive.
 export function checkTerms(enProse, trProse, terms) {
   return terms
-    .filter(({ en, translation }) => new RegExp(escapeRegExp(en), 'iu').test(enProse) && !new RegExp(escapeRegExp(translation), 'iu').test(trProse))
+    .filter(({ en, translation }) => wordRegExp(en).test(enProse) && !wordRegExp(translation).test(trProse))
     .map(({ en, translation }) => `term, the glossary term ${en} is not translated as ${translation} (a warning, the reviewer judges it)`);
 }
 

@@ -58,6 +58,9 @@ test('check 4: structure', () => {
   assert.deepEqual(run(en, lines('<CardGrid>', '  <Card title="">', '    - One.', '    - Two.', '  </Card>', '</CardGrid>')).errors, [
     'structure, the text prop title of <Card> on line 2 is empty',
   ]);
+  assert.deepEqual(run(lines('Text <Card title="Free">x</Card> here.'), lines('Text <Card title="">x</Card> here.')).errors, [
+    'structure, the text prop title of <Card> on line 1 is empty',
+  ]);
   assert.deepEqual(run(lines('## One', '', 'Two.'), lines('### One')).errors, [
     'structure differs from the English: line 1 of the English is heading 2 at depth 0, line 1 of the translation is heading 3 at depth 0',
   ]);
@@ -124,6 +127,22 @@ test('links: an anchor, the Start page, a file and an empty title', () => {
   assert.deepEqual(run(en, lines('[Price](/Auth-Core/xx/pricing/#price), [Start](/Auth-Core/xx/), [icon](/Auth-Core/favicon.svg) and [a](/Auth-Core/xx/fit/ "Fit").')).errors, [
     'link /Auth-Core/xx/fit/ has a title, the English title is empty',
   ]);
+  const tagEn = (href) => lines('Go <Card href="' + href + '">x</Card>.');
+  assert.deepEqual(run(tagEn('/Auth-Core/pricing/'), tagEn('/Auth-Core/xx/pricing/')).errors, []);
+  assert.deepEqual(run(tagEn('/Auth-Core/pricing/'), tagEn('/Auth-Core/pricing/')).errors, [
+    'link /Auth-Core/pricing/ should be /Auth-Core/xx/pricing/',
+  ]);
+  assert.deepEqual(run(tagEn('mailto:a@b.c'), tagEn('mailto:a@b.c')).errors, []);
+  assert.deepEqual(run(tagEn('mailto:a@b.c'), tagEn('mailto:d@b.c')).errors, [
+    'code, <Card href="mailto:a@b.c"> of the English is missing',
+    'code, <Card href="mailto:d@b.c"> is not in the English',
+  ]);
+  // a query string: the path is empty, so the link is a page and gains the locale
+  assert.deepEqual(run(lines('[a](/Auth-Core/?x=1)'), lines('[a](/Auth-Core/xx/?x=1)')).errors, []);
+  assert.deepEqual(run(lines('[a](/Auth-Core/?x=1)'), lines('[a](/Auth-Core/?x=1)')).errors, [
+    'link /Auth-Core/?x=1 should be /Auth-Core/xx/?x=1',
+  ]);
+  assert.equal(expectLink('/Auth-Core/?x=1', '/Auth-Core/', 'de'), '/Auth-Core/de/?x=1');
 });
 
 test('check 7: footnotes', () => {
@@ -247,6 +266,11 @@ test('terms: a preferred term not found is a warning', () => {
     errors: [],
     warnings: ['term, the glossary term company is not translated as firma (a warning, the reviewer judges it)'],
   });
+  // a word boundary: company is not found inside accompany
+  assert.deepEqual(checkString('They accompany us', 'They accompany us', { set: { maxLength: null }, keep: [], terms }).warnings, []);
+  assert.deepEqual(checkString('A company', 'We accompany', { set: { maxLength: null }, keep: [], terms }).warnings, [
+    'term, the glossary term company is not translated as firma (a warning, the reviewer judges it)',
+  ]);
   // companies does not hold company: no warning for a term the English does not use
   assert.deepEqual(checkString('Many companies', 'Many companies', { set: { maxLength: null }, keep: [], terms }).warnings, []);
 });
