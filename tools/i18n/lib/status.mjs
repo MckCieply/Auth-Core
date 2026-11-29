@@ -14,9 +14,16 @@ export const CAUSES = {
   twin: 'twin, a translation with no English twin (the page exists only in this language)',
 };
 
+// blob comes from the lock file: only a full lowercase hex id is passed to git (never an option or a revision expression).
 export function gitReadBlob(root, blob) {
+  if (typeof blob !== 'string' || !/^[0-9a-f]{40}$/.test(blob)) return null;
   try {
-    return execFileSync('git', ['cat-file', 'blob', blob], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    return execFileSync('git', ['cat-file', 'blob', blob], {
+      cwd: root,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      maxBuffer: 64 * 1024 * 1024,
+    });
   } catch {
     return null;
   }

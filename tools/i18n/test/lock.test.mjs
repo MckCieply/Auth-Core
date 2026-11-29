@@ -2,10 +2,11 @@
 // Every project is a temporary copy of SMALL (test/helpers.mjs); the CLI gets an absolute --config, so no test depends on the cwd.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, rmSync, existsSync } from 'node:fs';
+import { readFileSync, rmSync, existsSync, linkSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { sha256, gitBlob } from '../lib/text.mjs';
-import { serialiseLock } from '../lib/lock.mjs';
+import { serialiseLock, writeLock } from '../lib/lock.mjs';
+import { gitReadBlob } from '../lib/status.mjs';
 import { CAUSES } from '../lib/status.mjs';
 import { runCheck, formatReport } from '../lib/api.mjs';
 import { SMALL, SMALL_CONFIG, smallProject, makeProject, removeProject, runCli, writeFile, gitInit, lines } from './helpers.mjs';
@@ -47,6 +48,11 @@ test('lock: entries hash the English and the translation, the file has sorted ke
     assert.equal(text.includes('\r'), false);
     assert.match(text, /^\{\n {2}"version": 1,\n {2}"units": \{\n {4}"copy:\/fitButton": \{\n {6}"pl": \{\n {8}"by": "machine",\n/);
     assert.ok(text.endsWith('}\n'));
+    linkSync(lockOf(root), join(root, 'i18n', 'hard-link.json'));
+    writeLock(lockOf(root), { version: 1, units: {} });
+    assert.equal(readFileSync(join(root, 'i18n', 'hard-link.json'), 'utf8'), text);
+    assert.equal(readFileSync(lockOf(root), 'utf8'), serialiseLock({ version: 1, units: {} }));
+    assert.deepEqual(readdirSync(join(root, 'i18n')).filter((name) => name.includes('.tmp-')), []);
   } finally {
     removeProject(root);
   }
@@ -141,6 +147,11 @@ test('status: a hand edit shows as edited, a stale unit says whether git can rea
       '  pages:price.md [xx]: stale (the old English is readable from git)',
       '  copy:/fitButton [pl, xx]: ok',
     ));
+    const blob = gitBlob(SMALL['docs/price.md']);
+    assert.equal(gitReadBlob(root, blob), SMALL['docs/price.md']);
+    for (const bad of ['HEAD:docs/price.md', '--textconv', blob.slice(1), blob.toUpperCase(), '', undefined, 42]) {
+      assert.equal(gitReadBlob(root, bad), null, String(bad));
+    }
     const rows = JSON.parse(cli(root, 'status', '--json').out);
     assert.deepEqual(rows, [
       { unit: 'pages:price.md', locale: 'pl', states: ['stale', 'edited'], oldEnglishReadable: true },
@@ -182,6 +193,11 @@ test('orphan: a lock entry for a unit that no longer exists', async () => {
     assert.deepEqual(Object.keys(pruned.units), ['copy:/fitButton', 'pages:price.md']);
     assert.deepEqual(Object.keys(pruned.units['pages:price.md']), ['pl', 'xx']);
     assert.deepEqual(await runCheck(configOf(root)), OK);
+    pruned.units['pages:gone.md'] = { pl: pruned.units['pages:price.md'].pl };
+    writeFile(root, 'i18n/i18n.lock.json', pruned);
+    assert.deepEqual(cli(root, 'lock', 'copy:/fitButton', 'pl', '--prune', '--date', '2026-12-01'),
+      { code: 0, out: lines('i18n lock: 1 locked, 0 skipped (missing), 1 pruned'), err: '' });
+    assert.equal('pages:gone.md' in readLockFile(root).units, false);
   } finally {
     removeProject(root);
   }
@@ -205,6 +221,12 @@ test('lock: refuses a unit with a check error and leaves the lock file byte-iden
     assert.deepEqual(readFileSync(lockOf(root)), before);
     rmSync(lockOf(root));
     assert.equal(cli(root, 'lock', '--all', '--all').code, 1);
+    assert.equal(existsSync(lockOf(root)), false);
+    writeFile(root, 'docs/pl/price.md', SMALL['docs/pl/price.md']);
+    writeFile(root, 'copy/pl.json', { fitButton: 'Sprawdź, czy pasuje', extra: 'x' });
+    const catalog = cli(root, 'lock', 'copy:/fitButton', 'pl');
+    assert.equal(catalog.code, 1);
+    assert.ok(catalog.out.startsWith('i18n lock: refused, the check reports errors; the lock file is unchanged\n  copy [pl]: '), catalog.out);
     assert.equal(existsSync(lockOf(root)), false);
   } finally {
     removeProject(root);
@@ -279,6 +301,12 @@ test('confirm: an English edit with no change of meaning makes the translations 
       out: lines('i18n confirm: 1 confirmed, 1 skipped (no lock entry)', '  copy:/fitButton [pl]: no lock entry, skipped'),
       err: '',
     });
+    assert.deepEqual(cli(root, 'confirm', 'pages:price.md', '--reason', 'a typo', '--locales', 'pl,pl,xx', '--date', '2026-12-04'),
+      { code: 0, out: lines('i18n confirm: 2 confirmed, 0 skipped (no lock entry)'), err: '' });
+    writeFile(root, 'docs/price.md', lines('---', 'title: Pricing', '---', '', '> EUR 490 a year per product, for any number of users.'));
+    const unreadable = cli(root, 'confirm', 'pages:price.md', '--reason', 'a typo');
+    assert.equal(unreadable.code, 1);
+    assert.ok(unreadable.out.startsWith('i18n confirm: refused, the English cannot be read; the lock file is unchanged\n  pages:price.md: reader, line 5'), unreadable.out);
     assert.deepEqual(cli(root, 'confirm', 'pages:nope.md', '--reason', 'a typo'),
       { code: 1, out: lines('i18n confirm: no unit pages:nope.md'), err: '' });
     assert.deepEqual(cli(root, 'confirm', 'pages:price.md', '--reason', 'a typo', '--locales', 'de'),

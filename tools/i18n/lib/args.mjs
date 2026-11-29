@@ -9,6 +9,7 @@ export const USAGE = [
   '  lock <unit or --all> <locale or --all> [--by machine|human] [--reviewed agent|owner|human|none] [--date YYYY-MM-DD] [--prune]',
   '  confirm <unit> --reason "<text>" [--locales a,b] [--date YYYY-MM-DD]',
   '  remember [--locale <locale>]',
+  'an option value cannot start with "--".',
 ].join('\n');
 
 export const COMMANDS = {

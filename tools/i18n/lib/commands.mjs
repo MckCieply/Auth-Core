@@ -54,6 +54,7 @@ export function runLock(project, { positionals, flags, values }) {
     noLock: true,
     skipMissing: true,
     units: [...new Set(candidates.map((candidate) => candidate.unit.id))],
+    catalogSets: [...new Set(candidates.map((candidate) => candidate.unit.set.name))],
     locales,
   });
   if (check.errors.length) {
@@ -94,12 +95,21 @@ export function runLock(project, { positionals, flags, values }) {
 export function runConfirm(project, { positionals, values }) {
   const { config, cache, lock } = project;
   const [unitId] = positionals;
-  const locales = values.locales === undefined ? config.targets : values.locales.split(',').map((locale) => locale.trim()).filter(Boolean);
+  const locales = values.locales === undefined ? config.targets : [...new Set(values.locales.split(',').map((locale) => locale.trim()).filter(Boolean))];
   for (const locale of [null, ...locales]) {
     const problem = filterProblem(project, { unit: unitId, locale });
     if (problem) return { code: 1, out: `i18n confirm: ${problem}` };
   }
   const unit = project.byId.get(unitId);
+  const unreadable = [
+    ...project.sourceProblems.filter((item) => item.unit === unitId).map((item) => item.cause),
+    ...(unit.set.kind === 'document'
+      ? project.doc(englishFile(config, unit)).errors.map((error) => `reader, line ${error.line} of the English cannot be placed: ${error.message}`)
+      : []),
+  ];
+  if (unreadable.length) {
+    return { code: 1, out: ['i18n confirm: refused, the English cannot be read; the lock file is unchanged', ...unreadable.map((cause) => `  ${unitId}: ${cause}`)].join('\n') };
+  }
   const from = sha256(englishText(config, cache, unit));
   const fromBlob = gitBlob(cache.text(englishFile(config, unit)));
   const date = values.date ?? today();

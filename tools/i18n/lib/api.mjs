@@ -15,8 +15,8 @@ export function filterProblem(project, { unit, locale } = {}) {
 }
 
 // units and locales narrow the check (null: all). Orphans, twins and the catalog files belong to no single unit, so a unit
-// filter leaves them out. noLock drops unlocked, stale, edited and orphans; skipMissing drops missing (for lock's refusal check).
-export function collectProblems(project, { noLock = false, units = null, locales = null, skipMissing = false } = {}) {
+// filter leaves them out (catalogSets names the catalog sets to check anyway). noLock drops unlocked, stale, edited and orphans; skipMissing drops missing (for lock's refusal check).
+export function collectProblems(project, { noLock = false, units = null, locales = null, skipMissing = false, catalogSets = null } = {}) {
   const { config, cache } = project;
   const raw = [];
   const add = (level, unit, locale, cause) => raw.push({ level, unit, locale, cause });
@@ -54,8 +54,12 @@ export function collectProblems(project, { noLock = false, units = null, locales
   }
   if (whole) {
     for (const twin of twinlessTargets(project)) if (targets.includes(twin.locale)) add('error', twin.unit, twin.locale, CAUSES.twin);
+  }
+  // The catalog files belong to no single unit: a whole check covers them all, a unit filter only the sets named in catalogSets.
+  if (whole || catalogSets !== null) {
     for (const set of config.sets) {
       if (set.kind !== 'catalog') continue;
+      if (!whole && !catalogSets.includes(set.name)) continue;
       const english = cache.json(abs(config, set.source)).value;
       for (const locale of targets) {
         const json = cache.json(abs(config, targetOf(set, locale)));
