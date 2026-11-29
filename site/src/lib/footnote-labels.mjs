@@ -1,5 +1,6 @@
 // Satteri hast plugin: the footnote heading reads the catalog's sources.heading on every page, and the back links' labels
-// start with sources.back; an empty table header cell gets the role cell. The locale comes from the page's folder (src/content/docs/<code>/), the source at the root.
+// start with sources.back; an empty table header cell gets the role cell. The locale comes from the page's folder
+// (src/content/docs/<code>/), the source at the root.
 import { copyFor } from './copy.mjs';
 import { SOURCE, TARGETS } from './locales.mjs';
 
