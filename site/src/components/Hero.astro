@@ -1,13 +1,15 @@
 ---
 // The Start page hero (spec 0018, Start, item 1): a glass card with the version badge, the headline, the subline, two
 // buttons and the facts row. Replaces Starlight's Hero, which renders only on pages with "hero" in the front matter.
+// The language comes from the route, the words from the catalog (spec 0019).
 import versions from '../data/versions.json';
 import { formatDate, serverVersions } from '../lib/versions.mjs';
-import { pagePath } from '../lib/paths.mjs';
-import { QUICKSTART_URL, START_COPY } from '../lib/start-copy.mjs';
+import { copyFor } from '../lib/copy.mjs';
+import { langOf, pagePath } from '../lib/paths.mjs';
+import { QUICKSTART_URL } from '../lib/start-copy.mjs';
 
-const lang = Astro.locals.starlightRoute.lang === 'pl' ? 'pl' : 'en';
-const c = START_COPY[lang];
+const lang = langOf(Astro.locals.starlightRoute.id);
+const c = copyFor(lang).start;
 const latest = serverVersions(versions)[0];
 ---
 

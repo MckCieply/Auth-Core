@@ -1,0 +1,8 @@
+---
+// The body of the 404 page (spec 0019, Pages; Settled 8): one page for every language, so it shows the notFound line of
+// each catalog in the order of the list, each with its lang.
+import { copyFor } from '../lib/copy.mjs';
+import { LOCALES } from '../lib/locales.mjs';
+---
+
+{LOCALES.map((locale) => <p lang={locale.lang}>{copyFor(locale.code).notFound}</p>)}

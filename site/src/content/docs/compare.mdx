@@ -4,6 +4,7 @@ description: Why Auth-Core, and when another tool fits better, with a source for
 ---
 
 import { CardGrid, Card } from '@astrojs/starlight/components';
+import Picks from '../../components/Picks.astro';
 
 ## Why Auth-Core
 
@@ -29,7 +30,7 @@ The same alternatives as the README, in the same order.
 
 ## When to pick which
 
-<div class="ac-picks" style={{ '--ac-pick-label': "'Pick it when'", '--ac-instead-label': "'Auth-Core instead when'" }}>
+<Picks>
 
 |  | Pick it when | Auth-Core instead when |
 |---|---|---|
@@ -39,7 +40,7 @@ The same alternatives as the README, in the same order.
 | **WorkOS** | You sell to enterprises and need SSO[^wo-sso] and directory sync[^wo-dsync] per customer. | Your customers sign in with a password or Google, Microsoft or GitHub, and you want to host it yourself. |
 | **Auth-Core** | You want one self-hosted service per product, isolated from the app, any backend language. | |
 
-</div>
+</Picks>
 
 Auth-Core does not fit when you need MFA today, SSO across products, SAML or SCIM, ready-made screens, or a TypeScript backend that
 wants auth inside the app.

@@ -53,7 +53,7 @@ export function checkSummaries(versions, files) {
 }
 
 // paths: every entry under src/content/docs/, relative to it, with forward slashes (fit.mdx, pl/fit.mdx and the folder pl).
-// skip: names of pages that have no twin by design (404.md is one page for both languages).
+// skip: names of pages that have no twin by design (404.mdx is one page for every language).
 export function checkParity(paths, skip = []) {
   const pages = paths.filter((path) => /\.mdx?$/.test(path) && !skip.includes(path));
   const english = pages.filter((path) => !path.startsWith('pl/'));

@@ -4,6 +4,7 @@ import starlight from '@astrojs/starlight';
 import starlightLinksValidator from 'starlight-links-validator';
 import { satteri } from '@astrojs/markdown-satteri';
 import footnoteLabels from './src/lib/footnote-labels.mjs';
+import { sidebarItems, starlightLocales } from './src/lib/site-nav.mjs';
 
 export default defineConfig({
   site: 'https://mckcieply.github.io',
@@ -14,10 +15,7 @@ export default defineConfig({
       title: 'Auth-Core',
       favicon: '/favicon.svg',
       defaultLocale: 'root',
-      locales: {
-        root: { label: 'English', lang: 'en' },
-        pl: { label: 'Polski', lang: 'pl' },
-      },
+      locales: starlightLocales(),
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/MckCieply/Auth-Core' }],
       editLink: { baseUrl: 'https://github.com/MckCieply/Auth-Core/edit/main/site/' },
       pagination: false,
@@ -35,13 +33,7 @@ export default defineConfig({
         '@fontsource/ibm-plex-mono/500.css',
         './src/styles/theme.css',
       ],
-      sidebar: [
-        { slug: 'fit', label: 'Is it for me?', translations: { pl: 'Czy to dla mnie?' } },
-        { slug: 'compare', label: 'Comparison', translations: { pl: 'Porównanie' } },
-        { slug: 'pricing', label: 'Pricing', translations: { pl: 'Cennik' } },
-        { slug: 'license', label: 'License', translations: { pl: 'Licencja' } },
-        { slug: 'versions', label: 'Versions', translations: { pl: 'Wersje' } },
-      ],
+      sidebar: sidebarItems(),
       plugins: [starlightLinksValidator()],
     }),
   ],

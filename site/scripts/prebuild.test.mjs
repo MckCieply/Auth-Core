@@ -8,6 +8,8 @@ import footnoteLabels, { localeOfFile } from '../src/lib/footnote-labels.mjs';
 import { BINDING_LOCALES, CODES, LOCALES, SOURCE, TARGETS } from '../src/lib/locales.mjs';
 import { CATALOGS, copyFor, cssString } from '../src/lib/copy.mjs';
 import { SUMMARIES, summariesFor } from '../src/lib/summaries.mjs';
+import { NAV_SLUGS, sidebarItems, starlightLocales } from '../src/lib/site-nav.mjs';
+import { readdirSync } from 'node:fs';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -461,4 +463,46 @@ test('footnote labels: a back link keeps its children in order', () => {
   plugin.element[1].visit(link, ctx);
   assert.equal(link.children[0].value, String.fromCharCode(0x21a9, 0xfe0e));
   assert.equal(link.children[1], sup);
+});
+
+test('sidebar: the five labels are the catalog\'s for each locale', () => {
+  const targets = Object.keys(CATALOGS).filter((code) => code !== SOURCE);
+  const langOfCode = (code) => LOCALES.find((locale) => locale.code === code).lang;
+  const items = sidebarItems(targets);
+  assert.deepEqual(NAV_SLUGS, ['fit', 'compare', 'pricing', 'license', 'versions']);
+  assert.deepEqual(items.map((item) => item.slug), NAV_SLUGS);
+  for (const item of items) {
+    assert.deepEqual(Object.keys(item), ['slug', 'label', 'translations']);
+    assert.equal(item.label, copyFor(SOURCE).nav[item.slug]);
+    assert.deepEqual(Object.keys(item.translations), targets.map(langOfCode));
+    for (const code of targets) assert.equal(item.translations[langOfCode(code)], copyFor(code).nav[item.slug], code + ' ' + item.slug);
+  }
+  assert.equal(items[0].label, 'Is it for me?');
+  assert.equal(items[0].translations.pl, 'Czy to dla mnie?');
+  assert.equal(items[4].translations.pl, 'Wersje');
+});
+
+test('starlight locales: the root is the source, every other locale by its code, in order', () => {
+  const locales = starlightLocales(SIX);
+  assert.deepEqual(Object.keys(locales), ['root', 'pl', 'de', 'fr', 'es', 'uk']);
+  assert.deepEqual(locales.root, { label: 'English', lang: 'en' });
+  assert.deepEqual(locales.pl, { label: 'Polski', lang: 'pl' });
+  assert.deepEqual(locales.uk, { label: 'Українська', lang: 'uk' });
+  assert.deepEqual(Object.keys(starlightLocales()), ['root', ...TARGETS]);
+});
+
+test('locales: no pl string literal in site/src or site/scripts outside the allowed files', () => {
+  const allowed = (path) => path === 'src/lib/locales.mjs' || path.startsWith('src/copy/') || path.startsWith('src/content/')
+    || path.endsWith('.test.mjs');
+  const found = [];
+  for (const folder of ['src', 'scripts']) {
+    for (const name of readdirSync(folder, { recursive: true })) {
+      const path = folder + '/' + String(name).split(String.fromCharCode(92)).join('/');
+      if (!/\.(mjs|js|ts|astro|css)$/.test(path) || allowed(path)) continue;
+      readFileSync(path, 'utf8').split('\n').forEach((line, index) => {
+        if (/(['"])pl\1/.test(line)) found.push(path + ':' + (index + 1));
+      });
+    }
+  }
+  assert.deepEqual(found, []);
 });

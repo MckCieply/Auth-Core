@@ -59,7 +59,7 @@ if (summaryProblems.length) fail('the version summaries', summaryProblems);
 
 // 4. the page parity
 const docs = join(site, 'src', 'content', 'docs');
-const parityProblems = checkParity(readdirSync(docs, { recursive: true }).map((name) => String(name).split(sep).join('/')), ['404.md']);
+const parityProblems = checkParity(readdirSync(docs, { recursive: true }).map((name) => String(name).split(sep).join('/')), ['404.mdx']);
 if (parityProblems.length) fail('the page parity', parityProblems);
 
 const server = versions.filter((entry) => entry.kind === 'server').length;

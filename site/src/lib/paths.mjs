@@ -43,8 +43,3 @@ export function languagePaths(id, locales = LOCALES) {
     .filter((locale) => locale.code !== current)
     .map((locale) => ({ code: locale.code, lang: locale.lang, label: locale.label, href: pagePath(locale.code, slug) }));
 }
-
-// The same page in the first other locale (two locales: the other one).
-export function otherLanguagePath(id) {
-  return languagePaths(id)[0].href;
-}

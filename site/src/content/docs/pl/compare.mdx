@@ -4,6 +4,7 @@ description: Dlaczego Auth-Core i kiedy lepiej pasuje coś innego, ze źródłem
 ---
 
 import { CardGrid, Card } from '@astrojs/starlight/components';
+import Picks from '../../../components/Picks.astro';
 
 ## Dlaczego Auth-Core
 
@@ -29,7 +30,7 @@ Te same alternatywy co w README, w tej samej kolejności.
 
 ## Kiedy co wybrać
 
-<div class="ac-picks" style={{ '--ac-pick-label': "'Wybierz, gdy'", '--ac-instead-label': "'Auth-Core zamiast tego, gdy'" }}>
+<Picks>
 
 |  | Wybierz, gdy | Auth-Core zamiast tego, gdy |
 |---|---|---|
@@ -39,7 +40,7 @@ Te same alternatywy co w README, w tej samej kolejności.
 | **WorkOS** | Sprzedajesz dużym firmom i potrzebujesz SSO[^wo-sso] oraz synchronizacji katalogu[^wo-dsync] dla każdego klienta. | Twoi klienci logują się hasłem albo przez Google, Microsoft lub GitHub, a Ty chcesz hostować sam. |
 | **Auth-Core** | Chcesz jednej usługi hostowanej u siebie na produkt, odseparowanej od aplikacji, z backendem w dowolnym języku. | |
 
-</div>
+</Picks>
 
 Auth-Core nie pasuje, gdy potrzebujesz MFA już dziś, SSO między produktami, SAML lub SCIM, gotowych ekranów albo backendu w
 TypeScripcie, który chce auth w aplikacji.
