@@ -466,6 +466,21 @@ html[data-has-hero] body::before {
 .ac-title-band {
   padding-top: 12rem;
 }
+/* The binding-English note under the title of License and Pricing in de, fr, es and uk (spec 0019, Pages). The links
+   keep the 44 px touch height of spec 0018, criterion 18. */
+.ac-binding {
+  margin: 0.75rem 0 0;
+  color: var(--ac-muted);
+  font-size: var(--sl-text-sm);
+}
+.ac-binding a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ac-muted);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
 
 /* Accessibility fixes of the local axe and touch-target check (spec 0018, criterion 18). */
 site-search button[data-open-modal] > kbd {

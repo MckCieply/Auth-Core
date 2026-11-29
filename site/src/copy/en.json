@@ -90,7 +90,7 @@
   },
   "footer": {
     "server": "Server: BSL 1.1.",
-    "open": "Clients, samples and docs: MIT.",
+    "open": "Clients, samples, docs and the translation kit: MIT.",
     "photo": "City photo: Unsplash License.",
     "edit": "Edit this page on GitHub"
   },
@@ -121,6 +121,11 @@
   "compare": {
     "pickLabel": "Pick it when",
     "insteadLabel": "Auth-Core instead when"
+  },
+  "binding": {
+    "note": "This page is a translation for convenience. The English page is binding.",
+    "english": "Read the English page",
+    "license": "LICENSE in the repository"
   },
   "notFound": "This page does not exist. Use the menu or the search above."
 }

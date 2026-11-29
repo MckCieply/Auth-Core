@@ -6,7 +6,7 @@ import { formatDate, splitBody, firstSentence, findRawHtml, serverVersions } fro
 import { languagePaths, langOf, pagePath, withBase, slugOf, BASE } from '../src/lib/paths.mjs';
 import footnoteLabels, { localeOfFile } from '../src/lib/footnote-labels.mjs';
 import { BINDING_LOCALES, CODES, LOCALES, SOURCE, TARGETS } from '../src/lib/locales.mjs';
-import { CATALOGS, copyFor, cssString } from '../src/lib/copy.mjs';
+import { BINDING_SLUGS, CATALOGS, bindingNote, copyFor, cssString } from '../src/lib/copy.mjs';
 import { SUMMARIES, summariesFor } from '../src/lib/summaries.mjs';
 import { NAV_SLUGS, sidebarItems, starlightLocales } from '../src/lib/site-nav.mjs';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -323,9 +323,9 @@ test('copy: every catalog has the keys and list lengths of the English', () => {
 });
 
 test('copy: every leaf of the English catalog is a non-empty string, the top-level keys in order', () => {
-  assert.deepEqual(Object.keys(CATALOGS[SOURCE]), ['start', 'footer', 'versions', 'sources', 'date', 'nav', 'compare', 'notFound']);
+  assert.deepEqual(Object.keys(CATALOGS[SOURCE]), ['start', 'footer', 'versions', 'sources', 'date', 'nav', 'compare', 'binding', 'notFound']);
   const leaves = leavesOf(CATALOGS[SOURCE]);
-  assert.equal(leaves.length, 87);
+  assert.equal(leaves.length, 90);
   for (const [path, value] of leaves) assert.ok(typeof value === 'string' && value.trim() !== '', path);
 });
 
@@ -486,4 +486,40 @@ test('i18n config: the targets are the locales of the list without the source, i
   assert.deepEqual(pages.exclude, ['404.mdx']);
   assert.equal(pages.linkBase, BASE);
   assert.equal(summaries.maxLength, SUMMARY_LIMIT);
+});
+
+test('locales: the six of the spec, in order', () => {
+  assert.deepEqual(LOCALES, SIX);
+  assert.deepEqual(CODES, ['en', 'pl', 'de', 'fr', 'es', 'uk']);
+  assert.deepEqual(TARGETS, ['pl', 'de', 'fr', 'es', 'uk']);
+});
+
+test('binding note: License and Pricing in the binding locales, with both links', () => {
+  const english = copyFor(SOURCE);
+  assert.deepEqual(BINDING_SLUGS, ['license', 'pricing']);
+  assert.deepEqual(bindingNote('de', 'license', english), {
+    note: 'This page is a translation for convenience. The English page is binding.',
+    english: 'Read the English page',
+    englishHref: '/Auth-Core/license/',
+    englishLang: 'en',
+    license: 'LICENSE in the repository',
+    licenseHref: 'https://github.com/MckCieply/Auth-Core/blob/main/LICENSE',
+  });
+  for (const code of BINDING_LOCALES) {
+    for (const slug of BINDING_SLUGS) {
+      const note = bindingNote(code, slug, english);
+      assert.equal(note.englishHref, pagePath(SOURCE, slug), code + ' ' + slug);
+      assert.equal(note.note, english.binding.note);
+    }
+  }
+});
+
+test('binding note: none in English and Polish, and none on other pages', () => {
+  for (const slug of BINDING_SLUGS) {
+    assert.equal(bindingNote('en', slug), null);
+    assert.equal(bindingNote('pl', slug), null);
+  }
+  for (const code of BINDING_LOCALES) {
+    for (const slug of ['', 'fit', 'compare', 'versions', '404']) assert.equal(bindingNote(code, slug), null, code + ' ' + slug);
+  }
 });

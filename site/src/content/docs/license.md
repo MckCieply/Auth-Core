@@ -19,7 +19,7 @@ EUR 490 a year per product, net of VAT. [Pricing](/Auth-Core/pricing/ "Pricing")
 
 ## What stays MIT
 
-- `clients/`, `samples/`, `docs/` and `site/` are under the MIT License, with a `LICENSE` file in each.
+- `clients/`, `samples/`, `docs/`, `site/` and `tools/i18n/` are under the MIT License, with a `LICENSE` file in each.
 - `v0.1.0` and everything published before the licence change stay under the MIT License.
 
 ## Change to Apache 2.0

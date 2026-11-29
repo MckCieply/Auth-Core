@@ -2,7 +2,7 @@
   "project": "auth-core-site",
   "root": "..",
   "source": "en",
-  "targets": ["pl"],
+  "targets": ["pl", "de", "fr", "es", "uk"],
   "kb": "../tools/i18n/kb",
   "lock": "i18n/i18n.lock.json",
   "glossary": "i18n/glossary.json",

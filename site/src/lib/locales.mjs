@@ -7,6 +7,10 @@ export const SOURCE = 'en';
 export const LOCALES = [
   { code: 'en', label: 'English', lang: 'en' },
   { code: 'pl', label: 'Polski', lang: 'pl' },
+  { code: 'de', label: 'Deutsch', lang: 'de' },
+  { code: 'fr', label: 'Français', lang: 'fr' },
+  { code: 'es', label: 'Español', lang: 'es' },
+  { code: 'uk', label: 'Українська', lang: 'uk' },
 ];
 
 export const CODES = LOCALES.map((locale) => locale.code);

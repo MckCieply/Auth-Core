@@ -1,9 +1,20 @@
 ---
 // The title of the inner pages, moved below the 280 px photo band (spec 0018, Look; Settled 9). The Start page has a
-// hero, so Starlight does not render a PageTitle there.
+// hero, so Starlight does not render a PageTitle there. Below the title, on License and Pricing in the binding locales,
+// the binding-English note (spec 0019, Pages), so the MDX of those pages keeps the English structure.
 import Default from '@astrojs/starlight/components/PageTitle.astro';
+import { bindingNote } from '../lib/copy.mjs';
+import { langOf, slugOf } from '../lib/paths.mjs';
+
+const route = Astro.locals.starlightRoute;
+const note = bindingNote(langOf(route.id), slugOf(route.id));
 ---
 
 <div class="ac-title-band">
   <Default />
+  {note && (
+    <p class="ac-binding">
+      {note.note} <a href={note.englishHref} hreflang={note.englishLang}>{note.english}</a> · <a href={note.licenseHref}>{note.license}</a>
+    </p>
+  )}
 </div>
