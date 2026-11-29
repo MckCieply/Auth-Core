@@ -315,7 +315,7 @@ repository and a later project (Toviq) may be private.
 `tools/i18n/skill.md` holds the procedure; `.claude/skills/translate/SKILL.md` has the skill's front matter and one
 line telling Claude to read and follow `tools/i18n/skill.md`. The session that runs the skill is the orchestrator.
 
-1. **Find the work.** `status --json`. Nothing `missing`, `stale` or `edited`: report that and stop.
+1. **Find the work.** `status --json`. Nothing `missing`, `stale` or `edited`: report that and stop. A unit both `edited` and `stale` goes to step 7 first, for the lessons only, and then to the translation work.
 2. **Translate.** One translator subagent per target locale that has work, in parallel: per locale, not per unit,
    because the units of one locale share its glossary, address and tone, and one translator keeps them consistent.
    Each gets the `context` bundle
@@ -335,7 +335,8 @@ line telling Claude to read and follow `tools/i18n/skill.md`. The session that r
    locales a back-translation to Polish is given only on request: `/translate --back de`.
 7. **Hand edits** (`/translate learn`). For each `edited` unit: the locked text is read back from `targetBlob`, the
    difference to the person's text is turned into lessons and, where it is a term, a glossary proposal; then
-   `lock --by human --reviewed human` (or `owner` for an owner locale).
+   `lock --by human --reviewed human` (or `owner` for an owner locale). A unit both `edited` and `stale` is not locked here: the
+   translator edits the person's text in place for the English change, and the unit is locked as in step 5.
 8. **Remember.** After the owner approves the run, `remember` adds its pairs to the translation memory.
 
 The skill commits nothing; the owner's usual commit rules apply. The report is the session's message, not a file in

@@ -10,7 +10,8 @@ default subagent model.
 Three ways in:
 
 - `/translate`: steps 1 to 8 for every unit that is `missing`, `stale` or `edited`.
-- `/translate learn`: only step 7, for the `edited` units (hand edits of locked translations).
+- `/translate learn`: only step 7, for the `edited` units (hand edits of locked translations). A unit that is also `stale` is not locked: record
+  its lessons and tell the owner, in Polish, that it still needs `/translate`.
 - `/translate --back <locale>`: a back-translation to Polish of the units of `<locale>` that this session changed, for the owner to
   read; it changes no file.
 
@@ -21,7 +22,8 @@ repository; what lasts is the lock, the lessons, the glossary and the memory.
 
 Run `node tools/i18n/cli.mjs status --json --config <config>`. Each row has a unit, a locale and its states. Group the rows with
 `missing` or `stale` by locale: that is the translation work. Rows with `edited` go to step 7 first (a person's edit is never
-overwritten). When no row is `missing`, `stale` or `edited`, tell the owner, in Polish, that there is nothing to translate, and
+overwritten). A row that is both `edited` and `stale` goes to step 7 for the lessons only, and then to the translation work of
+its locale (step 2 on). When no row is `missing`, `stale` or `edited`, tell the owner, in Polish, that there is nothing to translate, and
 stop.
 
 ## 2. Translate
@@ -81,6 +83,12 @@ person's text in the target file. Turn each difference into a lesson (step 4's r
 a term into a glossary proposal. Then, when the check passes, lock the person's text:
 `node tools/i18n/cli.mjs lock <unit> <locale> --by human --reviewed human --config <config>`, or for a locale of `ownerLocales`
 `node tools/i18n/cli.mjs lock <unit> <locale> --by human --reviewed owner --config <config>`.
+
+A unit that is both `edited` and `stale` is not locked here: a lock rewrites `from` and would clear `stale` without translating
+the English change. Record its lessons and glossary proposals only. The translator (step 2) then edits the person's text in
+place and changes only what `englishThen` and `english` say has changed; the unit is checked, reviewed and locked like any
+translated unit (step 5, `--by machine --reviewed agent`). In `/translate learn`, which stops after this step, tell the owner, in
+Polish, that the unit still needs `/translate`.
 
 An English edit that changes no meaning (a typo, punctuation) needs no translation: on the owner's word, run
 `node tools/i18n/cli.mjs confirm <unit> --reason "<reason>" --config <config>` instead. `confirm` keeps each entry's `by` and

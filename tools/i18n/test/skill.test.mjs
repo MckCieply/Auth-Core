@@ -59,6 +59,7 @@ test('skill: every command in skill.md parses', () => {
 test('skill: skill.md holds the eight steps of the spec', () => {
   const text = readText(SKILL);
   assert.deepEqual(text.split('\n').filter((line) => /^## \d\./.test(line)), STEPS);
+  assert.match(text, /both `edited` and `stale` is not locked here/, 'skill.md states the rule for a unit both edited and stale');
   for (const phrase of ['commits nothing', '/translate learn', '--back <locale>', 'git cat-file blob', 'ownerLocales']) {
     assert.ok(text.includes(phrase), `skill.md says ${phrase}`);
   }
