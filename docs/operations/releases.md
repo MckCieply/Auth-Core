@@ -6,7 +6,15 @@ Do it after the annotated tag is pushed, and for the service after the image is 
 
 ## Before the tag
 
-Add the version's summary, in Polish and in English, to `site/src/data/version-summaries.pl.json` and `site/src/data/version-summaries.en.json`, or the site's build fails.
+Every version needs its summary in the six languages of the site, or the site's build fails:
+
+1. Write the English summary, one to two sentences, in `site/src/data/version-summaries.en.json`.
+2. Run `/translate` in a Claude Code session (the procedure is `tools/i18n/skill.md`). It translates the summary into the other five
+   files, `site/src/data/version-summaries.pl.json`, `site/src/data/version-summaries.de.json`,
+   `site/src/data/version-summaries.fr.json`, `site/src/data/version-summaries.es.json` and
+   `site/src/data/version-summaries.uk.json`, checks them and locks them.
+3. Approve the Polish summary: the skill shows its diff and waits for the owner's yes.
+4. In `site/`, run `npm run i18n -- check` (it prints `i18n check: ok`) and `npm run build`.
 
 ## The service
 
