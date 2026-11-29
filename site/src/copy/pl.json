@@ -1,0 +1,126 @@
+{
+  "start": {
+    "latest": "najnowsza",
+    "headline": "Logowanie dla produktów, z których korzysta wiele firm.",
+    "subline": "Auth-Core to usługa w .NET, która działa obok Twojego produktu, pod /auth w Twojej domenie. Obsługuje logowanie, reset hasła, zaproszenia, firmy i role. Twój backend sprawdza jej tokeny offline, w dowolnym języku.",
+    "fitButton": "Sprawdź, czy pasuje",
+    "quickstartButton": "Szybki start na GitHubie",
+    "factsLabel": "Fakty",
+    "facts": [
+      ".NET 10",
+      "PostgreSQL",
+      "Docker, linux/amd64",
+      "RS256 JWT + JWKS",
+      "REST API, Twoje ekrany"
+    ],
+    "benefitsHeading": "Co dostajesz",
+    "benefits": [
+      {
+        "title": "Logowanie budujesz raz.",
+        "text": "Jeden kontener i baza dają logowanie, sesje, reset hasła, weryfikację e-maila, zaproszenia, firmy i role. Tak samo w każdym produkcie."
+      },
+      {
+        "title": "Bezpieczne od startu.",
+        "text": "Refresh token siedzi w ciasteczku HttpOnly i zmienia się przy każdym użyciu. Access token żyje 10 minut, tylko w pamięci. Blokada konta, limity zapytań i log audytu działają od pierwszego dnia."
+      },
+      {
+        "title": "Poza ścieżką Twojego API.",
+        "text": "Twój backend sprawdza każdy token kluczami publicznymi z cache. Wywołania Twojego API nie przechodzą przez Auth-Core."
+      },
+      {
+        "title": "Twoje dane, Twój serwer.",
+        "text": "Użytkownicy zostają w Twojej bazie PostgreSQL i nie płacisz za użytkownika. Logowanie przez Google, Microsoft i GitHub włączasz, kiedy chcesz."
+      }
+    ],
+    "diagramHeading": "Jak to stoi obok Twojego produktu",
+    "diagram": {
+      "frontend": {
+        "name": "Twój frontend",
+        "text": "rysuje ekrany logowania, resetu i zaproszeń"
+      },
+      "proxy": {
+        "name": "Twój reverse proxy",
+        "text": "HTTPS, jedna domena"
+      },
+      "auth": {
+        "path": "/auth",
+        "name": "Auth-Core",
+        "text": "wydaje tokeny, udostępnia klucze, zarządza firmami"
+      },
+      "api": {
+        "path": "/api",
+        "name": "Twój backend",
+        "text": "sprawdza JWT offline"
+      }
+    },
+    "licenceHeading": "Licencja i cena",
+    "licenceText": "Kod dostępny na licencji Business Source License 1.1. Za darmo do developmentu, testów i oceny, do projektów osobistych bez celów komercyjnych oraz do niekomercyjnego użytku organizacji non-profit i edukacyjnych. Firma, która uruchamia go produkcyjnie, nawet wewnętrznie, potrzebuje licencji komercyjnej: 490 EUR netto rocznie za produkt, dowolna liczba użytkowników. Każda wersja przechodzi na Apache 2.0 trzy lata po publikacji.",
+    "licenceLink": "Cennik i co jest za darmo",
+    "fitHeading": "Czy to dla mnie?",
+    "goodFitHeading": "Pasuje, jeśli",
+    "goodFit": [
+      "budujesz produkt, w którym liczą się firmy, ich członkowie i role",
+      "Twój backend umie sprawdzić JWT, w dowolnym języku",
+      "możesz utrzymać serwer z Linuksem, Dockerem, domeną i SMTP"
+    ],
+    "elsewhereHeading": "Szukaj gdzie indziej, jeśli",
+    "elsewhere": [
+      "chcesz gotowych ekranów logowania: rysuje je Twój frontend",
+      "potrzebujesz MFA już dziś: jest w planach, bez daty",
+      "kilka produktów ma dzielić jedną pulę użytkowników",
+      "potrzebujesz SAML, SCIM albo LDAP"
+    ],
+    "versionsHeading": "Najnowsze wersje",
+    "versionsLink": "Wszystkie wersje i changelog",
+    "stepsHeading": "Trzy kroki do pierwszego logowania",
+    "steps": [
+      {
+        "title": "Zadeklaruj uprawnienia.",
+        "text": "W jednym pliku YAML wypisz uprawnienia, które sprawdza Twój kod, i role, z którymi startuje nowa firma."
+      },
+      {
+        "title": "Uruchom na swoim serwerze.",
+        "text": "Gotowy plik compose i przewodnik prowadzą od serwera z Linuksem, Dockerem, domeną i SMTP do pierwszego logowania."
+      },
+      {
+        "title": "Załóż pierwszą firmę.",
+        "text": "Jedno polecenie tworzy firmę, drugie zaprasza jej admina. Admin zaprasza resztę."
+      }
+    ]
+  },
+  "footer": {
+    "server": "Serwer: BSL 1.1.",
+    "open": "Klienty, przykłady i dokumentacja: MIT.",
+    "photo": "Zdjęcie miasta: licencja Unsplash.",
+    "edit": "Edytuj tę stronę na GitHubie"
+  },
+  "versions": {
+    "latest": "Najnowsza",
+    "upgrading": "Aktualizacja",
+    "release": "Wydanie na GitHubie",
+    "image": "Obraz",
+    "python": "Pakiet Pythona auth-core-fastapi ma własne wydania:",
+    "pythonLink": "wydania python-v na GitHubie",
+    "note": "Szczegóły poniżej są po angielsku, jak w changelogu."
+  },
+  "sources": {
+    "heading": "Źródła",
+    "back": "Powrót do odwołania"
+  },
+  "date": {
+    "months": ["sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru"],
+    "pattern": "{d} {m} {y}"
+  },
+  "nav": {
+    "fit": "Czy to dla mnie?",
+    "compare": "Porównanie",
+    "pricing": "Cennik",
+    "license": "Licencja",
+    "versions": "Wersje"
+  },
+  "compare": {
+    "pickLabel": "Wybierz, gdy",
+    "insteadLabel": "Auth-Core zamiast tego, gdy"
+  },
+  "notFound": "Ta strona nie istnieje. Skorzystaj z menu albo wyszukiwania powyżej."
+}

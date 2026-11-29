@@ -1,17 +1,20 @@
-// Satteri hast plugin: the footnote heading reads Sources (Polish: Źródła) on every page; Polish pages also get Polish back-link labels.
-const PL_PATH = '/content/docs/pl/';
+// Satteri hast plugin: the footnote heading reads the catalog's sources.heading on every page, and the back links' labels
+// start with sources.back. The locale comes from the page's folder (src/content/docs/<code>/), the source at the root.
+import { copyFor } from './copy.mjs';
+import { SOURCE, TARGETS } from './locales.mjs';
+
 const BACK = 'Back to reference ';
 
-export function isPolishPage(fileURL) {
+export function localeOfFile(fileURL) {
   const path = decodeURIComponent(String(fileURL?.pathname ?? '')).split(String.fromCharCode(92)).join('/');
-  return path.includes(PL_PATH);
+  return TARGETS.find((code) => path.includes('/content/docs/' + code + '/')) ?? SOURCE;
 }
 
-export function relabelHeading(node, ctx, polish = false) {
+export function relabelHeading(node, ctx, sources) {
   if (node.properties?.id !== 'footnote-label') return;
   const count = node.children?.length ?? 0;
   for (let index = count - 1; index >= 0; index--) ctx.removeChildAt(node, index);
-  ctx.appendChild(node, { type: 'text', value: polish ? 'Źródła' : 'Sources' });
+  ctx.appendChild(node, { type: 'text', value: sources.heading });
   const cls = node.properties?.className;
   const names = Array.isArray(cls) ? cls : typeof cls === 'string' ? cls.split(' ') : [];
   if (names.includes('sr-only')) ctx.setProperty(node, 'className', names.filter((name) => name !== 'sr-only'));
@@ -19,10 +22,11 @@ export function relabelHeading(node, ctx, polish = false) {
 
 const TEXT_STYLE = String.fromCharCode(0xfe0e);
 
-export function relabelBackLink(node, ctx, polish = false) {
+export function relabelBackLink(node, ctx, sources) {
   const label = node.properties?.ariaLabel;
   if (typeof label !== 'string' || !label.startsWith(BACK)) return;
-  if (polish) ctx.setProperty(node, 'ariaLabel', 'Powrót do odwołania ' + label.slice(BACK.length));
+  const relabelled = sources.back + ' ' + label.slice(BACK.length);
+  if (relabelled !== label) ctx.setProperty(node, 'ariaLabel', relabelled);
   // U+21A9 renders as a blue emoji box on Windows; the text-style selector keeps it a plain arrow.
   const kids = [...(node.children ?? [])];
   const arrow = kids.find((child) => child.type === 'text' && child.value.length > 0 && !child.value.endsWith(TEXT_STYLE));
@@ -33,10 +37,10 @@ export function relabelBackLink(node, ctx, polish = false) {
 }
 
 export default function footnoteLabels(factoryContext) {
-  const polish = isPolishPage(factoryContext?.fileURL);
+  const sources = copyFor(localeOfFile(factoryContext?.fileURL)).sources;
   const element = [
-    { filter: ['h2'], visit: (node, ctx) => relabelHeading(node, ctx, polish) },
-    { filter: ['a'], visit: (node, ctx) => relabelBackLink(node, ctx, polish) },
+    { filter: ['h2'], visit: (node, ctx) => relabelHeading(node, ctx, sources) },
+    { filter: ['a'], visit: (node, ctx) => relabelBackLink(node, ctx, sources) },
   ];
   return { name: 'footnote-labels', element };
 }
