@@ -1,0 +1,116 @@
+{
+  "version": 1,
+  "units": {
+    "copy:/benefits/0/text": {
+      "pl": {
+        "by": "machine",
+        "date": "2026-12-02",
+        "from": "<sha256:copy/en.json#/benefits/0/text>",
+        "fromBlob": "<blob:copy/en.json>",
+        "reviewed": "agent",
+        "target": "<sha256:copy/pl.json#/benefits/0/text>",
+        "targetBlob": "<blob:copy/pl.json>"
+      }
+    },
+    "copy:/benefits/0/title": {
+      "pl": {
+        "by": "machine",
+        "date": "2026-12-02",
+        "from": "<sha256:copy/en.json#/benefits/0/title>",
+        "fromBlob": "<blob:copy/en.json>",
+        "reviewed": "agent",
+        "target": "<sha256:copy/pl.json#/benefits/0/title>",
+        "targetBlob": "<blob:copy/pl.json>"
+      }
+    },
+    "copy:/benefits/1/text": {
+      "pl": {
+        "by": "machine",
+        "date": "2026-12-02",
+        "from": "<sha256:copy/en.json#/benefits/1/text>",
+        "fromBlob": "<blob:copy/en.json>",
+        "reviewed": "agent",
+        "target": "<sha256:copy/pl.json#/benefits/1/text>",
+        "targetBlob": "<blob:copy/pl.json>"
+      }
+    },
+    "copy:/benefits/1/title": {
+      "pl": {
+        "by": "machine",
+        "date": "2026-12-02",
+        "from": "<sha256:copy/en.json#/benefits/1/title>",
+        "fromBlob": "<blob:copy/en.json>",
+        "reviewed": "agent",
+        "target": "<sha256:copy/pl.json#/benefits/1/title>",
+        "targetBlob": "<blob:copy/pl.json>"
+      }
+    },
+    "copy:/date/pattern": {
+      "pl": {
+        "by": "machine",
+        "date": "2026-12-02",
+        "from": "<sha256:copy/en.json#/date/pattern>",
+        "fromBlob": "<blob:copy/en.json>",
+        "reviewed": "agent",
+        "target": "<sha256:copy/pl.json#/date/pattern>",
+        "targetBlob": "<blob:copy/pl.json>"
+      }
+    },
+    "copy:/fitButton": {
+      "pl": {
+        "by": "machine",
+        "date": "2026-12-02",
+        "from": "<sha256:copy/en.json#/fitButton>",
+        "fromBlob": "<blob:copy/en.json>",
+        "reviewed": "agent",
+        "target": "<sha256:copy/pl.json#/fitButton>",
+        "targetBlob": "<blob:copy/pl.json>"
+      }
+    },
+    "copy:/headline": {
+      "pl": {
+        "by": "machine",
+        "date": "2026-12-02",
+        "from": "<sha256:copy/en.json#/headline>",
+        "fromBlob": "<blob:copy/en.json>",
+        "reviewed": "agent",
+        "target": "<sha256:copy/pl.json#/headline>",
+        "targetBlob": "<blob:copy/pl.json>"
+      }
+    },
+    "pages:compare.mdx": {
+      "pl": {
+        "by": "human",
+        "date": "2026-12-03",
+        "from": "<sha256:docs/compare.mdx>",
+        "fromBlob": "<blob:docs/compare.mdx>",
+        "reviewed": "human",
+        "target": "<sha256:docs/pl/compare.mdx>",
+        "targetBlob": "<blob:docs/pl/compare.mdx>"
+      }
+    },
+    "pages:index.mdx": {
+      "pl": {
+        "by": "machine",
+        "date": "2026-12-02",
+        "from": "<sha256:docs/index.mdx>",
+        "fromBlob": "<blob:docs/index.mdx>",
+        "reviewed": "agent",
+        "target": "<sha256:docs/pl/index.mdx>",
+        "targetBlob": "<blob:docs/pl/index.mdx>"
+      }
+    },
+    "pages:pricing.mdx": {
+      "pl": {
+        "by": "machine",
+        "confirmed": "punctuation",
+        "date": "2026-12-04",
+        "from": "<sha256:docs/pricing.mdx>",
+        "fromBlob": "<blob:docs/pricing.mdx>",
+        "reviewed": "agent",
+        "target": "<sha256:docs/pl/pricing.mdx>",
+        "targetBlob": "<blob:docs/pl/pricing.mdx>"
+      }
+    }
+  }
+}

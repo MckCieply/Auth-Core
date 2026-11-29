@@ -1,0 +1,15 @@
+{
+  "headline": "Sign-in for products used by many companies.",
+  "fitButton": "Check if it fits",
+  "benefits": [
+    {
+      "title": "Login you build once.",
+      "text": "One container and a database give you sign-in, sessions, password reset, email verification, invitations, companies and roles. The same in every product."
+    },
+    {
+      "title": "Your data, your server.",
+      "text": "Users stay in your PostgreSQL database and you pay no per-user fee. Sign-in with Google, Microsoft and GitHub is there when you turn it on."
+    }
+  ],
+  "date": { "pattern": "{d} {m} {y}" }
+}

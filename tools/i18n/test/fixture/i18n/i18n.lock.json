@@ -1,0 +1,115 @@
+{
+  "version": 1,
+  "units": {
+    "copy:/benefits/0/text": {
+      "pl": {
+        "by": "machine",
+        "date": "2026-12-01",
+        "from": "b8569b74687fc90a1ec4eca73c47d2b3e44694c6a2efb0d42af40e0c6a79684d",
+        "fromBlob": "39398eb7606120b46da525747943a51d414b4c08",
+        "reviewed": "agent",
+        "target": "6fb424ced3be26757c2b4364ef04f1f6efbb9e91ec2661f2bfc6617c220c3b0e",
+        "targetBlob": "61815f5cbfcc257177a73f518ecd9c704a62b7ba"
+      }
+    },
+    "copy:/benefits/0/title": {
+      "pl": {
+        "by": "machine",
+        "date": "2026-12-01",
+        "from": "891d7a83394646c81c303e03541e18eaa804d8829181090dcd6bc122e577692d",
+        "fromBlob": "39398eb7606120b46da525747943a51d414b4c08",
+        "reviewed": "agent",
+        "target": "5603d649830fc13c531f9db17b5202ba997e16545d276f72bed8fb6b433548dc",
+        "targetBlob": "61815f5cbfcc257177a73f518ecd9c704a62b7ba"
+      }
+    },
+    "copy:/benefits/1/text": {
+      "pl": {
+        "by": "machine",
+        "date": "2026-12-01",
+        "from": "33af5f15cc918eed15533dba4f7e8ffc827b7124589b98f352e726a029fe78ee",
+        "fromBlob": "39398eb7606120b46da525747943a51d414b4c08",
+        "reviewed": "agent",
+        "target": "21fe8a437e62a880e7225429b8e171796f9b740569233f6b31366a0414f2bca3",
+        "targetBlob": "61815f5cbfcc257177a73f518ecd9c704a62b7ba"
+      }
+    },
+    "copy:/benefits/1/title": {
+      "pl": {
+        "by": "machine",
+        "date": "2026-12-01",
+        "from": "d9772d2d4089c0fbe276e847bce145b9eb1428316fbe88576050d0da325cb1b1",
+        "fromBlob": "39398eb7606120b46da525747943a51d414b4c08",
+        "reviewed": "agent",
+        "target": "f0554a068b5a60b23330be5245af3c0aef4b316ac9c5cc0847fbaa87628e8917",
+        "targetBlob": "61815f5cbfcc257177a73f518ecd9c704a62b7ba"
+      }
+    },
+    "copy:/date/pattern": {
+      "pl": {
+        "by": "machine",
+        "date": "2026-12-01",
+        "from": "b0543fb886c878158b5e460abcad5ae99d153b64483493a1af95c327d2bb9a02",
+        "fromBlob": "39398eb7606120b46da525747943a51d414b4c08",
+        "reviewed": "agent",
+        "target": "b0543fb886c878158b5e460abcad5ae99d153b64483493a1af95c327d2bb9a02",
+        "targetBlob": "61815f5cbfcc257177a73f518ecd9c704a62b7ba"
+      }
+    },
+    "copy:/fitButton": {
+      "pl": {
+        "by": "machine",
+        "date": "2026-12-01",
+        "from": "084f2e67c071e3b9dbe10e0849084f9355874c39e9542f46bbc0f7225a670aad",
+        "fromBlob": "39398eb7606120b46da525747943a51d414b4c08",
+        "reviewed": "agent",
+        "target": "c15b39f8e567a8b3f39bf257f8b4904b68411258409d14b932b4d3c103c0e576",
+        "targetBlob": "61815f5cbfcc257177a73f518ecd9c704a62b7ba"
+      }
+    },
+    "copy:/headline": {
+      "pl": {
+        "by": "machine",
+        "date": "2026-12-01",
+        "from": "d57ec2ec4a2527da93f436f43d5d4446dc329b141b117b9685844dffdb297de7",
+        "fromBlob": "39398eb7606120b46da525747943a51d414b4c08",
+        "reviewed": "agent",
+        "target": "8e4d5120b8bf05c44bcd70111437dff9bf3e906770043652e7758f6235df23b1",
+        "targetBlob": "61815f5cbfcc257177a73f518ecd9c704a62b7ba"
+      }
+    },
+    "pages:compare.mdx": {
+      "pl": {
+        "by": "machine",
+        "date": "2026-12-01",
+        "from": "2e00330007ca1b7f68308925b1835296cf17fb87f413e2a006605180ba956e03",
+        "fromBlob": "b0cd3f53944634ff248908a3440f7d1087a6a4ab",
+        "reviewed": "agent",
+        "target": "87cec6184dd90e0159284dd19d03f07487665bb95285adf37901627a2322bf53",
+        "targetBlob": "057a60359120bb555b34c0348a3277edc5dd7505"
+      }
+    },
+    "pages:index.mdx": {
+      "pl": {
+        "by": "machine",
+        "date": "2026-12-01",
+        "from": "f463df45fff565c2f68637636ed7003d428a49218355bcbb2953bdfddc1001aa",
+        "fromBlob": "84ab218a4d4f7bfed5c0e4930f01b657177ebe06",
+        "reviewed": "agent",
+        "target": "df56abe5f61b6a8bb42bbe81404a264febfa3a5d31ecab52cddde4ec8e3ffdf7",
+        "targetBlob": "95d56137563c619ebd71244b17597d36d65e0bd3"
+      }
+    },
+    "pages:pricing.mdx": {
+      "pl": {
+        "by": "machine",
+        "date": "2026-12-01",
+        "from": "ad017bc5c334b1f506d268dda66a5fa7df6a0546f5dec6d3eb02b46696baacf7",
+        "fromBlob": "e4e41d895936038b2a38c213fdd6cc81d8436e25",
+        "reviewed": "agent",
+        "target": "06a9647997b76d6673c694b0e126486a7e110485012cc9796310e107d6ae39ed",
+        "targetBlob": "09ad27211f3fc226f25f3bcfcf71928aea0d9ea8"
+      }
+    }
+  }
+}

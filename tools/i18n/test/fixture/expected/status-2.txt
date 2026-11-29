@@ -1,0 +1,21 @@
+i18n status: 10 units, 2 locales
+  pages:compare.mdx [pl]: edited
+  pages:compare.mdx [de]: missing
+  pages:index.mdx [pl]: ok
+  pages:index.mdx [de]: missing
+  pages:pricing.mdx [pl]: stale (the old English is readable from git)
+  pages:pricing.mdx [de]: missing
+  copy:/headline [pl]: ok
+  copy:/headline [de]: missing
+  copy:/fitButton [pl]: ok
+  copy:/fitButton [de]: missing
+  copy:/benefits/0/title [pl]: ok
+  copy:/benefits/0/title [de]: missing
+  copy:/benefits/0/text [pl]: ok
+  copy:/benefits/0/text [de]: missing
+  copy:/benefits/1/title [pl]: ok
+  copy:/benefits/1/title [de]: missing
+  copy:/benefits/1/text [pl]: ok
+  copy:/benefits/1/text [de]: missing
+  copy:/date/pattern [pl]: ok
+  copy:/date/pattern [de]: missing

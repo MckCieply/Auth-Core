@@ -1,0 +1,28 @@
+{
+  "project": "fixture-site",
+  "root": "..",
+  "source": "en",
+  "targets": ["pl", "de"],
+  "kb": "kb",
+  "lock": "i18n/i18n.lock.json",
+  "glossary": "i18n/glossary.json",
+  "lessons": "i18n/lessons.md",
+  "style": "i18n/style",
+  "memory": "i18n/memory",
+  "memoryFrom": ["other/memory"],
+  "ownerLocales": ["pl"],
+  "sets": [
+    {
+      "name": "pages",
+      "kind": "document",
+      "source": "docs",
+      "target": "docs/{locale}",
+      "include": ["**/*.md", "**/*.mdx"],
+      "exclude": ["404.mdx"],
+      "frontMatter": ["title", "description", "hero.title"],
+      "props": { "Card": ["title"] },
+      "linkBase": "/Auth-Core/"
+    },
+    { "name": "copy", "kind": "catalog", "source": "copy/en.json", "target": "copy/{locale}.json", "maxLength": 300 }
+  ]
+}

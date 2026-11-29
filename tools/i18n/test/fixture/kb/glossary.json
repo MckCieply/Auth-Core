@@ -1,0 +1,7 @@
+{
+  "keep": ["PostgreSQL", "Docker", "GitHub", "JWT", "JWKS", "RS256"],
+  "terms": [
+    { "en": "sign-in", "why": "the act; the button verb is 'sign in'",
+      "pl": "logowanie", "de": "Anmeldung", "fr": "connexion", "es": "inicio de sesión", "uk": "вхід" }
+  ]
+}
