@@ -257,7 +257,17 @@ export function checkLinks(enBlock, trBlock, set, locale) {
 
 // Check 7: footnote ids referenced and defined, and the URLs of each definition.
 export function checkFootnotes(en, tr) {
-  const refs = (doc) => new Set(doc.blocks.flatMap((block) => block.tokens).filter((token) => token.type === 'footref').map((token) => token.id));
+  const refs = (doc) => {
+    const ids = new Set();
+    const walk = (tokens) => {
+      for (const token of tokens) {
+        if (token.type === 'footref') ids.add(token.id);
+        else if (token.type === 'link') walk(token.children);
+      }
+    };
+    for (const block of doc.blocks) walk(block.tokens);
+    return ids;
+  };
   const defs = (doc) => new Map(doc.blocks.filter((block) => block.type === 'footnote').map((block) => [block.id, block]));
   const urls = (block) => block.tokens.filter(isLink).map((token) => token.target).join(' ');
   const out = [];
@@ -277,8 +287,11 @@ export function checkFootnotes(en, tr) {
 }
 
 // Check 8: the multiset of digit runs.
+// A thousands separator (space, no-break space, narrow no-break space, dot, comma) may change, so groups are joined first.
+const THOUSANDS = new RegExp('(?<=\\d)[ ' + String.fromCharCode(0xa0, 0x202f) + '.,](?=\\d{3}(?!\\d))', 'g');
 export function checkNumbers(enProse, trProse) {
-  const { missing, extra } = multisetDiff(enProse.match(/\d+/g) ?? [], trProse.match(/\d+/g) ?? []);
+  const digits = (text) => text.replace(THOUSANDS, '').match(/\d+/g) ?? [];
+  const { missing, extra } = multisetDiff(digits(enProse), digits(trProse));
   return [...missing.map((n) => `number ${n} of the English is missing`), ...extra.map((n) => `number ${n} is not in the English`)];
 }
 

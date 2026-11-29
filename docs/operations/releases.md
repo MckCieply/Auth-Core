@@ -14,7 +14,9 @@ Every version needs its summary in the six languages of the site, or the site's 
    `site/src/data/version-summaries.fr.json`, `site/src/data/version-summaries.es.json` and
    `site/src/data/version-summaries.uk.json`, checks them and locks them.
 3. Approve the Polish summary: the skill shows its diff and waits for the owner's yes.
-4. In `site/`, run `npm run i18n -- check` (it prints `i18n check: ok`) and `npm run build`.
+4. In `site/`, run `npm run i18n -- check` and `npm run build`. The check exits 0 when nothing is wrong; it may still list
+   warnings (for example a glossary term used in an inflected form) and then prints `i18n check: <n> problems`. An error makes it
+   exit 1.
 
 ## The service
 

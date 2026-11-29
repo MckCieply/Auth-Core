@@ -15,6 +15,8 @@ The kit was written for the Auth-Core site and is built to be copied to other pr
    once: every translation that passes the checks is recorded as made from today's English.
 5. Run `node tools/i18n/cli.mjs check --config i18n/config.json` in the build, before the site is built. It exits 1 on an
    error.
+6. Create `.claude/skills/translate/SKILL.md` with a front matter (`name: translate`, a `description`) and one line that tells
+   the agent to read `tools/i18n/skill.md` and follow it exactly. Without this pointer `/translate` does not exist in the project.
 
 ## Commands
 
@@ -53,7 +55,9 @@ A unit is `<set>:<file>` for a document (`pages:pricing.mdx`) and `<set>:<JSON P
   `targets`, `lock`, `sets`; optional `kb`, `glossary`, `lessons`, `style`, `memory`, `memoryFrom`, `ownerLocales`, `models`.
   A set is a `document` set (`source` folder, `target` with `{locale}`, `include`, `exclude`, `frontMatter` keys and
   component `props` to translate, `linkBase`) or a `catalog` set (`source` and `target` JSON files, `maxLength`). Unknown
-  keys are an error.
+  keys are an error. Limit of the link check: an internal page link's `#fragment` must stay as in the English, so a translated
+  heading's anchor cannot be reached by a translated fragment; link to the page without a fragment, or keep the English
+  heading id.
 - **Lock** (JSON, written by `lock` and `confirm`): `version`, then `units`, every key sorted; per unit and locale `from`
   and `target` (SHA-256 of the LF text), `fromBlob` and `targetBlob` (git blob ids, so git can give the old text back),
   `by`, `reviewed`, `date`, and `confirmed` after a `confirm`.

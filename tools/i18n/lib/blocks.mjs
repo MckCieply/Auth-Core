@@ -551,7 +551,9 @@ export function readDocument(text) {
       continue;
     }
     const item = ITEM.exec(body);
-    if (item) {
+    // CommonMark: only a list that starts at 1 interrupts a paragraph; any other number is paragraph text
+    const interrupts = !(current?.type === 'paragraph' && !wasBlank && /^\d/.test(body) && !/^1[.)]/.test(body));
+    if (item && interrupts) {
       lists = [];
       startItem(0, item, number, body);
       continue;

@@ -133,6 +133,11 @@ test('blocks: the shapes of compare.mdx', () => {
 });
 
 test('blocks: list items, continuations and nesting', () => {
+  const dated = readDocument('Wir starten am\n2. Mai 2026.\n');
+  assert.deepEqual(dated.errors, []);
+  assert.deepEqual(dated.blocks.map((block) => [block.type, block.text]), [['paragraph', 'Wir starten am\n2. Mai 2026.']]);
+  const interrupted = readDocument('Text\n1. item\n');
+  assert.deepEqual(interrupted.blocks.map((block) => block.type), ['paragraph', 'item']);
   const { blocks, errors } = readDocument('1. First\n   still first\n2. Second\n   - nested a\n   - nested b\n     more b\n\n- dash\n* star\n');
   assert.deepEqual(errors, []);
   assert.deepEqual(blocks.map((block) => [block.line, block.type, block.marker, block.level, block.text]), [

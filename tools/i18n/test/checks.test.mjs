@@ -146,6 +146,9 @@ test('links: an anchor, the Start page, a file and an empty title', () => {
 });
 
 test('check 7: footnotes', () => {
+  const inLink = lines('Text [see[^a]](/x/) end', '', '[^a]: Source: https://example.com/a');
+  assert.deepEqual(run(inLink, inLink).errors, []);
+  assert.ok(run(inLink, lines('Text [see](/x/) end', '', '[^a]: Source: https://example.com/a')).errors.includes('footnote reference [^a] of the English is missing'));
   const en = lines('A claim[^a] and another[^b].', '', '[^a]: Source A: https://example.com/a', '[^b]: Source B: https://example.com/b');
   assert.deepEqual(run(en, en).errors, []);
   assert.deepEqual(run(en, lines('A claim[^a] and another[^c].', '', '[^a]: Source A: https://example.com/a', '[^c]: Source B: https://example.com/b')).errors, [
@@ -164,6 +167,13 @@ test('check 7: footnotes', () => {
 });
 
 test('check 8: numbers', () => {
+  for (const sep of [' ', String.fromCharCode(0xa0), String.fromCharCode(0x202f), '.']) {
+    assert.deepEqual(run(lines('For 10000 users.'), lines('For 10' + sep + '000 users.')).errors, []);
+  }
+  assert.deepEqual(run(lines('For 10000 users.'), lines('For 12 000 users.')).errors, [
+    'number 10000 of the English is missing',
+    'number 12000 is not in the English',
+  ]);
   const en = lines('---', 'title: Version 0.4.0', '---', '', '**EUR 490** a year, 2.5 times, for 10 users.');
   assert.deepEqual(run(en, lines('---', 'title: Version 0.4.0', '---', '', '**490 EUR** a year, 2,5 times, for 10 users.')).errors, []);
   assert.deepEqual(run(en, lines('---', 'title: Version 0.4.0', '---', '', '**450 EUR** a year, 2,5 times, for 10 users.')).errors, [
