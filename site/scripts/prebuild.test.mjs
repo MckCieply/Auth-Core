@@ -422,6 +422,14 @@ test('footnote labels: a back link keeps its children in order', () => {
   plugin.element[1].visit(link, ctx);
   assert.equal(link.children[0].value, String.fromCharCode(0x21a9, 0xfe0e));
   assert.equal(link.children[1], sup);
+  assert.deepEqual(plugin.element[2].filter, ['th']);
+  const emptyCell = { type: 'element', tagName: 'th', properties: {}, children: [] };
+  const blankCell = { type: 'element', tagName: 'th', properties: {}, children: [{ type: 'text', value: '  ' }] };
+  const textCell = { type: 'element', tagName: 'th', properties: {}, children: [{ type: 'text', value: 'Pick it when' }] };
+  for (const cell of [emptyCell, blankCell, textCell]) plugin.element[2].visit(cell, ctx);
+  assert.equal(emptyCell.properties.role, 'cell');
+  assert.equal(blankCell.properties.role, 'cell');
+  assert.equal(textCell.properties.role, undefined);
 });
 
 test('sidebar: the five labels are the catalog\'s for each locale', () => {

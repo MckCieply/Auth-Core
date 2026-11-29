@@ -1,5 +1,5 @@
 // Satteri hast plugin: the footnote heading reads the catalog's sources.heading on every page, and the back links' labels
-// start with sources.back. The locale comes from the page's folder (src/content/docs/<code>/), the source at the root.
+// start with sources.back; an empty table header cell gets the role cell. The locale comes from the page's folder (src/content/docs/<code>/), the source at the root.
 import { copyFor } from './copy.mjs';
 import { SOURCE, TARGETS } from './locales.mjs';
 
@@ -36,11 +36,23 @@ export function relabelBackLink(node, ctx, sources) {
   for (const child of kids) ctx.appendChild(node, child === arrow ? { type: 'text', value: arrow.value + TEXT_STYLE } : child);
 }
 
+function hasText(node) {
+  if (node.type === 'text') return /\S/.test(node.value ?? '');
+  return (node.children ?? []).some(hasText);
+}
+
+// An empty header cell (the comparison table's corner) names no column: its true role is a plain cell.
+export function markEmptyHeaderCell(node, ctx) {
+  if (hasText(node)) return;
+  ctx.setProperty(node, 'role', 'cell');
+}
+
 export default function footnoteLabels(factoryContext) {
   const sources = copyFor(localeOfFile(factoryContext?.fileURL)).sources;
   const element = [
     { filter: ['h2'], visit: (node, ctx) => relabelHeading(node, ctx, sources) },
     { filter: ['a'], visit: (node, ctx) => relabelBackLink(node, ctx, sources) },
+    { filter: ['th'], visit: (node, ctx) => markEmptyHeaderCell(node, ctx) },
   ];
   return { name: 'footnote-labels', element };
 }
