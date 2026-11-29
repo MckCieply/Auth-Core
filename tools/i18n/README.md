@@ -26,18 +26,22 @@ node tools/i18n/cli.mjs <command> --config <path> [options]
   lock <unit or --all> <locale or --all> [--by machine|human] [--reviewed agent|owner|human|none] [--date YYYY-MM-DD] [--prune]
   confirm <unit> --reason "<text>" [--locales a,b] [--date YYYY-MM-DD]
   remember [--locale <locale>]
+an option value cannot start with "--".
 ```
 
 - `status`: every unit in every target locale: `ok`, `missing`, `unlocked`, `stale` (the English changed), `edited` (the
   translation changed by hand after its lock), plus `orphan` lock entries.
-- `check`: the ten checks; errors exit 1, warnings (`edited`, a glossary term not used) do not. `--no-lock` leaves out
+- `check`: the ten checks; errors exit 1, warnings (`edited`, a preferred glossary term not used in the translation) do not. `--no-lock` leaves out
   what depends on the lock (for a translator who has not locked yet).
 - `context`: one unit in one locale as JSON: the texts, the old English of a stale unit, the rules, the glossary entries,
   the style guides, the lessons and the translation memory matches.
 - `lock`: records the hashes of the English and the translation. It refuses, and writes nothing, when the check reports an
-  error for a unit it would lock.
+  error for a unit it would lock. `--by` (default `machine`) and `--reviewed` (default `agent`; `none` means nobody
+  reviewed it) are recorded in the entry, and `--date` (default today in UTC) is its date. `--prune` also removes lock
+  entries whose unit or locale no longer exists.
 - `confirm`: after an English edit that changes no meaning (a typo, punctuation), marks the translations as made from the
-  new English without touching them.
+  new English without touching them. The entry keeps its `by` and `reviewed`; `confirm` has no `--by` or `--reviewed`.
+  `--date` (default today in UTC) is the new date, and `--reason` is stored as `confirmed`.
 - `remember`: adds the pairs of every `ok` unit to the project's translation memory.
 
 A unit is `<set>:<file>` for a document (`pages:pricing.mdx`) and `<set>:<JSON Pointer>` for a catalog string
@@ -60,7 +64,9 @@ A unit is `<set>:<file>` for a document (`pages:pricing.mdx`) and `<set>:<JSON P
 - **Translation memory** (JSON Lines, `<memory>/<locale>.jsonl`, project only): one approved pair per line, `en`, `text`,
   `by`, `reviewed`, `project`, `date`, sorted by `en`. A human pair is never replaced by a machine one.
 
-`kb/` is the shared layer: what is true of a language, never a project's text. A project's glossary, lessons, style guides
+`kb/` is the shared layer: what is true of a language, never a project's text. It holds `kb/glossary.json`,
+`kb/lessons.md` and `kb/style/<locale>.md`, and the config's `kb` key names the folder (for the Auth-Core site, the kit's own
+`kb/`; a project may leave `kb` out). A project's glossary, lessons, style guides
 and memory live beside its config.
 
 ## The `/translate` skill

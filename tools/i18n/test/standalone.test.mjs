@@ -6,6 +6,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { KIT, listFiles } from './helpers.mjs';
 
+// What this guard sees: static import, export ... from, a dynamic import() with a literal specifier, and require() with a literal.
+// It sees nothing more: no variable or template specifiers, no file reads (criterion 5 of the spec is about imports).
 // The first capture of each pattern is a module specifier.
 const PATTERNS = [
   /^\s*import\s+[\w${}\s,*]+?\s+from\s*['"]([^'"]+)['"]/gm,
