@@ -11,7 +11,7 @@ import { readDocument } from '../lib/blocks.mjs';
 import { loadGlossaries, termsFor, glossaryFor, styleGuides, lessonsFor } from '../lib/kb.mjs';
 import { collapse, readMemory, writeMemory, mergePair, alignedPairs, alignedSources } from '../lib/memory.mjs';
 import {
-  KIT, FIXTURE, SMALL, SMALL_CONFIG, makeProject, smallProject, removeProject, runCli, writeFile, gitInit, listFiles, lines,
+  KIT, FIXTURE, SMALL, SMALL_CONFIG, makeProject, smallProject, removeProject, runCli, writeFile, gitInit, listFiles, lines, snapshot,
 } from './helpers.mjs';
 
 const NEW_EN = lines('---', 'title: Pricing', '---', '', 'EUR 490 a year per product, for any number of its users.');
@@ -25,6 +25,7 @@ const SET = {
 };
 const fixtureDoc = (...path) => readDocument(readText(join(FIXTURE, 'docs', ...path)));
 const pairLine = (pair) => JSON.stringify(pair);
+const readPairsOf = (root, locale) => readFileSync(join(root, 'i18n', 'memory', locale + '.jsonl'), 'utf8').trimEnd().split(String.fromCharCode(10)).map((line) => JSON.parse(line));
 
 test('kb: the shared knowledge base holds no memory folder', () => {
   const kb = join(KIT, 'kb');
@@ -147,6 +148,11 @@ test('memory: a human pair beats a machine pair, the newer wins between equals, 
   assert.equal(mergePair(map, pair('D', 'human', 'owner', '2026-11-01')), 'replaced');
   assert.equal(mergePair(map, pair('E', 'machine', 'agent', '2026-12-01')), 'kept');
   assert.equal(map.get('Security fixes.').text, 'D');
+  // A tie (same by, same date, other text) keeps the first pair.
+  const tie = new Map();
+  assert.equal(mergePair(tie, pair('first', 'machine', 'agent', '2026-11-20')), 'added');
+  assert.equal(mergePair(tie, pair('second', 'machine', 'agent', '2026-11-20')), 'kept');
+  assert.equal(tie.get('Security fixes.').text, 'first');
   assert.equal(mergePair(map, { en: 'Production use.', text: 'P', by: 'machine', reviewed: 'agent', project: 'small', date: '2026-11-20' }), 'added');
   const root = makeProject({});
   try {
@@ -161,6 +167,9 @@ test('memory: a human pair beats a machine pair, the newer wins between equals, 
     assert.deepEqual(readMemory(folder, 'xx'), map);
     writeFile(root, 'bad/xx.jsonl', lines(pairLine({ en: 'A', text: 'B', by: 'machine', reviewed: 'agent', project: 'p', date: '2026-11-20' }), 'not json'));
     assert.throws(() => readMemory(join(root, 'bad'), 'xx'), /bad[\\/]xx\.jsonl: line 2 is not JSON/);
+    const dup = (text) => pairLine({ en: 'A', text, by: 'machine', reviewed: 'agent', project: 'p', date: '2026-11-20' });
+    writeFile(root, 'dup/xx.jsonl', lines(dup('B'), dup('C')));
+    assert.throws(() => readMemory(join(root, 'dup'), 'xx'), (error) => error instanceof Error && error.message === `${join(root, 'dup', 'xx.jsonl')}:2: a second pair for en "A"`);
     writeFile(root, 'odd/xx.jsonl', lines('{"en":"A"}'));
     assert.throws(() => readMemory(join(root, 'odd'), 'xx'), /odd[\\/]xx\.jsonl: line 1 is not a memory pair/);
   } finally {
@@ -272,6 +281,16 @@ test('context: the bundle of a stale unit', () => {
       lessons: [],
       memory: [],
     });
+    // A malformed fromBlob cannot be read back: englishThen is null, the bundle still comes.
+    const lockFile = join(root, 'i18n', 'i18n.lock.json');
+    const saved = readFileSync(lockFile, 'utf8');
+    const broken = JSON.parse(saved);
+    broken.units['pages:price.md'].pl.fromBlob = '--not-a-blob';
+    writeFile(root, 'i18n/i18n.lock.json', JSON.stringify(broken, null, 2) + '\n');
+    const unreadable = JSON.parse(run('context', 'pages:price.md', 'pl').out);
+    assert.equal(unreadable.englishThen, null);
+    assert.deepEqual(unreadable.states, ['stale']);
+    writeFile(root, 'i18n/i18n.lock.json', saved);
     rmSync(join(root, 'copy', 'xx.json'));
     const gone = JSON.parse(run('context', 'copy:/fitButton', 'xx').out);
     assert.equal(gone.translation, null);
@@ -326,6 +345,36 @@ test('remember: adds the pairs of every ok unit and skips the rest', () => {
     assert.deepEqual(cli(root, 'remember', '--locale', 'de'), { code: 1, out: lines('i18n remember: no locale de in the targets'), err: '' });
   } finally {
     removeProject(root);
+  }
+  // Two units with the same English and different translations (same by, same date): the first seen stays, nothing is "replaced".
+  const twins = smallProject({
+    'docs/a.md': lines('---', 'title: Free', '---', '', 'Free forever.'),
+    'docs/pl/a.md': lines('---', 'title: Za darmo', '---', '', 'Za darmo na zawsze.'),
+    'docs/xx/a.md': lines('---', 'title: Free', '---', '', 'Free forever.'),
+    'docs/b.md': lines('---', 'title: Free', '---', '', 'Free forever.'),
+    'docs/pl/b.md': lines('---', 'title: Bezpłatnie', '---', '', 'Bezpłatnie, bez końca.'),
+    'docs/xx/b.md': lines('---', 'title: Free', '---', '', 'Free forever.'),
+    // A pair for Pricing in a memoryFrom folder, and a catalog string without a letter.
+    'other/memory/pl.jsonl': lines(pairLine({ en: 'Pricing', text: 'Cennik', by: 'human', reviewed: 'owner', project: 'other', date: '2026-11-25' })),
+    'copy/en.json': { fitButton: 'Check if it fits', count: '2026' },
+    'copy/pl.json': { fitButton: 'Sprawdź, czy pasuje', count: '2026' },
+    'copy/xx.json': { fitButton: 'Check if it fits', count: '2026' },
+    'i18n/config.json': { ...SMALL_CONFIG, memoryFrom: ['other/memory'] },
+  });
+  try {
+    cli(twins, 'lock', '--all', '--all', '--date', '2026-12-01');
+    const fromBefore = snapshot(join(twins, 'other'));
+    const first = cli(twins, 'remember', '--locale', 'pl');
+    assert.match(first.out, /^i18n remember: pl: [0-9]+ pairs in memory, [0-9]+ added, 0 replaced$/m);
+    assert.match(cli(twins, 'remember', '--locale', 'pl').out, /, 0 added, 0 replaced$/m);
+    const pairs = readPairsOf(twins, 'pl');
+    assert.equal(pairs.find((pair) => pair.en === 'Free forever.').text, 'Za darmo na zawsze.');
+    assert.equal(pairs.some((pair) => pair.en === '2026'), false, 'a catalog string without a letter is no pair');
+    assert.deepEqual(snapshot(join(twins, 'other')), fromBefore, 'remember never writes to a memoryFrom folder');
+    const bundle = JSON.parse(runCli(['context', 'copy:/count', 'pl', '--config', 'i18n/config.json'], twins).out);
+    assert.deepEqual(bundle.memory, []);
+  } finally {
+    removeProject(twins);
   }
   const bare = smallProject({ 'i18n/config.json': { ...SMALL_CONFIG, memory: undefined } });
   try {

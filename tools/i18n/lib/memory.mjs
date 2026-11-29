@@ -42,6 +42,7 @@ export function readMemory(folder, locale) {
     if (pair === null || typeof pair !== 'object' || typeof pair.en !== 'string' || typeof pair.text !== 'string') {
       throw new Error(`${file}: line ${index + 1} is not a memory pair (it needs the strings "en" and "text")`);
     }
+    if (map.has(pair.en)) throw new Error(`${file}:${index + 1}: a second pair for en ${JSON.stringify(pair.en)}`);
     map.set(pair.en, clean(pair));
   });
   return map;
@@ -55,7 +56,7 @@ export function writeMemory(folder, locale, map) {
   writeText(file, keys.map((key) => JSON.stringify(clean(map.get(key))) + '\n').join(''));
 }
 
-// One pair per en: a human pair replaces a machine one and is never replaced by one; between equals the newer date wins.
+// One pair per en: a human pair replaces a machine one and is never replaced by one; between equals the newer date wins, and on a tie (same by, same date) the first pair seen stays.
 export function mergePair(map, pair) {
   const old = map.get(pair.en);
   if (!old) {
@@ -64,7 +65,7 @@ export function mergePair(map, pair) {
   }
   if (FIELDS.every((field) => old[field] === pair[field])) return 'kept';
   if (old.by === 'human' && pair.by === 'machine') return 'kept';
-  if (old.by === pair.by && old.date > pair.date) return 'kept';
+  if (old.by === pair.by && old.date >= pair.date) return 'kept';
   map.set(pair.en, clean(pair));
   return 'replaced';
 }
