@@ -17,7 +17,7 @@
     "benefits": [
       {
         "title": "Le code et les correctifs viennent de nous.",
-        "text": "La connexion, les sessions, la réinitialisation du mot de passe, la vérification de l'e-mail et les invitations sont déjà écrites. Le verrouillage du compte après des tentatives échouées, les limites de débit et un journal d'audit fonctionnent dès le premier démarrage. Nous publions les nouvelles versions et les correctifs de sécurité, et vous les installez."
+        "text": "La connexion, les sessions, la réinitialisation du mot de passe, la vérification de l'e-mail et les invitations sont déjà écrites. Le verrouillage du compte après des tentatives échouées, les limites de débit et un journal d'audit fonctionnent dès le premier démarrage. Nous nous occupons des failles de sécurité pour vous, et nous vous prévenons quand la nouvelle version est prête à être installée."
       },
       {
         "title": "Le serveur et les données sont à vous.",

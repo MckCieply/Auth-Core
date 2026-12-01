@@ -17,7 +17,7 @@
     "benefits": [
       {
         "title": "Nosotros te damos el código y las correcciones.",
-        "text": "El inicio de sesión, las sesiones, el restablecimiento de contraseña, la verificación del correo y las invitaciones ya están escritos. El bloqueo de la cuenta tras intentos fallidos, los límites de peticiones y un registro de auditoría funcionan desde el primer arranque. Nosotros publicamos las versiones nuevas y las correcciones de seguridad, y tú las instalas."
+        "text": "El inicio de sesión, las sesiones, el restablecimiento de contraseña, la verificación del correo y las invitaciones ya están escritos. El bloqueo de la cuenta tras intentos fallidos, los límites de peticiones y un registro de auditoría funcionan desde el primer arranque. Nosotros nos ocupamos de las vulnerabilidades por ti y te avisamos cuando la versión nueva está lista para instalar."
       },
       {
         "title": "El servidor y los datos son tuyos.",

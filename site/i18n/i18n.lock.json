@@ -1414,48 +1414,48 @@
     "copy:/start/benefits/0/text": {
       "de": {
         "by": "machine",
-        "date": "2026-11-30",
-        "from": "f6a3dd7f96d67eb01b40e89651e2d1230ffb192945b72420836dfe55c468f644",
-        "fromBlob": "575a39e9c0b71ce82170ae8520112629b68cf037",
+        "date": "2026-12-01",
+        "from": "4c92c7ee11ec4356e15d4982cc377f6cc3b746103f906017516ffeb4a1b8543e",
+        "fromBlob": "488fed4ee0c8673d091c6245361b9369cf878c2f",
         "reviewed": "agent",
-        "target": "12747517521fdfba259caee38454caf9b76b7383af1dd484e4a6648649421ce3",
-        "targetBlob": "9d6c6f882edadd5f1c3fe151e43e01a96fc7c808"
+        "target": "38776db4323addd3a3189b6e6d0f62bda46c09c3e2c85e126461ebfa4fce9f12",
+        "targetBlob": "23b0bc2f94b50c38565cdc2d087a342a90a7e82a"
       },
       "es": {
         "by": "machine",
-        "date": "2026-11-30",
-        "from": "f6a3dd7f96d67eb01b40e89651e2d1230ffb192945b72420836dfe55c468f644",
-        "fromBlob": "575a39e9c0b71ce82170ae8520112629b68cf037",
+        "date": "2026-12-01",
+        "from": "4c92c7ee11ec4356e15d4982cc377f6cc3b746103f906017516ffeb4a1b8543e",
+        "fromBlob": "488fed4ee0c8673d091c6245361b9369cf878c2f",
         "reviewed": "agent",
-        "target": "34a62ac422f6f714da99ddd8806ae573f421bff3dffb8467c85eb478797be216",
-        "targetBlob": "a9dde3e1da83125b596fea07c0424ae83412ada2"
+        "target": "cc8d576b67cd4213bbc77fcb0eeeca44697cbc753299a98417982a02d5a69ffb",
+        "targetBlob": "1f66fc5c2963a8dc3cbe87891a420cf481cc74c6"
       },
       "fr": {
         "by": "machine",
-        "date": "2026-11-30",
-        "from": "f6a3dd7f96d67eb01b40e89651e2d1230ffb192945b72420836dfe55c468f644",
-        "fromBlob": "575a39e9c0b71ce82170ae8520112629b68cf037",
+        "date": "2026-12-01",
+        "from": "4c92c7ee11ec4356e15d4982cc377f6cc3b746103f906017516ffeb4a1b8543e",
+        "fromBlob": "488fed4ee0c8673d091c6245361b9369cf878c2f",
         "reviewed": "agent",
-        "target": "965623c63bd386dbaee91b6dadb591605edf71532c3d1c5be78e419fcf0436ea",
-        "targetBlob": "26a0294beec5e5a2eeca7fb57da977d0b14770f6"
+        "target": "de627ed7af4b1717a242315e5ee490f5a3232a28d07805bc45bdea4873e48321",
+        "targetBlob": "d9495cf99b8d3cddddf26df1cb6ad67ef7dd41ee"
       },
       "pl": {
         "by": "machine",
         "date": "2026-12-01",
-        "from": "f6a3dd7f96d67eb01b40e89651e2d1230ffb192945b72420836dfe55c468f644",
-        "fromBlob": "575a39e9c0b71ce82170ae8520112629b68cf037",
+        "from": "4c92c7ee11ec4356e15d4982cc377f6cc3b746103f906017516ffeb4a1b8543e",
+        "fromBlob": "488fed4ee0c8673d091c6245361b9369cf878c2f",
         "reviewed": "owner",
-        "target": "fff7954467a8066510225056d179d6d8a7f63923ea5527ebd055656098d346b4",
-        "targetBlob": "77e7d32ab2b5a362603ec4b8b86e62df6d5b5b75"
+        "target": "1f31a4fbb24e7994f4500b6843452539e47fb2e2e6073a4d5e277e1307742072",
+        "targetBlob": "d779505e9d816f75f1b1793d56ea2a0a649e5789"
       },
       "uk": {
         "by": "machine",
-        "date": "2026-11-30",
-        "from": "f6a3dd7f96d67eb01b40e89651e2d1230ffb192945b72420836dfe55c468f644",
-        "fromBlob": "575a39e9c0b71ce82170ae8520112629b68cf037",
+        "date": "2026-12-01",
+        "from": "4c92c7ee11ec4356e15d4982cc377f6cc3b746103f906017516ffeb4a1b8543e",
+        "fromBlob": "488fed4ee0c8673d091c6245361b9369cf878c2f",
         "reviewed": "agent",
-        "target": "1293444ecd1ff6e556dd735d3c16e456e953b97b33456a21992bc72ab225295f",
-        "targetBlob": "e92526d65b56b21702bed5647bd5b0946c265774"
+        "target": "8c88df60664fc95f54f9deab0a8d5e8fcc25cab423b06214dc18ccac76299b82",
+        "targetBlob": "e956072551a7dd982272397f912b8916b5a9214b"
       }
     },
     "copy:/start/benefits/0/title": {
@@ -4422,48 +4422,48 @@
     "pages:pricing.mdx": {
       "de": {
         "by": "machine",
-        "date": "2026-11-30",
-        "from": "0618bf60e9c8d50b330dd4ded9bfb0e63c3f91c31f730a930e6eebbbd576afa7",
-        "fromBlob": "1bd18e6d3dd9c010a65f0e1f64cbaf656654929f",
+        "date": "2026-12-01",
+        "from": "256fb1cc152ccf8d1e8c8336f65483847774ac045e507406cbfc2e69d80e590f",
+        "fromBlob": "47fe43006847b3fa5791dd29b29c9f0498a72181",
         "reviewed": "agent",
-        "target": "6944cfb8ed2b6c6f426314e387996ac82ea342073e7f9bab9e060e74e813bcfa",
-        "targetBlob": "4213d078e80ba655a13950d9e1a84324bbcad6a5"
+        "target": "e71aa6111547023fa97eedae8beb7e7e09bc22240e715e8b7a155c06698fffad",
+        "targetBlob": "f040134576281f530a3491c1ab225799066e4285"
       },
       "es": {
         "by": "machine",
-        "date": "2026-11-30",
-        "from": "0618bf60e9c8d50b330dd4ded9bfb0e63c3f91c31f730a930e6eebbbd576afa7",
-        "fromBlob": "1bd18e6d3dd9c010a65f0e1f64cbaf656654929f",
+        "date": "2026-12-01",
+        "from": "256fb1cc152ccf8d1e8c8336f65483847774ac045e507406cbfc2e69d80e590f",
+        "fromBlob": "47fe43006847b3fa5791dd29b29c9f0498a72181",
         "reviewed": "agent",
-        "target": "dee2d24d513ae45ed7440739a6acce16956081870f205c46e9b771438cbf742f",
-        "targetBlob": "b2f0953fc964e385b1108847cca92b2e560b6310"
+        "target": "5b670f242ec9b4f8ed361088d2135b3a53d7d76907c36ffd95747416e89f216f",
+        "targetBlob": "adf3007f5640782436a0202b10a8996f302a43d6"
       },
       "fr": {
         "by": "machine",
-        "date": "2026-11-30",
-        "from": "0618bf60e9c8d50b330dd4ded9bfb0e63c3f91c31f730a930e6eebbbd576afa7",
-        "fromBlob": "1bd18e6d3dd9c010a65f0e1f64cbaf656654929f",
+        "date": "2026-12-01",
+        "from": "256fb1cc152ccf8d1e8c8336f65483847774ac045e507406cbfc2e69d80e590f",
+        "fromBlob": "47fe43006847b3fa5791dd29b29c9f0498a72181",
         "reviewed": "agent",
-        "target": "74145e6bfdb8969d819af8b97d93fffa2398b97897722d6cf87346ebcfe53779",
-        "targetBlob": "0cfd432b708bae09247eb3a01588824da00f6ba3"
+        "target": "a4da89c8fbe94899eab023745416123dfb2d4d021cddab33fc6d7c9d8c8e5313",
+        "targetBlob": "6f0c6c3836337be77e58af9164c195e175ce0156"
       },
       "pl": {
         "by": "machine",
         "date": "2026-12-01",
-        "from": "0618bf60e9c8d50b330dd4ded9bfb0e63c3f91c31f730a930e6eebbbd576afa7",
-        "fromBlob": "1bd18e6d3dd9c010a65f0e1f64cbaf656654929f",
+        "from": "256fb1cc152ccf8d1e8c8336f65483847774ac045e507406cbfc2e69d80e590f",
+        "fromBlob": "47fe43006847b3fa5791dd29b29c9f0498a72181",
         "reviewed": "owner",
-        "target": "1fb4a3d78231697786958ce74da47f10dcf2b039a64b64ad7ca5cf9428e210a3",
-        "targetBlob": "35eae65f20f0d5cb4869fcfa9ad6b5aa1f41237a"
+        "target": "68dfe1eae517d0c93dc4fe84b24bb00fade963373327478464ef6c07458ff1e8",
+        "targetBlob": "06a074e9b3d6faf492f01cc9c3d9e5d7042debb1"
       },
       "uk": {
         "by": "machine",
-        "date": "2026-11-30",
-        "from": "0618bf60e9c8d50b330dd4ded9bfb0e63c3f91c31f730a930e6eebbbd576afa7",
-        "fromBlob": "1bd18e6d3dd9c010a65f0e1f64cbaf656654929f",
+        "date": "2026-12-01",
+        "from": "256fb1cc152ccf8d1e8c8336f65483847774ac045e507406cbfc2e69d80e590f",
+        "fromBlob": "47fe43006847b3fa5791dd29b29c9f0498a72181",
         "reviewed": "agent",
-        "target": "139aa8b86cb7ee89aa5c0290b164e278c5061968a8ad6e5930e2047565bafa1b",
-        "targetBlob": "cbb4baae28af6902f9490f1219650a6e4ff7c557"
+        "target": "2ea4cb22d79a299961f25de9523f1d7eb376d98c9dbe980948b97b3771196d22",
+        "targetBlob": "f3e426b231fa641924f6322928d7e1c0a2e5ca9d"
       }
     },
     "pages:versions.mdx": {
