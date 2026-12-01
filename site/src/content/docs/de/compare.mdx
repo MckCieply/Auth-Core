@@ -1,6 +1,6 @@
 ---
 title: Vergleich
-description: Warum Auth-Core, und wann ein anderes Werkzeug besser passt, mit einer Quelle für jede Aussage über die anderen.
+description: Wann sich Auth-Core lohnt und wann ein anderes Werkzeug besser passt. Jede Aussage über ein anderes Werkzeug hat ihre Quelle.
 ---
 
 import { CardGrid, Card } from '@astrojs/starlight/components';
@@ -10,45 +10,45 @@ import Picks from '../../../components/Picks.astro';
 
 <CardGrid>
   <Card title="Ihre Daten, Ihr Server">
-    Kein externer Identitätsanbieter und keine Gebühr pro Nutzer. Es läuft auf einem kleinen x86-64-Linux-VPS mit Docker; die Anmeldung mit Google, Microsoft und GitHub ist optional.
+    Sie brauchen keinen externen Identitätsanbieter und zahlen nichts pro Nutzer. Ein kleiner x86-64-Linux-VPS mit Docker genügt. Die Anmeldung mit Google, Microsoft und GitHub ist optional.
   </Card>
-  <Card title="Jede Backend-Sprache">
-    Zugriffstokens sind Standard-JWTs mit RS256. Ihr Backend prüft sie offline mit jeder JWT-Bibliothek, die ein JWKS lesen kann, sodass Auth-Core nicht im Pfad jedes API-Aufrufs liegt.
+  <Card title="Backend in jeder Programmiersprache">
+    Das Zugriffstoken ist ein Standard-JWT (RS256). Ihr Backend prüft es mit jeder JWT-Bibliothek, die ein JWKS lesen kann, deshalb laufen Anfragen an Ihre API nicht über Auth-Core.
   </Card>
-  <Card title="Unternehmen und Rollen eingebaut">
-    Nutzer gehören zu Unternehmen, mit Mitgliedern, Rollen, Einladungen und einem Berechtigungskatalog, den Ihr Produkt festlegt.
+  <Card title="Unternehmen und Rollen sind eingebaut">
+    Nutzer gehören zu Unternehmen. Ein Unternehmen lädt seine Mitarbeiter ein und gibt ihnen Rollen, und die Berechtigungen listen Sie in einer YAML-Datei auf.
   </Card>
-  <Card title="Ein Pauschalpreis">
+  <Card title="Ein fester Preis">
     490 EUR im Jahr pro Produkt, für beliebig viele Nutzer. [Zu den Preisen](/Auth-Core/de/pricing/ "Preise").
   </Card>
-  <Card title="Getrennt von Ihrer Anwendung">
-    Eigener Container, eigene PostgreSQL-Datenbank und eigene Signaturschlüssel. Es läuft als Nicht-Root-Nutzer auf einem schreibgeschützten Dateisystem, und Ihr Backend berührt die Authentifizierungsdatenbank nie.
+  <Card title="Getrennt von Ihrer App">
+    Auth-Core hat einen eigenen Container, eine eigene PostgreSQL-Datenbank und eigene Signaturschlüssel. Der Container läuft ohne Root-Rechte auf einem schreibgeschützten Dateisystem. Ihr Backend verbindet sich nie mit seiner Datenbank.
   </Card>
 </CardGrid>
 
-Dieselben Alternativen wie in der README, in derselben Reihenfolge.
+Wir vergleichen dieselben Werkzeuge wie die README, in derselben Reihenfolge.
 
 ## Wann welches
 
 <Picks>
 
-|  | Wählen Sie es, wenn | Auth-Core stattdessen, wenn |
+|  | Wählen Sie es, wenn | Auth-Core ist besser, wenn |
 |---|---|---|
-| **Better Auth** | Ihr Backend TypeScript ist und Sie Authentifizierung als Bibliothek in der Anwendung wollen[^ba-docs], mit 2FA[^ba-2fa] und Passkeys[^ba-passkey]. | Ihr Backend in einer anderen Sprache geschrieben ist oder Sie die Authentifizierung getrennt von der Anwendung wollen, mit eigener Datenbank. |
-| **Keycloak** | Sie SSO über mehrere Produkte, SAML oder LDAP[^kc-home] oder die größte Auswahl an Standards brauchen. | Sie einen kleinen Dienst für ein Produkt wollen, mit eingebauten Unternehmen und Rollen. |
-| **Clerk** | Sie fertige Anmeldeseiten[^cl-docs] und MFA[^cl-mfa] heute wollen, als Dienst[^cl-terms]. | Sie es selbst hosten, die Daten der Nutzer auf Ihrem Server behalten und einen festen Jahrespreis zahlen wollen. |
-| **WorkOS** | Sie an Großunternehmen verkaufen und SSO[^wo-sso] und Verzeichnissynchronisierung[^wo-dsync] pro Kunde brauchen. | Ihre Kunden sich mit Passwort oder mit Google, Microsoft oder GitHub anmelden und Sie es selbst hosten wollen. |
-| **Auth-Core** | Sie einen selbst gehosteten Dienst pro Produkt wollen, getrennt von der Anwendung, mit jeder Backend-Sprache. | |
+| **Better Auth** | Ihr Backend in TypeScript geschrieben ist und Sie eine Bibliothek in der App wollen[^ba-docs], mit 2FA[^ba-2fa] und Passkeys[^ba-passkey]. | Ihr Backend in einer anderen Programmiersprache geschrieben ist oder Sie Auth getrennt von der App und mit eigener Datenbank bevorzugen. |
+| **Keycloak** | Sie SSO zwischen Apps, SAML oder LDAP[^kc-home] brauchen oder möglichst viele Standards unterstützen wollen. | Sie einen kleinen Dienst für eine App wollen, mit eingebauten Unternehmen und Rollen. |
+| **Clerk** | Sie fertige Anmeldeseiten[^cl-docs] und MFA[^cl-mfa] schon heute wollen, alles als fertigen Dienst[^cl-terms]. | Sie Auth und die Daten Ihrer Nutzer auf Ihrem eigenen Server haben wollen, zu einem festen Jahrespreis. |
+| **WorkOS** | Sie an große Unternehmen verkaufen und für jeden Kunden SSO[^wo-sso] und die Synchronisierung des Nutzerverzeichnisses[^wo-dsync] brauchen. | Ihre Kunden sich mit Passwort oder mit Google, Microsoft oder GitHub anmelden und Sie Auth auf Ihrem eigenen Server wollen. |
+| **Auth-Core** | Sie für jede App einen eigenen Auth-Dienst auf Ihrem eigenen Server wollen, mit einem Backend in jeder Programmiersprache. | |
 
 </Picks>
 
-Auth-Core passt nicht, wenn Sie heute MFA, SSO über mehrere Produkte, SAML oder SCIM, fertige Anmeldeseiten oder ein TypeScript-Backend
-brauchen, das die Authentifizierung in der Anwendung haben will.
+Auth-Core passt nicht, wenn Sie MFA heute, SSO zwischen Apps, SAML, SCIM oder fertige Seiten brauchen. Es passt auch nicht, wenn Ihr Backend
+in TypeScript geschrieben ist und Sie eine Bibliothek in der App bevorzugen.
 
-Geprüft: 26. Nov. 2026.
+Geprüft am 26. Nov. 2026.
 
 [^ba-docs]: Better Auth, Dokumentation: https://www.better-auth.com/docs/introduction
-[^ba-2fa]: Better Auth, Zwei-Faktor-Plug-in: https://www.better-auth.com/docs/plugins/2fa
+[^ba-2fa]: Better Auth, Plug-in für Zwei-Faktor-Authentifizierung: https://www.better-auth.com/docs/plugins/2fa
 [^ba-passkey]: Better Auth, Passkey-Plug-in: https://www.better-auth.com/docs/plugins/passkey
 [^kc-home]: Keycloak, Startseite: https://www.keycloak.org/
 [^cl-docs]: Clerk, Dokumentation: https://clerk.com/docs
@@ -57,4 +57,4 @@ Geprüft: 26. Nov. 2026.
 [^wo-sso]: WorkOS, Single Sign-on: https://workos.com/docs/sso
 [^wo-dsync]: WorkOS, Verzeichnissynchronisierung: https://workos.com/docs/directory-sync
 
-[Passt es zu mir?](/Auth-Core/de/fit/ "Passt es zu mir?") nennt, was Auth-Core braucht und wo es endet.
+Die Seite [Passt es zu mir?](/Auth-Core/de/fit/ "Passt es zu mir?") zeigt, was Auth-Core braucht und welche Grenzen es hat.

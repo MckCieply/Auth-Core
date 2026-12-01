@@ -1,6 +1,6 @@
 ---
 title: Porównanie
-description: Dlaczego Auth-Core i kiedy lepiej pasuje coś innego, ze źródłem każdego twierdzenia o innych.
+description: Kiedy warto wybrać Auth-Core, a kiedy lepiej pasuje inne narzędzie. Każda informacja o innych narzędziach ma podane źródło.
 ---
 
 import { CardGrid, Card } from '@astrojs/starlight/components';
@@ -10,40 +10,40 @@ import Picks from '../../../components/Picks.astro';
 
 <CardGrid>
   <Card title="Twoje dane, Twój serwer">
-    Bez zewnętrznego dostawcy tożsamości i bez opłat za użytkownika. Działa na małym VPS z Linuksem x86-64 i Dockerem; logowanie przez Google, Microsoft i GitHub jest opcjonalne.
+    Nie potrzebujesz zewnętrznego dostawcy tożsamości i nie płacisz od liczby użytkowników. Wystarczy mały VPS z Linuksem x86-64 i Dockerem. Logowanie przez Google, Microsoft i GitHub jest opcjonalne.
   </Card>
-  <Card title="Backend w dowolnym języku">
-    Tokeny dostępu to standardowe JWT RS256. Twój backend sprawdza je offline dowolną biblioteką JWT, która czyta JWKS, więc Auth-Core nie stoi na drodze każdego wywołania API.
+  <Card title="Backend w dowolnym języku programowania">
+    Access token to standardowy JWT (RS256). Twój backend sprawdza go dowolną biblioteką JWT, która obsługuje JWKS, więc zapytania do Twojego API nie przechodzą przez Auth-Core.
   </Card>
-  <Card title="Firmy i role w pakiecie">
-    Użytkownicy należą do firm, z członkami, rolami, zaproszeniami i katalogiem uprawnień, który deklaruje Twój produkt.
+  <Card title="Wbudowane firmy i role">
+    Użytkownicy należą do firm. Firma zaprasza pracowników i nadaje im role, a listę uprawnień zapisujesz w pliku YAML.
   </Card>
   <Card title="Stała cena">
-    490 EUR rocznie za produkt, dla dowolnej liczby użytkowników. [Zobacz cennik](/Auth-Core/pl/pricing/ "Cennik").
+    490 EUR rocznie za jeden produkt, bez limitu użytkowników. [Zobacz cennik](/Auth-Core/pl/pricing/ "Cennik").
   </Card>
-  <Card title="Osobno od aplikacji">
-    Własny kontener, własna baza PostgreSQL i własne klucze podpisu. Działa jako użytkownik bez uprawnień roota na systemie plików tylko do odczytu, a Twój backend nigdy nie dotyka bazy auth.
+  <Card title="Oddzielony od aplikacji">
+    Auth-Core ma własny kontener, własną bazę PostgreSQL i własne klucze podpisu. Działa bez uprawnień roota, na systemie plików tylko do odczytu. Twój backend nigdy nie łączy się z jego bazą.
   </Card>
 </CardGrid>
 
-Te same alternatywy co w README, w tej samej kolejności.
+Porównujemy te same narzędzia co README, w tej samej kolejności.
 
 ## Kiedy co wybrać
 
 <Picks>
 
-|  | Wybierz, gdy | Auth-Core zamiast tego, gdy |
+|  | Wybierz, gdy | Auth-Core będzie lepszy, gdy |
 |---|---|---|
-| **Better Auth** | Twój backend jest w TypeScripcie i chcesz auth jako biblioteki w aplikacji[^ba-docs], z 2FA[^ba-2fa] i passkeys[^ba-passkey]. | Twój backend jest w innym języku albo chcesz auth osobno od aplikacji, z własną bazą. |
-| **Keycloak** | Potrzebujesz SSO między produktami, SAML lub LDAP[^kc-home] albo najszerszego zestawu standardów. | Chcesz małej usługi dla jednego produktu, z wbudowanymi firmami i rolami. |
-| **Clerk** | Chcesz gotowych ekranów logowania[^cl-docs] i MFA[^cl-mfa] już dziś, jako usługi[^cl-terms]. | Chcesz hostować sam, trzymać dane użytkowników na swoim serwerze i płacić stałą roczną cenę. |
-| **WorkOS** | Sprzedajesz dużym firmom i potrzebujesz SSO[^wo-sso] oraz synchronizacji katalogu[^wo-dsync] dla każdego klienta. | Twoi klienci logują się hasłem albo przez Google, Microsoft lub GitHub, a Ty chcesz hostować sam. |
-| **Auth-Core** | Chcesz jednej usługi hostowanej u siebie na produkt, odseparowanej od aplikacji, z backendem w dowolnym języku. | |
+| **Better Auth** | Masz backend w TypeScripcie i chcesz biblioteki wbudowanej w aplikację[^ba-docs], z 2FA[^ba-2fa] i passkeys[^ba-passkey]. | Masz backend w innym języku programowania albo wolisz autoryzację oddzieloną od aplikacji, z własną bazą. |
+| **Keycloak** | Potrzebujesz SSO między aplikacjami, SAML lub LDAP[^kc-home] albo obsługi jak największej liczby standardów. | Chcesz małej usługi dla jednej aplikacji, z wbudowanymi firmami i rolami. |
+| **Clerk** | Chcesz już dziś mieć gotowe ekrany logowania[^cl-docs] i MFA[^cl-mfa], a całość jako gotową usługę[^cl-terms]. | Chcesz mieć autoryzację i dane użytkowników na własnym serwerze i płacić stałą kwotę rocznie. |
+| **WorkOS** | Sprzedajesz dużym firmom i dla każdego klienta potrzebujesz SSO[^wo-sso] oraz synchronizacji katalogu użytkowników[^wo-dsync]. | Twoi klienci logują się hasłem albo przez Google, Microsoft lub GitHub, a Ty chcesz mieć autoryzację na własnym serwerze. |
+| **Auth-Core** | Chcesz osobnej usługi autoryzacji dla każdej aplikacji, na własnym serwerze, z backendem w dowolnym języku programowania. | |
 
 </Picks>
 
-Auth-Core nie pasuje, gdy potrzebujesz MFA już dziś, SSO między produktami, SAML lub SCIM, gotowych ekranów albo backendu w
-TypeScripcie, który chce auth w aplikacji.
+Auth-Core nie pasuje, jeśli potrzebujesz MFA już dziś, SSO między aplikacjami, SAML, SCIM albo gotowych ekranów. Nie pasuje też, jeśli
+masz backend w TypeScripcie i wolisz bibliotekę wbudowaną w aplikację.
 
 Sprawdzono: 26 lis 2026.
 
@@ -57,4 +57,4 @@ Sprawdzono: 26 lis 2026.
 [^wo-sso]: WorkOS, single sign-on: https://workos.com/docs/sso
 [^wo-dsync]: WorkOS, synchronizacja katalogu: https://workos.com/docs/directory-sync
 
-[Czy to dla mnie?](/Auth-Core/pl/fit/ "Czy to dla mnie?") mówi, czego Auth-Core potrzebuje i gdzie się kończy.
+Na stronie [Czy to dla mnie?](/Auth-Core/pl/fit/ "Czy to dla mnie?") sprawdzisz, czego wymaga Auth-Core i jakie ma ograniczenia.

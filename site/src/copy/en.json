@@ -1,11 +1,11 @@
 {
   "start": {
     "latest": "latest",
-    "headline": "Sign-in for products used by many companies.",
-    "subline": "Auth-Core is a .NET service that runs next to your product, at /auth on your domain. It handles sign-in, password reset, invitations, companies and roles. Your backend checks its tokens offline, in any language.",
-    "fitButton": "Check if it fits",
+    "headline": "Don't spend time writing auth from scratch.",
+    "subline": "Auth-Core is a ready-made auth server that runs next to your app, on your own server. It handles accounts, sign-in, invitations, and the roles of people in your customers' companies. You build the screens in your own frontend, so they look like the rest of your app.",
+    "fitButton": "Is it for me?",
     "quickstartButton": "Quickstart on GitHub",
-    "factsLabel": "Facts",
+    "factsLabel": "At a glance",
     "facts": [
       ".NET 10",
       "PostgreSQL",
@@ -16,27 +16,27 @@
     "benefitsHeading": "What you get",
     "benefits": [
       {
-        "title": "Login you build once.",
-        "text": "One container and a database give you sign-in, sessions, password reset, email verification, invitations, companies and roles. The same in every product."
+        "title": "You get the code and the fixes from us.",
+        "text": "Sign-in, sessions, password reset, email verification and invitations are already written. Account lockout after failed attempts, rate limits and an audit log work from the first start. We release new versions and security fixes, and you install them."
       },
       {
-        "title": "Safe defaults.",
-        "text": "The refresh token sits in an HttpOnly cookie and rotates on every use. The access token lasts 10 minutes and lives in memory only. Lockout, rate limits and an audit log are on from the start."
+        "title": "The server and the data are yours.",
+        "text": "Auth-Core runs on your server, and the user accounts are in your PostgreSQL database. The tokens are standard JWTs. Your backend, in any programming language, checks them by itself and does not call Auth-Core on every request."
       },
       {
-        "title": "Out of your API path.",
-        "text": "Your backend checks each token against public keys it caches. Your API calls never pass through Auth-Core."
+        "title": "Screens that match your app.",
+        "text": "Auth-Core is only an API and has no pages of its own. You build the sign-in, sign-up and invitation screens in your app, so they match its look."
       },
       {
-        "title": "Your data, your server.",
-        "text": "Users stay in your PostgreSQL database and you pay no per-user fee. Sign-in with Google, Microsoft and GitHub is there when you turn it on."
+        "title": "You turn on the features you need.",
+        "text": "Sign-up for companies, sign-up for individuals, and sign-in with Google, Microsoft and GitHub: you turn on each of these separately. Companies, roles and invitations are always on."
       }
     ],
-    "diagramHeading": "How it sits next to your product",
+    "diagramHeading": "How Auth-Core works with your app",
     "diagram": {
       "frontend": {
         "name": "Your frontend",
-        "text": "draws the login, reset and invitation screens"
+        "text": "shows the sign-in, password reset and invitation screens"
       },
       "proxy": {
         "name": "Your reverse proxy",
@@ -45,29 +45,29 @@
       "auth": {
         "path": "/auth",
         "name": "Auth-Core",
-        "text": "issues tokens, serves the keys, manages companies"
+        "text": "issues tokens, serves the public keys, manages companies"
       },
       "api": {
         "path": "/api",
         "name": "your backend",
-        "text": "checks the JWT offline"
+        "text": "checks the tokens by itself"
       }
     },
     "licenceHeading": "License and price",
-    "licenceText": "Source-available under the Business Source License 1.1. Free for development, testing and evaluation, for personal non-commercial projects, and for non-commercial use by non-profit or educational organisations. A company running it in production, even internally, needs a commercial licence: EUR 490 a year per product, net of VAT, any number of users. Each version becomes Apache 2.0 three years after it is published.",
-    "licenceLink": "See pricing and what is free",
+    "licenceText": "The source code is public under the Business Source License 1.1, but it is not open source. You can use it for free for development, testing and evaluation, and in personal non-commercial projects. Non-profit organisations and educational institutions use it for free for non-commercial purposes. A company that uses it in production, even for internal use only, needs a commercial licence: EUR 490 a year per product, net of VAT, for any number of users. Three years after it is first published, each version becomes Apache 2.0.",
+    "licenceLink": "Pricing and the rules of free use",
     "fitHeading": "Is it for me?",
     "goodFitHeading": "A good fit if",
     "goodFit": [
-      "you build a product where companies, their members and roles matter",
-      "your backend can check a JWT, in any language",
-      "you can run a Linux server with Docker, a domain and an SMTP relay"
+      "companies use your app, and their people have different roles",
+      "your backend, in any programming language, can check a JWT",
+      "you have a Linux server with Docker, a domain and an SMTP relay"
     ],
-    "elsewhereHeading": "Look elsewhere if",
+    "elsewhereHeading": "Not a fit if",
     "elsewhere": [
-      "you want ready-made login screens: your frontend draws them",
-      "you need MFA today: it is planned, with no date",
-      "several products must share one pool of users",
+      "you want ready-made sign-in screens (here you build them in your own frontend)",
+      "you need MFA today (it is planned, with no date)",
+      "you need one account for several apps (SSO)",
       "you need SAML, SCIM or LDAP"
     ],
     "versionsHeading": "Latest versions",
@@ -75,32 +75,32 @@
     "stepsHeading": "Three steps to the first sign-in",
     "steps": [
       {
-        "title": "Declare permissions.",
-        "text": "List the permissions your code checks and the roles a new company starts with, in one YAML file."
+        "title": "Define permissions and roles.",
+        "text": "In one YAML file you list the permissions that your code checks and the roles that every new company starts with."
       },
       {
-        "title": "Run it on your server.",
-        "text": "A production compose file and a guide take you from a Linux server with Docker, a domain and an SMTP relay to a first sign-in."
+        "title": "Run Auth-Core on your server.",
+        "text": "A ready-made Docker Compose file and a guide take you through the setup to the first sign-in. You need a Linux server with Docker, a domain and SMTP."
       },
       {
         "title": "Create the first company.",
-        "text": "One command creates the company, a second invites its admin. The admin invites the rest."
+        "text": "One command creates the company, and a second command invites its admin. The admin invites the other people."
       }
     ]
   },
   "footer": {
     "server": "Server: BSL 1.1.",
-    "open": "Clients, samples, docs and the translation kit: MIT.",
+    "open": "Client libraries, samples, docs and the tools that translate this site: MIT.",
     "photo": "City photo: Unsplash License.",
     "edit": "Edit this page on GitHub"
   },
   "versions": {
     "latest": "Latest",
-    "upgrading": "Upgrading",
+    "upgrading": "How to upgrade",
     "release": "GitHub Release",
-    "image": "Image",
+    "image": "Docker image",
     "python": "The Python package auth-core-fastapi has its own releases:",
-    "pythonLink": "the python-v releases on GitHub",
+    "pythonLink": "the releases tagged python-v on GitHub",
     "note": "The details below are in English, as in the changelog."
   },
   "sources": {
@@ -120,12 +120,12 @@
   },
   "compare": {
     "pickLabel": "Pick it when",
-    "insteadLabel": "Auth-Core instead when"
+    "insteadLabel": "Auth-Core is better when"
   },
   "binding": {
     "note": "This page is a translation for convenience. The English page is binding.",
     "english": "Read the English page",
     "license": "LICENSE in the repository"
   },
-  "notFound": "This page does not exist. Use the menu or the search above."
+  "notFound": "There is no such page. Use the menu or the search at the top."
 }

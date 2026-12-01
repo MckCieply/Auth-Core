@@ -1,42 +1,42 @@
 {
   "start": {
     "latest": "najnowsza",
-    "headline": "Logowanie dla produktów, z których korzysta wiele firm.",
-    "subline": "Auth-Core to usługa w .NET, która działa obok Twojego produktu, pod /auth w Twojej domenie. Obsługuje logowanie, reset hasła, zaproszenia, firmy i role. Twój backend sprawdza jej tokeny offline, w dowolnym języku.",
-    "fitButton": "Sprawdź, czy pasuje",
+    "headline": "Nie trać czasu na pisanie autoryzacji od nowa.",
+    "subline": "Auth-Core to gotowy serwer autoryzacji, który działa obok Twojej aplikacji, na Twoim serwerze. Zajmuje się kontami, logowaniem, zaproszeniami oraz rolami pracowników w firmach, które są Twoimi klientami. Ekrany budujesz we własnym frontendzie, więc wyglądają jak reszta aplikacji.",
+    "fitButton": "Czy to dla mnie?",
     "quickstartButton": "Szybki start na GitHubie",
-    "factsLabel": "Fakty",
+    "factsLabel": "W skrócie",
     "facts": [
       ".NET 10",
       "PostgreSQL",
       "Docker, linux/amd64",
       "RS256 JWT + JWKS",
-      "REST API, Twoje ekrany"
+      "REST API, własne ekrany"
     ],
     "benefitsHeading": "Co dostajesz",
     "benefits": [
       {
-        "title": "Logowanie budujesz raz.",
-        "text": "Jeden kontener i baza dają logowanie, sesje, reset hasła, weryfikację e-maila, zaproszenia, firmy i role. Tak samo w każdym produkcie."
+        "title": "Kod i poprawki dostarczamy my.",
+        "text": "Logowanie, sesje, reset hasła, potwierdzanie e-maila i zaproszenia są już napisane. Blokada konta po nieudanych próbach, limity zapytań i dziennik zdarzeń działają od razu po uruchomieniu. My wydajemy nowe wersje i poprawki bezpieczeństwa, Ty je instalujesz."
       },
       {
-        "title": "Bezpieczne od startu.",
-        "text": "Refresh token siedzi w ciasteczku HttpOnly i zmienia się przy każdym użyciu. Access token żyje 10 minut, tylko w pamięci. Blokada konta, limity zapytań i log audytu działają od pierwszego dnia."
+        "title": "Serwer i dane są u Ciebie.",
+        "text": "Auth-Core działa na Twoim serwerze, a konta użytkowników są w Twojej bazie PostgreSQL. Tokeny to standardowe JWT. Twój backend, w dowolnym języku programowania, sprawdza je samodzielnie i nie odpytuje Auth-Core przy każdym zapytaniu."
       },
       {
-        "title": "Poza ścieżką Twojego API.",
-        "text": "Twój backend sprawdza każdy token kluczami publicznymi z cache. Wywołania Twojego API nie przechodzą przez Auth-Core."
+        "title": "Ekrany w stylu Twojej aplikacji.",
+        "text": "Auth-Core to tylko API, nie ma własnych stron. Ekrany logowania, rejestracji i zaproszeń tworzysz w swojej aplikacji, więc mają jej wygląd."
       },
       {
-        "title": "Twoje dane, Twój serwer.",
-        "text": "Użytkownicy zostają w Twojej bazie PostgreSQL i nie płacisz za użytkownika. Logowanie przez Google, Microsoft i GitHub włączasz, kiedy chcesz."
+        "title": "Funkcje włączasz według potrzeb.",
+        "text": "Samodzielna rejestracja firm, rejestracja osób prywatnych oraz logowanie przez Google, Microsoft i GitHub: każdą z tych funkcji włączasz osobno. Firmy, role i zaproszenia są zawsze włączone."
       }
     ],
-    "diagramHeading": "Jak to stoi obok Twojego produktu",
+    "diagramHeading": "Jak Auth-Core działa z Twoją aplikacją",
     "diagram": {
       "frontend": {
         "name": "Twój frontend",
-        "text": "rysuje ekrany logowania, resetu i zaproszeń"
+        "text": "pokazuje ekrany logowania, resetu hasła i zaproszeń"
       },
       "proxy": {
         "name": "Twój reverse proxy",
@@ -45,29 +45,29 @@
       "auth": {
         "path": "/auth",
         "name": "Auth-Core",
-        "text": "wydaje tokeny, udostępnia klucze, zarządza firmami"
+        "text": "wydaje tokeny, udostępnia klucze publiczne, zarządza firmami"
       },
       "api": {
         "path": "/api",
         "name": "Twój backend",
-        "text": "sprawdza JWT offline"
+        "text": "sam sprawdza tokeny"
       }
     },
     "licenceHeading": "Licencja i cena",
-    "licenceText": "Kod dostępny na licencji Business Source License 1.1. Za darmo do developmentu, testów i oceny, do projektów osobistych bez celów komercyjnych oraz do niekomercyjnego użytku organizacji non-profit i edukacyjnych. Firma, która uruchamia go produkcyjnie, nawet wewnętrznie, potrzebuje licencji komercyjnej: 490 EUR netto rocznie za produkt, dowolna liczba użytkowników. Każda wersja przechodzi na Apache 2.0 trzy lata po publikacji.",
-    "licenceLink": "Cennik i co jest za darmo",
+    "licenceText": "Kod źródłowy jest publicznie dostępny na licencji Business Source License 1.1, ale to nie jest open source. Bezpłatnie możesz na nim rozwijać aplikację, testować go i oceniać, a także używać go w prywatnych projektach niekomercyjnych. Organizacje non-profit i instytucje edukacyjne używają go bezpłatnie w celach niekomercyjnych. Firma, która używa go na produkcji, nawet tylko wewnętrznie, potrzebuje licencji komercyjnej: 490 EUR netto rocznie za jeden produkt, bez limitu użytkowników. Po trzech latach od pierwszej publikacji każda wersja przechodzi na licencję Apache 2.0.",
+    "licenceLink": "Cennik i zasady bezpłatnego użycia",
     "fitHeading": "Czy to dla mnie?",
     "goodFitHeading": "Pasuje, jeśli",
     "goodFit": [
-      "budujesz produkt, w którym liczą się firmy, ich członkowie i role",
-      "Twój backend umie sprawdzić JWT, w dowolnym języku",
-      "możesz utrzymać serwer z Linuksem, Dockerem, domeną i SMTP"
+      "z Twojej aplikacji korzystają firmy, a ich pracownicy mają różne role",
+      "Twój backend, w dowolnym języku programowania, potrafi sprawdzić token JWT",
+      "masz serwer z Linuksem i Dockerem, domenę oraz serwer SMTP"
     ],
-    "elsewhereHeading": "Szukaj gdzie indziej, jeśli",
+    "elsewhereHeading": "Nie pasuje, jeśli",
     "elsewhere": [
-      "chcesz gotowych ekranów logowania: rysuje je Twój frontend",
-      "potrzebujesz MFA już dziś: jest w planach, bez daty",
-      "kilka produktów ma dzielić jedną pulę użytkowników",
+      "chcesz gotowych ekranów logowania (tu budujesz je we własnym frontendzie)",
+      "potrzebujesz MFA już dziś (jest w planach, bez terminu)",
+      "potrzebujesz jednego konta do kilku aplikacji (SSO)",
       "potrzebujesz SAML, SCIM albo LDAP"
     ],
     "versionsHeading": "Najnowsze wersje",
@@ -75,37 +75,37 @@
     "stepsHeading": "Trzy kroki do pierwszego logowania",
     "steps": [
       {
-        "title": "Zadeklaruj uprawnienia.",
-        "text": "W jednym pliku YAML wypisz uprawnienia, które sprawdza Twój kod, i role, z którymi startuje nowa firma."
+        "title": "Określ uprawnienia i role.",
+        "text": "W jednym pliku YAML podajesz uprawnienia, które sprawdza Twój kod, i role, które każda nowa firma dostaje na starcie."
       },
       {
-        "title": "Uruchom na swoim serwerze.",
-        "text": "Gotowy plik compose i przewodnik prowadzą od serwera z Linuksem, Dockerem, domeną i SMTP do pierwszego logowania."
+        "title": "Uruchom Auth-Core u siebie.",
+        "text": "Gotowy plik Docker Compose i instrukcja przeprowadzą Cię przez uruchomienie aż do pierwszego logowania. Potrzebujesz serwera z Linuksem i Dockerem, domeny i SMTP."
       },
       {
         "title": "Załóż pierwszą firmę.",
-        "text": "Jedno polecenie tworzy firmę, drugie zaprasza jej admina. Admin zaprasza resztę."
+        "text": "Jednym poleceniem tworzysz firmę, drugim zapraszasz jej administratora. Administrator zaprasza pozostałe osoby."
       }
     ]
   },
   "footer": {
     "server": "Serwer: BSL 1.1.",
-    "open": "Klienty, przykłady, dokumentacja i zestaw do tłumaczeń: MIT.",
+    "open": "Biblioteki klienckie, przykłady, dokumentacja i narzędzia do tłumaczenia strony: MIT.",
     "photo": "Zdjęcie miasta: licencja Unsplash.",
     "edit": "Edytuj tę stronę na GitHubie"
   },
   "versions": {
     "latest": "Najnowsza",
-    "upgrading": "Aktualizacja",
+    "upgrading": "Jak zaktualizować",
     "release": "Wydanie na GitHubie",
-    "image": "Obraz",
-    "python": "Pakiet Pythona auth-core-fastapi ma własne wydania:",
-    "pythonLink": "wydania python-v na GitHubie",
-    "note": "Szczegóły poniżej są po angielsku, jak w changelogu."
+    "image": "Obraz Dockera",
+    "python": "Pakiet Pythona auth-core-fastapi ma osobne wydania:",
+    "pythonLink": "wydania z tagami python-v na GitHubie",
+    "note": "Szczegóły poniżej są po angielsku, tak jak w changelogu."
   },
   "sources": {
     "heading": "Źródła",
-    "back": "Powrót do odwołania"
+    "back": "Powrót do miejsca z przypisem"
   },
   "date": {
     "months": ["sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru"],
@@ -120,12 +120,12 @@
   },
   "compare": {
     "pickLabel": "Wybierz, gdy",
-    "insteadLabel": "Auth-Core zamiast tego, gdy"
+    "insteadLabel": "Auth-Core będzie lepszy, gdy"
   },
   "binding": {
-    "note": "Ta strona jest tłumaczeniem dla wygody. Wiążąca jest wersja angielska.",
+    "note": "Ta strona to tłumaczenie pomocnicze. Wiążąca jest wersja angielska.",
     "english": "Przeczytaj wersję angielską",
     "license": "LICENSE w repozytorium"
   },
-  "notFound": "Ta strona nie istnieje. Skorzystaj z menu albo wyszukiwania powyżej."
+  "notFound": "Nie ma takiej strony. Skorzystaj z menu albo wyszukiwarki u góry."
 }

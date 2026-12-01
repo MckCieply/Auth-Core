@@ -1,6 +1,6 @@
 ---
 title: Comparison
-description: Why Auth-Core, and when another tool fits better, with a source for every claim about the others.
+description: When Auth-Core is worth choosing, and when another tool fits better. Every statement about another tool has its source.
 ---
 
 import { CardGrid, Card } from '@astrojs/starlight/components';
@@ -10,40 +10,40 @@ import Picks from '../../components/Picks.astro';
 
 <CardGrid>
   <Card title="Your data, your server">
-    No external identity provider and no per-user fees. It runs on a small x86-64 Linux VPS with Docker; sign-in with Google, Microsoft and GitHub is optional.
+    You need no external identity provider and you do not pay per user. A small x86-64 Linux VPS with Docker is enough. Sign-in with Google, Microsoft and GitHub is optional.
   </Card>
-  <Card title="Any backend language">
-    Access tokens are standard RS256 JWTs. Your backend checks them offline with any JWT library that reads a JWKS, so Auth-Core is not in the path of every API call.
+  <Card title="A backend in any programming language">
+    The access token is a standard JWT (RS256). Your backend checks it with any JWT library that reads a JWKS, so requests to your API do not pass through Auth-Core.
   </Card>
   <Card title="Companies and roles built in">
-    Users belong to companies, with members, roles, invitations and a permission catalog that your product declares.
+    Users belong to companies. A company invites its people and gives them roles, and you list the permissions in a YAML file.
   </Card>
   <Card title="A flat price">
     EUR 490 a year per product, for any number of users. [See pricing](/Auth-Core/pricing/ "Pricing").
   </Card>
-  <Card title="Isolated from your app">
-    Its own container, its own PostgreSQL database and signing keys. It runs as a non-root user on a read-only file system, and your backend never touches the auth database.
+  <Card title="Separate from your app">
+    Auth-Core has its own container, its own PostgreSQL database and its own signing keys. It runs without root, on a read-only file system. Your backend never connects to its database.
   </Card>
 </CardGrid>
 
-The same alternatives as the README, in the same order.
+We compare the same tools as the README, in the same order.
 
 ## When to pick which
 
 <Picks>
 
-|  | Pick it when | Auth-Core instead when |
+|  | Pick it when | Auth-Core is better when |
 |---|---|---|
-| **Better Auth** | Your backend is TypeScript and you want auth as a library inside the app[^ba-docs], with 2FA[^ba-2fa] and passkeys[^ba-passkey]. | Your backend is in another language, or you want auth apart from the app, with its own database. |
-| **Keycloak** | You need SSO across products, SAML or LDAP[^kc-home], or the broadest set of standards. | You want a small service for one product, with companies and roles built in. |
-| **Clerk** | You want ready-made sign-in screens[^cl-docs] and MFA[^cl-mfa] today, as a service[^cl-terms]. | You want to host it yourself, keep the users' data on your server, and pay a flat yearly price. |
-| **WorkOS** | You sell to enterprises and need SSO[^wo-sso] and directory sync[^wo-dsync] per customer. | Your customers sign in with a password or Google, Microsoft or GitHub, and you want to host it yourself. |
-| **Auth-Core** | You want one self-hosted service per product, isolated from the app, any backend language. | |
+| **Better Auth** | Your backend is in TypeScript and you want a library inside the app[^ba-docs], with 2FA[^ba-2fa] and passkeys[^ba-passkey]. | Your backend is in another programming language, or you prefer auth that is separate from the app, with its own database. |
+| **Keycloak** | You need SSO between apps, SAML or LDAP[^kc-home], or support for as many standards as possible. | You want a small service for one app, with companies and roles built in. |
+| **Clerk** | You want ready-made sign-in screens[^cl-docs] and MFA[^cl-mfa] today, all as a ready-made service[^cl-terms]. | You want auth and the users' data on your own server, at a flat yearly price. |
+| **WorkOS** | You sell to large companies and need SSO[^wo-sso] and user directory sync[^wo-dsync] for each customer. | Your customers sign in with a password or with Google, Microsoft or GitHub, and you want auth on your own server. |
+| **Auth-Core** | You want a separate auth service for each app, on your own server, with a backend in any programming language. | |
 
 </Picks>
 
-Auth-Core does not fit when you need MFA today, SSO across products, SAML or SCIM, ready-made screens, or a TypeScript backend that
-wants auth inside the app.
+Auth-Core does not fit if you need MFA today, SSO between apps, SAML, SCIM or ready-made screens. It also does not fit if your backend
+is in TypeScript and you prefer a library inside the app.
 
 Checked: 26 Nov 2026.
 
@@ -57,4 +57,4 @@ Checked: 26 Nov 2026.
 [^wo-sso]: WorkOS, single sign-on: https://workos.com/docs/sso
 [^wo-dsync]: WorkOS, directory sync: https://workos.com/docs/directory-sync
 
-[Is it for me?](/Auth-Core/fit/ "Is it for me?") lists what Auth-Core needs and where it stops.
+The page [Is it for me?](/Auth-Core/fit/ "Is it for me?") shows what Auth-Core needs and which limits it has.

@@ -1,11 +1,11 @@
 {
   "start": {
     "latest": "neueste",
-    "headline": "Anmeldung für Produkte, die viele Unternehmen nutzen.",
-    "subline": "Auth-Core ist ein .NET-Dienst, der neben Ihrem Produkt läuft, unter /auth auf Ihrer Domain. Er übernimmt Anmeldung, Passwort-Zurücksetzen, Einladungen, Unternehmen und Rollen. Ihr Backend prüft seine Tokens offline, in jeder Sprache.",
-    "fitButton": "Prüfen, ob es passt",
+    "headline": "Verschwenden Sie keine Zeit damit, Auth von Grund auf selbst zu schreiben.",
+    "subline": "Auth-Core ist ein fertiger Auth-Server, der neben Ihrer App auf Ihrem eigenen Server läuft. Er verwaltet Konten, Anmeldung, Einladungen und die Rollen der Nutzer in den Unternehmen Ihrer Kunden. Die Seiten bauen Sie in Ihrem eigenen Frontend, sodass sie aussehen wie der Rest Ihrer App.",
+    "fitButton": "Passt es zu mir?",
     "quickstartButton": "Schnellstart auf GitHub",
-    "factsLabel": "Fakten",
+    "factsLabel": "Auf einen Blick",
     "facts": [
       ".NET 10",
       "PostgreSQL",
@@ -16,27 +16,27 @@
     "benefitsHeading": "Was Sie bekommen",
     "benefits": [
       {
-        "title": "Eine Anmeldung, die Sie einmal bauen.",
-        "text": "Ein Container und eine Datenbank liefern Anmeldung, Sitzungen, Passwort-Zurücksetzen, E-Mail-Bestätigung, Einladungen, Unternehmen und Rollen. In jedem Produkt dasselbe."
+        "title": "Code und Korrekturen bekommen Sie von uns.",
+        "text": "Anmeldung, Sitzungen, Zurücksetzen des Passworts, E-Mail-Bestätigung und Einladungen sind schon geschrieben. Die Kontosperre nach fehlgeschlagenen Anmeldeversuchen, Ratenbegrenzung und ein Audit-Log funktionieren ab dem ersten Start. Wir veröffentlichen neue Versionen und Sicherheitskorrekturen, und Sie installieren sie."
       },
       {
-        "title": "Sichere Voreinstellungen.",
-        "text": "Das Refresh-Token liegt in einem HttpOnly-Cookie und wird bei jeder Nutzung erneuert. Das Zugriffstoken gilt 10 Minuten und lebt nur im Arbeitsspeicher. Kontosperre, Ratenbegrenzung und ein Audit-Log sind von Anfang an aktiv."
+        "title": "Server und Daten gehören Ihnen.",
+        "text": "Auth-Core läuft auf Ihrem Server, die Nutzerkonten liegen in Ihrer PostgreSQL-Datenbank. Die Tokens sind Standard-JWTs. Ihr Backend, in jeder Programmiersprache, prüft sie selbst und fragt nicht bei jeder Anfrage bei Auth-Core nach."
       },
       {
-        "title": "Nicht im Pfad Ihrer API.",
-        "text": "Ihr Backend prüft jedes Token gegen öffentliche Schlüssel, die es zwischenspeichert. Ihre API-Aufrufe laufen nie über Auth-Core."
+        "title": "Seiten im Design Ihrer App.",
+        "text": "Auth-Core ist nur eine API und hat keine eigenen Seiten. Die Seiten für Anmeldung, Registrierung und Einladung bauen Sie in Ihrer App, sodass sie zu deren Design passen."
       },
       {
-        "title": "Ihre Daten, Ihr Server.",
-        "text": "Die Nutzer bleiben in Ihrer PostgreSQL-Datenbank, und Sie zahlen keine Gebühr pro Nutzer. Die Anmeldung mit Google, Microsoft und GitHub ist da, sobald Sie sie einschalten."
+        "title": "Sie schalten die Funktionen ein, die Sie brauchen.",
+        "text": "Die Registrierung für Unternehmen, die Registrierung für Einzelpersonen und die Anmeldung mit Google, Microsoft und GitHub schalten Sie jeweils einzeln ein. Unternehmen, Rollen und Einladungen sind immer aktiv."
       }
     ],
-    "diagramHeading": "So sitzt es neben Ihrem Produkt",
+    "diagramHeading": "So arbeitet Auth-Core mit Ihrer App zusammen",
     "diagram": {
       "frontend": {
         "name": "Ihr Frontend",
-        "text": "zeichnet die Seiten für Anmeldung, Zurücksetzen und Einladung"
+        "text": "zeigt die Seiten für Anmeldung, Einladung und das Zurücksetzen des Passworts"
       },
       "proxy": {
         "name": "Ihr Reverse-Proxy",
@@ -45,29 +45,29 @@
       "auth": {
         "path": "/auth",
         "name": "Auth-Core",
-        "text": "stellt Tokens aus, liefert die Schlüssel, verwaltet Unternehmen"
+        "text": "stellt Tokens aus, liefert die öffentlichen Schlüssel, verwaltet Unternehmen"
       },
       "api": {
         "path": "/api",
         "name": "Ihr Backend",
-        "text": "prüft das JWT offline"
+        "text": "prüft die Tokens selbst"
       }
     },
     "licenceHeading": "Lizenz und Preis",
-    "licenceText": "Einsehbarer Quellcode unter der Business Source License 1.1. Kostenlos für Entwicklung, Tests und Evaluierung, für private nicht kommerzielle Projekte und für die nicht kommerzielle Nutzung durch gemeinnützige Organisationen oder Bildungseinrichtungen. Ein Unternehmen, das es im Produktivbetrieb einsetzt, auch nur intern, braucht eine kommerzielle Lizenz: 490 EUR im Jahr pro Produkt, netto zuzüglich Umsatzsteuer, für beliebig viele Nutzer. Jede Version steht drei Jahre nach ihrer Veröffentlichung unter Apache 2.0.",
-    "licenceLink": "Preise ansehen und was kostenlos ist",
+    "licenceText": "Der Quellcode ist öffentlich unter der Business Source License 1.1, aber nicht Open Source. Für Entwicklung, Tests und Evaluierung sowie in privaten, nicht kommerziellen Projekten ist er kostenlos. Gemeinnützige Organisationen und Bildungseinrichtungen nutzen ihn für nicht kommerzielle Zwecke kostenlos. Ein Unternehmen, das ihn im Produktivbetrieb einsetzt, auch nur intern, braucht eine kommerzielle Lizenz: 490 EUR im Jahr pro Produkt, netto zuzüglich Umsatzsteuer, für beliebig viele Nutzer. Drei Jahre nach der ersten Veröffentlichung steht jede Version unter Apache 2.0.",
+    "licenceLink": "Preise und die Regeln für die kostenlose Nutzung",
     "fitHeading": "Passt es zu mir?",
     "goodFitHeading": "Es passt, wenn",
     "goodFit": [
-      "Sie ein Produkt bauen, in dem Unternehmen, ihre Mitglieder und Rollen zählen",
-      "Ihr Backend ein JWT prüfen kann, in jeder Sprache",
-      "Sie einen Linux-Server mit Docker, eine Domain und ein SMTP-Relay betreiben können"
+      "Unternehmen Ihre App nutzen und deren Mitarbeiter unterschiedliche Rollen haben",
+      "Ihr Backend, in jeder Programmiersprache, ein JWT prüfen kann",
+      "Sie einen Linux-Server mit Docker, eine Domain und ein SMTP-Relay haben"
     ],
-    "elsewhereHeading": "Suchen Sie woanders, wenn",
+    "elsewhereHeading": "Es passt nicht, wenn",
     "elsewhere": [
-      "Sie fertige Anmeldeseiten wollen: Ihr Frontend zeichnet sie",
-      "Sie heute MFA brauchen: sie ist geplant, ohne Termin",
-      "mehrere Produkte einen gemeinsamen Nutzerbestand teilen müssen",
+      "Sie fertige Anmeldeseiten wollen (hier bauen Sie sie in Ihrem eigenen Frontend)",
+      "Sie MFA heute brauchen (sie ist geplant, ohne Termin)",
+      "Sie ein Konto für mehrere Apps brauchen (SSO)",
       "Sie SAML, SCIM oder LDAP brauchen"
     ],
     "versionsHeading": "Neueste Versionen",
@@ -75,33 +75,33 @@
     "stepsHeading": "Drei Schritte bis zur ersten Anmeldung",
     "steps": [
       {
-        "title": "Berechtigungen festlegen.",
-        "text": "Listen Sie die Berechtigungen, die Ihr Code prüft, und die Rollen, mit denen ein neues Unternehmen startet, in einer YAML-Datei auf."
+        "title": "Berechtigungen und Rollen festlegen.",
+        "text": "In einer YAML-Datei listen Sie die Berechtigungen auf, die Ihr Code prüft, und die Rollen, mit denen jedes neue Unternehmen startet."
       },
       {
-        "title": "Auf Ihrem Server starten.",
-        "text": "Eine Compose-Datei für den Produktivbetrieb und eine Anleitung führen Sie von einem Linux-Server mit Docker, einer Domain und einem SMTP-Relay zur ersten Anmeldung."
+        "title": "Auth-Core auf Ihrem Server starten.",
+        "text": "Eine fertige Docker-Compose-Datei und eine Anleitung führen Sie durch die Einrichtung bis zur ersten Anmeldung. Sie brauchen einen Linux-Server mit Docker, eine Domain und SMTP."
       },
       {
         "title": "Das erste Unternehmen anlegen.",
-        "text": "Ein Befehl legt das Unternehmen an, ein zweiter lädt seinen Admin ein. Der Admin lädt die übrigen ein."
+        "text": "Ein Befehl legt das Unternehmen an, ein zweiter lädt seinen Admin ein. Der Admin lädt die übrigen Nutzer ein."
       }
     ]
   },
   "footer": {
     "server": "Server: BSL 1.1.",
-    "open": "Clients, Beispiele, Dokumentation und das Übersetzungs-Kit: MIT.",
+    "open": "Client-Bibliotheken, Beispiele, Dokumentation und die Werkzeuge, die diese Website übersetzen: MIT.",
     "photo": "Stadtfoto: Unsplash License.",
     "edit": "Diese Seite auf GitHub bearbeiten"
   },
   "versions": {
     "latest": "Neueste",
-    "upgrading": "Upgrade",
+    "upgrading": "So aktualisieren Sie",
     "release": "GitHub Release",
-    "image": "Image",
+    "image": "Docker-Image",
     "python": "Das Python-Paket auth-core-fastapi hat eigene Releases:",
     "pythonLink": "die python-v-Releases auf GitHub",
-    "note": "Die Einzelheiten unten sind auf Englisch, wie im Changelog."
+    "note": "Die Liste der Änderungen jeder Version ist auf Englisch, wie das Changelog."
   },
   "sources": {
     "heading": "Quellen",
@@ -120,12 +120,12 @@
   },
   "compare": {
     "pickLabel": "Wählen Sie es, wenn",
-    "insteadLabel": "Auth-Core stattdessen, wenn"
+    "insteadLabel": "Auth-Core ist besser, wenn"
   },
   "binding": {
-    "note": "Diese Seite ist eine Übersetzung zur Orientierung. Verbindlich ist die englische Seite.",
+    "note": "Diese Übersetzung dient nur der Orientierung. Verbindlich ist die englische Seite.",
     "english": "Die englische Seite lesen",
     "license": "LICENSE im Repository"
   },
-  "notFound": "Diese Seite gibt es nicht. Nutzen Sie das Menü oder die Suche oben."
+  "notFound": "Diese Seite gibt es nicht. Verwenden Sie das Menü oder die Suche oben."
 }

@@ -1,69 +1,70 @@
 ---
 title: ¿Es para mí?
-description: Cuándo encaja Auth-Core en un producto, cuándo buscar otra opción, qué necesita para ejecutarse, su estado y sus límites conocidos.
+description: Cuándo encaja Auth-Core en tu app, cuándo es mejor otra herramienta, qué necesita para funcionar, el estado del proyecto y sus límites conocidos.
 ---
 
 import CurrentVersion from '../../../components/CurrentVersion.astro';
 
 ## Encaja bien si
 
-- **Construyes un producto donde importan las empresas, sus miembros y los roles.** Los usuarios pertenecen a empresas, con
-  miembros, roles, invitaciones y un catálogo de permisos que declara tu producto.
-- **Tu backend puede comprobar un JWT, en cualquier lenguaje.** Los tokens de acceso son JWT RS256 estándar de 10 minutos que llevan
-  el usuario, la empresa, los roles y los permisos; cualquier biblioteca JWT que lea un JWKS los comprueba sin conexión.
-- **Puedes ejecutar un servidor Linux con Docker, un dominio y un relé SMTP.** Auth-Core se ejecuta en un VPS Linux x86-64 pequeño
-  con Docker, y el repositorio incluye un archivo compose de producción, una guía de despliegue y manuales de operación.
+- **Tu app la usan empresas y sus usuarios tienen distintos roles.** Los usuarios pertenecen a empresas. Una empresa invita a
+  sus empleados y les asigna roles, y tú enumeras los permisos en un archivo YAML.
+- **Tu backend, en cualquier lenguaje de programación, puede comprobar un JWT.** El token de acceso es un JWT estándar (RS256) que
+  dura 10 minutos. Lleva el usuario, la empresa, los roles y los permisos. Cualquier biblioteca JWT que lea un JWKS puede
+  comprobarlo, sin consultar a Auth-Core por cada token.
+- **Tienes un servidor Linux con Docker, un dominio y un servidor SMTP.** Basta un VPS Linux x86-64 pequeño con Docker. El repositorio
+  incluye un archivo Docker Compose de producción, una guía de despliegue y manuales para el operador.
 
-## Busca otra opción si
+## No encaja si
 
-- **Quieres pantallas de inicio de sesión ya hechas.** Auth-Core es headless, una API REST sin páginas: tu frontend dibuja las
-  pantallas de inicio de sesión, restablecimiento de contraseña e invitación.
-- **Necesitas MFA hoy.** MFA (TOTP) y las passkeys están previstas, sin fecha. Hasta entonces el inicio de sesión es con contraseña,
-  o con Google, Microsoft o GitHub.
-- **Varios productos deben compartir un único grupo de usuarios.** No hay SSO entre productos: cada producto tiene su propia
-  instancia y sus propios usuarios.
-- **Necesitas SAML, SCIM o LDAP.** No entran en el alcance y nunca lo harán.
-- **Necesitas un modo multi-realm.** No entra en el alcance y nunca lo hará.
-- **Necesitas permisos detallados sobre recursos.** «¿Es mi documento?» se queda en tu producto.
-- **Tu backend es TypeScript y quiere la autenticación como biblioteca dentro de la aplicación.** Auth-Core se ejecuta aparte de tu
-  aplicación, como su propio contenedor con su propia base de datos.
-- **Quieres un servicio gestionado en la nube.** Auth-Core es autoalojado: se ejecuta en tu servidor.
+- **Quieres pantallas de inicio de sesión ya hechas.** Auth-Core es solo una API REST y no tiene páginas propias. Las pantallas de
+  inicio de sesión, restablecimiento de contraseña e invitación las construyes en tu propio frontend.
+- **Necesitas MFA hoy.** MFA (TOTP) y las passkeys están previstas, sin fecha. Por ahora los usuarios inician sesión con
+  contraseña, o con Google, Microsoft o GitHub.
+- **Necesitas una sola cuenta para varias apps (SSO).** Cada app tiene su propia instancia de Auth-Core y sus propios usuarios.
+- **Necesitas SAML, SCIM o LDAP.** No son compatibles con Auth-Core y nunca lo serán.
+- **Necesitas varios realms en una misma instancia.** No existe ese modo y nunca existirá.
+- **Necesitas permisos sobre recursos concretos.** Que un usuario pueda abrir un documento determinado lo decide tu app.
+- **Tu backend está en TypeScript y prefieres una biblioteca dentro de la app.** Auth-Core es un contenedor aparte con una base de
+  datos aparte.
+- **Quieres un servicio gestionado en la nube.** Auth-Core lo ejecutas y lo mantienes tú en tu propio servidor.
 
 ## Qué necesitas para ejecutarlo
 
 - Un servidor Linux x86-64 con Docker.
-- Un dominio y un proxy inverso delante de Auth-Core que termine el TLS.
-- PostgreSQL 16, desde el archivo compose de producción: un contenedor y una base de datos.
-- Un relé SMTP con TLS (Auth-Core se niega a arrancar sin él) y una dirección de remitente en un dominio que controles.
+- Un dominio y un proxy inverso delante de Auth-Core que se encargue del HTTPS.
+- PostgreSQL 16. El archivo Docker Compose de producción trae su contenedor y su única base de datos.
+- Un servidor SMTP con TLS (Auth-Core no arranca sin TLS) y una dirección de remitente en un dominio que controles.
 - Una copia de seguridad nocturna y una restauración que hayas probado.
 - Tus propias pantallas de inicio de sesión, restablecimiento de contraseña e invitación.
-- Actualizaciones: lee el registro de cambios, haz una copia de seguridad, fija la nueva versión, descárgala y arranca. El servicio
-  migra su base de datos al arrancar; para volver atrás se restaura la copia de seguridad.
+- Tiempo para las actualizaciones: lees el registro de cambios, haces una copia de seguridad, indicas la versión nueva, descargas la
+  imagen y la inicias. Auth-Core actualiza su base de datos al arrancar. Para volver a la versión anterior, restauras la copia de
+  seguridad.
 
-## Estado
+## Estado del proyecto
 
-- Versión <CurrentVersion />. Auth-Core funciona en producción en Toviq. Un solo autor.
-- Todavía no ha habido una auditoría externa. De qué se defiende el diseño y qué riesgos se aceptan está en el
+- Versión <CurrentVersion />. Auth-Core funciona en producción en Toviq. El proyecto tiene un solo autor.
+- Todavía no ha habido una auditoría externa. De qué protege Auth-Core y qué riesgos aceptamos conscientemente figuran en el
   [modelo de amenazas](https://github.com/MckCieply/Auth-Core/blob/main/docs/security/threat-model.md).
-- Las funciones tienen suites de extremo a extremo que se ejecutan contra una pila real.
+- Las funciones tienen pruebas de extremo a extremo que se ejecutan contra el sistema completo.
 
 ## Límites conocidos
 
-Cinco de los riesgos aceptados de la
+Estos son cinco de los riesgos que aceptamos conscientemente. Proceden de la
 [lista de riesgos residuales](https://github.com/MckCieply/Auth-Core/blob/main/docs/security/threat-model.md#residual-risks) del
 modelo de amenazas:
 
-- Un miembro que es eliminado o degradado conserva en tus endpoints los permisos de su token hasta 15 minutos: los 10 minutos del
-  token y 5 minutos de desfase de reloj (riesgo residual 13).
-- Otra pestaña abierta del navegador sigue siendo utilizable hasta 10 minutos después de cerrar sesión (riesgo residual 15).
-- Muchas personas detrás de una misma dirección comparten sus límites: 30 inicios de sesión por minuto es el tope para una oficina
-  detrás de un solo NAT (riesgo residual 3).
-- Un administrador de empresa que tiene todos los permisos puede eliminar la empresa, y solo la copia de seguridad la recupera
+- Un usuario que sale de una empresa, o que pierde algunos permisos, puede seguir usándolos en tu API hasta 15 minutos: los 10
+  minutos del token y 5 minutos de margen por la diferencia entre relojes (riesgo residual 13).
+- Tras cerrar sesión, el acceso en otra pestaña abierta del navegador puede seguir funcionando hasta 10 minutos (riesgo residual 15).
+- Los usuarios que se conectan desde una misma dirección IP comparten sus límites. Una oficina detrás de un solo NAT puede iniciar
+  sesión como máximo 30 veces por minuto (riesgo residual 3).
+- El administrador de una empresa que tiene todos los permisos puede borrar la empresa. Solo una copia de seguridad la recupera
   (riesgo residual 4).
-- Safari en un teléfono real puede tratar las cookies de forma distinta al WebKit de las pruebas del navegador; la prueba en un
-  teléfono real aún está por hacer (riesgo residual 17).
+- Safari en un teléfono puede tratar las cookies de forma distinta al WebKit que se usa en las pruebas del navegador. La prueba en
+  un teléfono real aún no se ha hecho (riesgo residual 17).
 
-## Siguiente
+## Sigue leyendo
 
 La [comparación](/Auth-Core/es/compare/ "Comparación") con Better Auth, Keycloak, Clerk y WorkOS, la
 [licencia y el precio](/Auth-Core/es/license/ "Licencia") y [todas las versiones](/Auth-Core/es/versions/ "Versiones").
