@@ -6,7 +6,7 @@ Self-hosted sign-in, companies and roles for B2B products with a backend in any 
 
 > **Version 0.4.0.** Image `ghcr.io/mckcieply/auth-core:0.4.0` (public, `linux/amd64`). See the [releases](https://github.com/MckCieply/Auth-Core/releases) and the [changelog](CHANGELOG.md).
 
-**Price:** EUR 490 a year per product, net of VAT, flat, for any number of users. It covers production use, security fixes and best-effort email support. Development, testing, evaluation and some non-commercial uses are free ([License](#license)). The source is public, and each version becomes Apache 2.0 three years after release.
+**Price:** EUR 490 a year per product, net of VAT, flat, for any number of users. It covers production use and best-effort email support. Security fixes are released to everyone. Development, testing, evaluation and some non-commercial uses are free ([License](#license)). The source is public, and each version becomes Apache 2.0 three years after release.
 
 ## Why use it
 
@@ -235,7 +235,8 @@ The service is source-available under the [Business Source License 1.1](LICENSE)
 
 - **Free:** development, testing and evaluation; and production use by an individual for personal, non-commercial projects, or by a non-profit organization or an educational institution for non-commercial purposes.
 - **Commercial licence:** any other production use, including a company's internal use, needs one. Write to [kontakt@toviq.pl](mailto:kontakt@toviq.pl).
-- **Price:** EUR 490 a year per product, net of VAT, flat, for any number of users. It covers production use, security fixes and best-effort email support, with a reply usually within two working days.
+- **Price:** EUR 490 a year per product, net of VAT, flat, for any number of users. It covers production use and best-effort email support, with a reply usually within two working days.
+- **Security fixes:** they are released to everyone at the same time, and each one has top priority.
 - **Change to Apache 2.0:** each version becomes available under the Apache License 2.0 three years after it is first published.
 - **MIT:** `clients/`, `samples/`, `docs/`, `site/` and `tools/i18n/` are under the MIT License (see the `LICENSE` file in each).
 - **Earlier releases:** `v0.1.0` and everything published before this change stay under the MIT License.

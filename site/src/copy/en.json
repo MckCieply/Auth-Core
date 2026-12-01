@@ -17,7 +17,7 @@
     "benefits": [
       {
         "title": "You get the code and the fixes from us.",
-        "text": "Sign-in, sessions, password reset, email verification and invitations are already written. Account lockout after failed attempts, rate limits and an audit log work from the first start. We release new versions and security fixes, and you install them."
+        "text": "Sign-in, sessions, password reset, email verification and invitations are already written. Account lockout after failed attempts, rate limits and an audit log work from the first start. We worry about security holes for you, and we let you know when the new version is ready to install."
       },
       {
         "title": "The server and the data are yours.",

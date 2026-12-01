@@ -218,10 +218,11 @@ Two cards side by side (one column below 40rem), every word from the README and 
 1. **Free** (Polish: "Bezpłatnie"): development, testing and evaluation; a personal non-commercial project in
    production; a non-profit or educational use, non-commercial; a company evaluating it before buying.
 2. **Commercial** (Polish: "Komercyjnie"): "EUR 490 / year per product", net of VAT, flat, any number of users; it
-   covers production use, security fixes and best-effort email support (a reply usually within two working days). A
+   covers production use and best-effort email support (a reply usually within two working days). A
    button "Write to us to buy" (Polish: "Napisz w sprawie zakupu") to `mailto:kontakt@toviq.pl`, the page's one cyan element.
 
-Under the cards: who needs the commercial licence (a company in production, even for internal use) and a link to
+Under the cards: that security fixes are released to everyone at the same time (Decision 21), who needs the commercial
+licence (a company in production, even for internal use) and a link to
 `/license/` for the licence terms.
 
 ### Versions
@@ -527,6 +528,11 @@ Workflow and documents
     language. The site says "app" for the software and "product" only in the price. Rejected: headlines with "logowanie"
     (signing in is one part of it), pairs of short slogan sentences, and correcting the old sentences one by one.
 
+21. **Security fixes for everyone** (owner, 2026-12-01): every vulnerability is fixed in one place, by the project, for
+    everyone at the same time. The fixes are not part of what the price buys: the Pricing page says so under the cards,
+    neither card lists them, and the README says the same. Rejected: a line in the Free card that compares it with the
+    commercial licence.
+
 ### Settled in this spec
 
 1. **The README is the source of product facts**, so the site cannot promise what the README does not. Rejected:
@@ -597,7 +603,7 @@ version lines are built from `versions.json`; the text here shows them at 0.4.0.
 | Buttons | Is it for me? · Quickstart on GitHub | Czy to dla mnie? · Szybki start na GitHubie |
 | Facts | At a glance: .NET 10 · PostgreSQL · Docker, linux/amd64 · RS256 JWT + JWKS · REST API, your own screens | W skrócie: .NET 10 · PostgreSQL · Docker, linux/amd64 · RS256 JWT + JWKS · REST API, własne ekrany |
 | Benefits heading | What you get | Co dostajesz |
-| Benefit 1 | **You get the code and the fixes from us.** Sign-in, sessions, password reset, email verification and invitations are already written. Account lockout after failed attempts, rate limits and an audit log work from the first start. We release new versions and security fixes, and you install them. | **Kod i poprawki dostarczamy my.** Logowanie, sesje, reset hasła, potwierdzanie e-maila i zaproszenia są już napisane. Blokada konta po nieudanych próbach, limity zapytań i dziennik zdarzeń działają od razu po uruchomieniu. My wydajemy nowe wersje i poprawki bezpieczeństwa, Ty je instalujesz. |
+| Benefit 1 | **You get the code and the fixes from us.** Sign-in, sessions, password reset, email verification and invitations are already written. Account lockout after failed attempts, rate limits and an audit log work from the first start. We worry about security holes for you, and we let you know when the new version is ready to install. | **Kod i poprawki dostarczamy my.** Logowanie, sesje, reset hasła, potwierdzanie e-maila i zaproszenia są już napisane. Blokada konta po nieudanych próbach, limity zapytań i dziennik zdarzeń działają od razu po uruchomieniu. My się martwimy lukami bezpieczeństwa za Ciebie i damy znać, jak nowa wersja będzie gotowa do instalacji. |
 | Benefit 2 | **The server and the data are yours.** Auth-Core runs on your server, and the user accounts are in your PostgreSQL database. The tokens are standard JWTs. Your backend, in any programming language, checks them by itself and does not call Auth-Core on every request. | **Serwer i dane są u Ciebie.** Auth-Core działa na Twoim serwerze, a konta użytkowników są w Twojej bazie PostgreSQL. Tokeny to standardowe JWT. Twój backend, w dowolnym języku programowania, sprawdza je samodzielnie i nie odpytuje Auth-Core przy każdym zapytaniu. |
 | Benefit 3 | **Screens that match your app.** Auth-Core is only an API and has no pages of its own. You build the sign-in, sign-up and invitation screens in your app, so they match its look. | **Ekrany w stylu Twojej aplikacji.** Auth-Core to tylko API, nie ma własnych stron. Ekrany logowania, rejestracji i zaproszeń tworzysz w swojej aplikacji, więc mają jej wygląd. |
 | Benefit 4 | **You turn on the features you need.** Sign-up for companies, sign-up for individuals, and sign-in with Google, Microsoft and GitHub: you turn on each of these separately. Companies, roles and invitations are always on. | **Funkcje włączasz według potrzeb.** Samodzielna rejestracja firm, rejestracja osób prywatnych oraz logowanie przez Google, Microsoft i GitHub: każdą z tych funkcji włączasz osobno. Firmy, role i zaproszenia są zawsze włączone. |
