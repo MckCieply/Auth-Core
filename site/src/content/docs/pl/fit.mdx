@@ -1,67 +1,67 @@
 ---
 title: Czy to dla mnie?
-description: Kiedy Auth-Core pasuje do produktu, kiedy szukać gdzie indziej, czego potrzebuje do działania, jego stan i znane ograniczenia.
+description: Kiedy Auth-Core pasuje do Twojej aplikacji, kiedy lepiej wybrać coś innego, czego wymaga, jaki jest stan projektu i jakie ma znane ograniczenia.
 ---
 
 import CurrentVersion from '../../../components/CurrentVersion.astro';
 
 ## Pasuje, jeśli
 
-- **Budujesz produkt, w którym liczą się firmy, ich członkowie i role.** Użytkownicy należą do firm, z członkami, rolami,
-  zaproszeniami i katalogiem uprawnień, który deklaruje Twój produkt.
-- **Twój backend umie sprawdzić JWT, w dowolnym języku.** Access tokeny to standardowe JWT RS256 ważne 10 minut, które niosą
-  użytkownika, firmę, role i uprawnienia; każda biblioteka JWT, która czyta JWKS, sprawdza je offline.
-- **Możesz utrzymać serwer z Linuksem, Dockerem, domeną i SMTP.** Auth-Core działa na małym VPS z Linuksem x86-64 i Dockerem, a
-  repozytorium ma produkcyjny plik compose, przewodnik wdrożenia i runbooki.
+- **Z Twojej aplikacji korzystają firmy, a ich pracownicy mają różne role.** Użytkownicy należą do firm. Firma zaprasza pracowników i
+  nadaje im role, a listę uprawnień zapisujesz w pliku YAML.
+- **Twój backend, w dowolnym języku programowania, potrafi sprawdzić token JWT.** Access token to standardowy JWT (RS256) ważny 10
+  minut. Zawiera informacje o użytkowniku, firmie, rolach i uprawnieniach. Sprawdzisz go dowolną biblioteką JWT, która obsługuje
+  JWKS, bez pytania Auth-Core o każdy token.
+- **Masz serwer z Linuksem i Dockerem, domenę oraz serwer SMTP.** Wystarczy mały VPS z Linuksem x86-64 i Dockerem. W repozytorium są
+  produkcyjny plik Docker Compose, instrukcja wdrożenia i procedury dla administratora.
 
-## Szukaj gdzie indziej, jeśli
+## Nie pasuje, jeśli
 
-- **Chcesz gotowych ekranów logowania.** Auth-Core jest headless, to REST API bez stron: ekrany logowania, resetu hasła i zaproszeń
-  rysuje Twój frontend.
-- **Potrzebujesz MFA już dziś.** MFA (TOTP) i passkeys są w planach, bez daty. Do tego czasu logowanie to hasło albo Google, Microsoft
-  lub GitHub.
-- **Kilka produktów ma dzielić jedną pulę użytkowników.** Nie ma SSO między produktami: każdy produkt ma własną instancję i własnych
-  użytkowników.
-- **Potrzebujesz SAML, SCIM albo LDAP.** Nie są w zakresie i nigdy nie będą.
-- **Potrzebujesz trybu wielu realmów.** Nie jest w zakresie i nigdy nie będzie.
-- **Potrzebujesz szczegółowych uprawnień do zasobów.** „Czy to mój dokument?” zostaje w Twoim produkcie.
-- **Twój backend jest w TypeScripcie i chce auth jako biblioteki w aplikacji.** Auth-Core działa osobno, jako własny kontener z własną
-  bazą.
-- **Chcesz usługi zarządzanej w chmurze.** Auth-Core hostujesz sam: działa na Twoim serwerze.
+- **Chcesz gotowych ekranów logowania.** Auth-Core to tylko REST API, nie ma własnych stron. Ekrany logowania, resetu hasła i
+  zaproszeń budujesz we własnym frontendzie.
+- **Potrzebujesz MFA już dziś.** MFA (TOTP) i passkeys są w planach, bez terminu. Na razie można logować się hasłem albo przez Google,
+  Microsoft lub GitHub.
+- **Potrzebujesz jednego konta do kilku aplikacji (SSO).** Każda aplikacja ma osobną instancję Auth-Core i osobnych użytkowników.
+- **Potrzebujesz SAML, SCIM albo LDAP.** Nie ma ich i nigdy nie będzie.
+- **Potrzebujesz wielu realmów w jednej instancji.** Nie ma takiego trybu i nigdy nie będzie.
+- **Potrzebujesz uprawnień do pojedynczych zasobów.** O tym, czy ktoś może otworzyć konkretny dokument, decyduje Twoja aplikacja.
+- **Masz backend w TypeScripcie i wolisz bibliotekę wbudowaną w aplikację.** Auth-Core to osobny kontener z osobną bazą danych.
+- **Chcesz gotowej usługi w chmurze.** Auth-Core uruchamiasz i utrzymujesz na własnym serwerze.
 
 ## Czego potrzebujesz, żeby go uruchomić
 
 - Serwera z Linuksem x86-64 i Dockerem.
-- Domeny i reverse proxy przed Auth-Core, który kończy TLS.
-- PostgreSQL 16 z produkcyjnego pliku compose: jeden kontener i jedna baza.
-- Serwera SMTP z TLS (bez niego Auth-Core nie wystartuje) i adresu nadawcy w domenie, którą zarządzasz.
-- Nocnej kopii zapasowej i sprawdzonego odtwarzania.
+- Domeny oraz reverse proxy, które stoi przed Auth-Core i obsługuje HTTPS.
+- PostgreSQL 16. Jego kontener i jedną bazę zawiera produkcyjny plik Docker Compose.
+- Serwera SMTP z TLS (bez TLS Auth-Core się nie uruchomi) i adresu nadawcy w domenie, którą zarządzasz.
+- Kopii zapasowej robionej co noc i sprawdzonego sposobu jej odtworzenia.
 - Własnych ekranów logowania, resetu hasła i zaproszeń.
-- Aktualizacji: przeczytaj changelog, zrób kopię, ustaw nową wersję, pobierz i uruchom. Usługa migruje bazę przy starcie; powrót do
-  poprzedniej wersji to odtworzenie kopii.
+- Czasu na aktualizacje: czytasz changelog, robisz kopię zapasową, ustawiasz nową wersję, pobierasz obraz i uruchamiasz go. Auth-Core sam
+  aktualizuje bazę przy starcie. Żeby wrócić do poprzedniej wersji, odtwarzasz kopię zapasową.
 
-## Stan
+## Stan projektu
 
-- Wersja <CurrentVersion />. Auth-Core działa produkcyjnie w Toviq. Jeden autor.
-- Nie było jeszcze zewnętrznego audytu. Przed czym broni projekt i jakie ryzyka są zaakceptowane, opisuje
+- Wersja <CurrentVersion />. Auth-Core działa na produkcji w Toviq. Projekt ma jednego autora.
+- Nie było jeszcze zewnętrznego audytu. Przed czym Auth-Core chroni i jakie ryzyka świadomie akceptujemy, opisuje
   [model zagrożeń](https://github.com/MckCieply/Auth-Core/blob/main/docs/security/threat-model.md).
-- Funkcje mają testy end-to-end, które działają na prawdziwym stosie.
+- Funkcje mają testy end-to-end, uruchamiane na kompletnym systemie.
 
 ## Znane ograniczenia
 
-Pięć zaakceptowanych ryzyk z
-[listy ryzyk rezydualnych](https://github.com/MckCieply/Auth-Core/blob/main/docs/security/threat-model.md#residual-risks) modelu
+Oto pięć ryzyk, które świadomie akceptujemy. Pochodzą z
+[listy ryzyk, które pozostają](https://github.com/MckCieply/Auth-Core/blob/main/docs/security/threat-model.md#residual-risks) w modelu
 zagrożeń:
 
-- Usunięty albo zdegradowany członek zachowuje uprawnienia swojego tokenu w Twoich endpointach do 15 minut: 10 minut ważności tokenu i
-  5 minut tolerancji zegara (ryzyko 13).
-- Inna otwarta karta przeglądarki działa do 10 minut po wylogowaniu (ryzyko 15).
-- Wiele osób za jednym adresem dzieli jego limity: 30 logowań na minutę to sufit dla biura za jednym NAT (ryzyko 3).
-- Admin firmy, który ma wszystkie uprawnienia, może usunąć firmę, a przywraca ją tylko kopia zapasowa (ryzyko 4).
-- Safari na prawdziwym telefonie może traktować ciasteczka inaczej niż WebKit w testach przeglądarkowych; test na prawdziwym telefonie
-  jest jeszcze przed nami (ryzyko 17).
+- Osoba usunięta z firmy albo taka, której odebrano część uprawnień, może ich używać w Twoim API jeszcze do 15 minut: 10 minut
+  ważności tokenu i 5 minut tolerancji na różnice zegarów (ryzyko 13).
+- Po wylogowaniu dostęp w innej otwartej karcie przeglądarki może działać jeszcze do 10 minut (ryzyko 15).
+- Osoby łączące się z jednego adresu IP mają wspólne limity. Z biura za jednym NAT-em można zalogować się najwyżej 30 razy na minutę
+  (ryzyko 3).
+- Administrator firmy, który ma wszystkie uprawnienia, może usunąć firmę. Przywrócisz ją tylko z kopii zapasowej (ryzyko 4).
+- Safari na telefonie może traktować ciasteczka inaczej niż WebKit w testach przeglądarkowych. Testu na prawdziwym telefonie jeszcze
+  nie było (ryzyko 17).
 
-## Dalej
+## Czytaj dalej
 
 [Porównanie](/Auth-Core/pl/compare/ "Porównanie") z Better Auth, Keycloak, Clerk i WorkOS,
 [licencja i cena](/Auth-Core/pl/license/ "Licencja") oraz [wszystkie wersje](/Auth-Core/pl/versions/ "Wersje").

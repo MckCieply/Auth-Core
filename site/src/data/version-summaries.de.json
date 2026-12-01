@@ -1,8 +1,8 @@
 {
-  "0.4.0": "Anmeldung mit GitHub und eine Einstellungsseite, auf der man Anmeldeanbieter verbindet und trennt und das Passwort ändert.",
-  "0.3.0": "Ein Konto in mehreren Unternehmen, mit Wechsel zwischen ihnen ohne erneute Anmeldung. Eine angemeldete Person kann ein weiteres Unternehmen anlegen, wenn das Produkt es erlaubt, und das Annehmen einer Einladung behält die übrigen Unternehmen.",
-  "0.2.0": "Selbstregistrierung für Unternehmen, private Konten für Personen ohne Unternehmen und Anmeldung mit Google und Microsoft.",
-  "0.1.2": "Ein Patch: Die Einladungsmail nennt die Rolle nicht mehr, denn sie zeigte statt eines Wortes den Schlüssel der Rolle aus dem Manifest.",
-  "0.1.1": "Ein Patch: derselbe Code mit korrigierten transitiven Paketen, sodass sich die Version wieder aus dem Quellcode bauen lässt.",
-  "0.1.0": "Die erste Version: der Dienst und sein Image, ein Python-Paket für Backends, ein Angular-Beispiel für Frontends und die Dokumente für den Betrieb."
+  "0.4.0": "Anmeldung mit GitHub. Außerdem können Nutzer dem Konto weitere Anmeldearten hinzufügen, sie wieder trennen und das Passwort ändern.",
+  "0.3.0": "Ein Konto kann zu mehreren Unternehmen gehören, und der Wechsel zwischen ihnen braucht keine neue Anmeldung. Nutzer können ein weiteres Unternehmen anlegen, wenn die App es erlaubt, und wer eine Einladung annimmt, bleibt auch in den anderen Unternehmen.",
+  "0.2.0": "Unternehmen können sich selbst registrieren, Nutzer ohne Unternehmen können ein privates Konto haben, und die Anmeldung mit Google und Microsoft ist möglich.",
+  "0.1.2": "Ein Patch: Die Einladungsmail nennt die Rolle nicht mehr, weil sie statt des Rollennamens den Schlüssel aus der YAML-Datei zeigte.",
+  "0.1.1": "Ein Patch: derselbe Code mit korrigierten transitiven Abhängigkeiten, sodass sich die Version wieder aus dem Quellcode bauen lässt.",
+  "0.1.0": "Die erste Version: der Server und sein Docker-Image, ein Python-Paket für Backends, ein Angular-Beispiel für das Frontend und die Anleitungen zum Betrieb."
 }

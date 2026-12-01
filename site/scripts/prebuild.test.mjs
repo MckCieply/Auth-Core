@@ -397,7 +397,7 @@ test('footnote labels: the heading and the back label are the catalog\'s for eac
     const { heading, back } = copyFor(code).sources;
     assert.deepEqual(footnotesOn(url), { heading, label: back + ' 1' }, code);
   }
-  assert.deepEqual(footnotesOn('file:///C:/x/site/src/content/docs/pl/compare.mdx'), { heading: 'Źródła', label: 'Powrót do odwołania 1' });
+  assert.deepEqual(footnotesOn('file:///C:/x/site/src/content/docs/pl/compare.mdx'), { heading: 'Źródła', label: 'Powrót do miejsca z przypisem 1' });
   assert.deepEqual(footnotesOn('file:///C:/x/site/src/content/docs/compare.mdx'), { heading: 'Sources', label: 'Back to reference 1' });
 });
 

@@ -1,66 +1,67 @@
 ---
 title: Is it for me?
-description: When Auth-Core fits a product, when to look elsewhere, what it needs to run, its status and its known limits.
+description: When Auth-Core fits your app, when another tool is the better choice, what it needs to run, the state of the project and its known limits.
 ---
 
 import CurrentVersion from '../../components/CurrentVersion.astro';
 
 ## A good fit if
 
-- **You build a product where companies, their members and roles matter.** Users belong to companies, with members, roles,
-  invitations and a permission catalog that your product declares.
-- **Your backend can check a JWT, in any language.** Access tokens are standard RS256 JWTs of 10 minutes that carry the user, the
-  company, the roles and the permissions; any JWT library that reads a JWKS checks them offline.
-- **You can run a Linux server with Docker, a domain and an SMTP relay.** Auth-Core runs on a small x86-64 Linux VPS with Docker, and
-  the repository has a production compose file, a deployment guide and runbooks.
+- **Companies use your app, and their people have different roles.** Users belong to companies. A company invites its people and gives
+  them roles, and you list the permissions in a YAML file.
+- **Your backend, in any programming language, can check a JWT.** The access token is a standard JWT (RS256) that lasts 10 minutes. It
+  carries the user, the company, the roles and the permissions. Any JWT library that reads a JWKS can check it, with no request to
+  Auth-Core for each token.
+- **You have a Linux server with Docker, a domain and an SMTP relay.** A small x86-64 Linux VPS with Docker is enough. The repository
+  has a production Docker Compose file, a deployment guide and runbooks for the operator.
 
-## Look elsewhere if
+## Not a fit if
 
-- **You want ready-made login screens.** Auth-Core is headless, a REST API with no pages: your frontend draws the sign-in, password
-  reset and invitation screens.
-- **You need MFA today.** MFA (TOTP) and passkeys are planned, with no date. Until then sign-in is a password, or Google, Microsoft or
-  GitHub.
-- **Several products must share one pool of users.** There is no SSO between products: each product has its own instance and its own
-  users.
-- **You need SAML, SCIM or LDAP.** They are not in scope, and they never will be.
-- **You need a multi-realm mode.** It is not in scope, and it never will be.
-- **You need fine-grained resource permissions.** "Is this my document?" stays in your product.
-- **Your backend is TypeScript and wants auth as a library inside the app.** Auth-Core runs apart from your app, as its own container
-  with its own database.
-- **You want a managed cloud service.** Auth-Core is self-hosted: it runs on your server.
+- **You want ready-made sign-in screens.** Auth-Core is only a REST API and has no pages of its own. You build the sign-in, password
+  reset and invitation screens in your own frontend.
+- **You need MFA today.** MFA (TOTP) and passkeys are planned, with no date. For now people sign in with a password, or with Google,
+  Microsoft or GitHub.
+- **You need one account for several apps (SSO).** Each app has its own Auth-Core instance and its own users.
+- **You need SAML, SCIM or LDAP.** None of them is supported, and none ever will be.
+- **You need several realms in one instance.** There is no such mode and there never will be.
+- **You need permissions on single resources.** Your app decides whether a person may open a given document.
+- **Your backend is in TypeScript and you prefer a library inside the app.** Auth-Core is a separate container with a separate database.
+- **You want a managed cloud service.** You run and maintain Auth-Core on your own server.
 
 ## What you need to run it
 
 - A Linux x86-64 server with Docker.
-- A domain, and a reverse proxy in front of Auth-Core that ends TLS.
-- PostgreSQL 16, from the production compose file: one container and one database.
-- An SMTP relay with TLS (Auth-Core refuses to start without it) and a sender address on a domain you control.
-- A nightly backup, and a restore that you have tried.
+- A domain, and a reverse proxy in front of Auth-Core that handles HTTPS.
+- PostgreSQL 16. The production Docker Compose file has its container and its one database.
+- An SMTP relay with TLS (Auth-Core does not start without TLS) and a sender address on a domain you control.
+- A nightly backup, and a restore that you have tested.
 - Your own sign-in, password reset and invitation screens.
-- Upgrades: read the changelog, back up, set the new version, pull and start. The service migrates its database at start; a rollback
-  is a restore of the backup.
+- Time for upgrades: you read the changelog, make a backup, set the new version, pull the image and start it. Auth-Core updates its database at
+  start. To go back to the earlier version, you restore the backup.
 
-## Status
+## Project status
 
-- Version <CurrentVersion />. Auth-Core runs in production in Toviq. One author.
-- There has been no external audit yet. What the design defends against, and the risks that are accepted, are in the
+- Version <CurrentVersion />. Auth-Core runs in production in Toviq. The project has one author.
+- There has been no external audit yet. What Auth-Core protects against, and the risks we knowingly accept, are in the
   [threat model](https://github.com/MckCieply/Auth-Core/blob/main/docs/security/threat-model.md).
-- The features have end-to-end suites that run against a real stack.
+- The features have end-to-end tests that run against the full system.
 
 ## Known limits
 
-Five of the accepted risks in the threat model's
-[list of residual risks](https://github.com/MckCieply/Auth-Core/blob/main/docs/security/threat-model.md#residual-risks):
+Here are five of the risks we knowingly accept. They come from the
+[list of residual risks](https://github.com/MckCieply/Auth-Core/blob/main/docs/security/threat-model.md#residual-risks) in the threat
+model:
 
-- A member who is removed or demoted keeps the permissions of their token at your endpoints for up to 15 minutes: the 10 minutes of
-  the token and 5 minutes of clock skew (residual risk 13).
-- Another open browser tab stays usable for up to 10 minutes after sign-out (residual risk 15).
-- Many people behind one address share its limits: 30 sign-ins a minute is the ceiling for an office behind one NAT (residual risk 3).
-- A company admin who holds every permission can delete the company, and only the backup brings it back (residual risk 4).
-- Safari on a real phone may treat cookies differently from the WebKit of the browser tests; the test on a real phone is still to come
+- A person who is removed from a company, or who loses some permissions, can still use them in your API for up to 15 minutes: the 10
+  minutes of the token and 5 minutes of allowed clock skew (residual risk 13).
+- After sign-out, access in another open browser tab can keep working for up to 10 minutes (residual risk 15).
+- People who connect from one IP address share its limits. An office behind one NAT can sign in at most 30 times a minute (residual
+  risk 3).
+- A company admin who holds every permission can delete the company. Only a backup brings it back (residual risk 4).
+- Safari on a phone may treat cookies differently from the WebKit used in the browser tests. The test on a real phone has not been done yet
   (residual risk 17).
 
-## Next
+## Read next
 
 The [comparison](/Auth-Core/compare/ "Comparison") with Better Auth, Keycloak, Clerk and WorkOS, the
 [license and the price](/Auth-Core/license/ "License"), and [every version](/Auth-Core/versions/ "Versions").

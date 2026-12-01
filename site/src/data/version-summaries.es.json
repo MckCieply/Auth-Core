@@ -1,8 +1,8 @@
 {
-  "0.4.0": "Inicio de sesión con GitHub y una pantalla de ajustes donde la persona conecta y desconecta proveedores de inicio de sesión y cambia la contraseña.",
-  "0.3.0": "Una cuenta en varias empresas, con cambio entre ellas sin volver a iniciar sesión. Una persona con sesión iniciada puede crear otra empresa cuando el producto lo activa, y al aceptar una invitación se conservan las demás empresas.",
-  "0.2.0": "Registro autónomo de empresas, cuentas privadas para personas sin empresa e inicio de sesión con Google y Microsoft.",
-  "0.1.2": "Un parche: el correo de invitación ya no nombra el rol, que mostraba la clave del rol del manifiesto en lugar de una palabra.",
-  "0.1.1": "Un parche: el mismo código con paquetes transitivos actualizados, de modo que la versión vuelve a compilarse desde el código fuente.",
-  "0.1.0": "La primera versión: el servicio y su imagen, un paquete de Python para backends, un ejemplo en Angular para frontends y los documentos para ejecutarlo."
+  "0.4.0": "Inicio de sesión con GitHub. Además, el usuario puede añadir métodos de inicio de sesión a su cuenta, desconectarlos y cambiar la contraseña.",
+  "0.3.0": "Una cuenta puede pertenecer a varias empresas y cambiar de una a otra no exige un nuevo inicio de sesión. El usuario puede crear otra empresa si la app lo permite, y aceptar una invitación no lo saca de las demás empresas.",
+  "0.2.0": "Las empresas pueden registrarse por su cuenta, los usuarios sin empresa pueden tener una cuenta privada y se puede iniciar sesión con Google y Microsoft.",
+  "0.1.2": "Un parche: el correo de invitación ya no nombra el rol, porque mostraba la clave del archivo YAML en lugar del nombre del rol.",
+  "0.1.1": "Un parche: el mismo código con las dependencias transitivas corregidas, para que la versión se pueda volver a compilar desde el código fuente.",
+  "0.1.0": "La primera versión: el servidor y su imagen de Docker, un paquete de Python para backends, un frontend de ejemplo en Angular y las guías para ejecutarlo."
 }

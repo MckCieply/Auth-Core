@@ -74,7 +74,8 @@ cd site && npm ci && npm run build                          # -> exit 0 locally,
    residual risks, for the "Known limits" of the Is it for me page. Versions and dates come from `CHANGELOG.md` through
    `--all-json`, never typed by hand. A competitor fact carries a link to its source and the date it was checked.
 2. **Both languages, every page.** Every English page has a Polish page at the same path under `pl/`, and the other way
-   round. The Polish text is a translation of the English one, not a different page.
+   round. Both state the same facts in the same blocks, and each is written from the meaning, in the words a reader of that
+   language uses, not sentence by sentence after the other (Decision 20).
 3. **Nothing from another host at run time.** Fonts and photos are files of the site. The built HTML loads no script,
    style sheet, font or image from another host. Links to other hosts are ordinary links.
 4. **No cookie, no storage of personal data.** Starlight's theme choice in `localStorage` is the only stored value.
@@ -130,14 +131,14 @@ a reader to the same page.
 
 The copy is in Appendix A (English and Polish). The layout:
 
-1. **Hero**, in a glass card over the photo: the version badge, the headline, the subline, two buttons ("Check if it
-   fits" to `/fit/`, "Quickstart on GitHub" to the README's "How to use it" section at `main`), and the facts row.
+1. **Hero**, in a glass card over the photo: the version badge, the headline, the subline, two buttons ("Is it for
+   me?" to `/fit/`, "Quickstart on GitHub" to the README's "How to use it" section at `main`), and the facts row.
 2. **Bento**, 12 columns on a wide screen, one column on a phone, in this order:
    - four benefit cards (3 columns each);
-   - the diagram "How it sits next to your product" (8 columns): browser, reverse proxy, `/auth` Auth-Core, `/api` your
+   - the diagram "How Auth-Core works with your app" (8 columns): browser, reverse proxy, `/auth` Auth-Core, `/api` your
      backend, drawn in HTML and CSS, readable as text by a screen reader;
    - the licence and price card on the accent colour (4 columns), linking to `/pricing/` (Decision 16);
-   - "A good fit if" and "Look elsewhere if" (6 columns each), linking to `/fit/`;
+   - "A good fit if" and "Not a fit if" (6 columns each), linking to `/fit/`;
    - the three latest versions (7 columns), linking to `/versions/`;
    - the three steps with the YAML example (5 columns).
 3. **Footer**: the licence line of Appendix A, "Edit this page on GitHub", and a plain link to the same page in the
@@ -152,9 +153,9 @@ language (`version-summaries.en.json` or `version-summaries.pl.json`).
 Sections, in this order:
 
 1. **A good fit if**: the three items of Appendix A, each with one sentence more.
-2. **Look elsewhere if**: every item of the README's "Not in scope" and "Not there yet" and of its line "Auth-Core
-   does not fit when ...": ready-made screens; MFA today (TOTP and passkeys are planned, with no date); one pool of users
-   for several products (the README's "No SSO between products"); SAML, SCIM or LDAP; multi-realm mode; fine-grained
+2. **Not a fit if**: every item of the README's "Not in scope" and "Not there yet" and of its line "Auth-Core
+   does not fit when ...": ready-made screens; MFA today (TOTP and passkeys are planned, with no date); one account for
+   several apps (the README's "No SSO between products"); SAML, SCIM or LDAP; multi-realm mode; fine-grained
    resource permissions; a TypeScript backend that wants auth as a library inside the app; and a managed cloud service
    (the README's first line: "Self-hosted").
 3. **What you need to run it**: the README's "What it adds to run", in plain words: a Linux x86-64 server with Docker, a
@@ -179,13 +180,13 @@ The page argues for Auth-Core first and compares second (Decision 15). Three par
 1. **Why Auth-Core** (Polish: "Dlaczego Auth-Core"): five cards in Starlight's `CardGrid`, each a heading and one or two
    sentences, every fact from the README's "Why use it" or its price line, in this order:
    - **Your data, your server**: no external identity provider, no per-user fees, a small x86-64 Linux VPS with Docker;
-   - **Any backend language**: RS256 JWTs checked offline with any JWT library against the JWKS; Auth-Core is not in
-     the path of every API call;
-   - **Companies and roles built in**: members, roles, invitations and a permission catalog your product declares;
+   - **A backend in any programming language**: RS256 JWTs that the backend checks itself with any JWT library against the
+     JWKS; requests to the API do not pass through Auth-Core;
+   - **Companies and roles built in**: members, roles, invitations and a list of permissions in a YAML file;
    - **A flat price**: EUR 490 a year per product, any number of users, linking to `/pricing/`;
-   - **Isolated from your app**: its own container and database, a non-root user, a read-only file system.
+   - **Separate from your app**: its own container and database, a non-root user, a read-only file system.
    The cards carry no icon and no cyan (Settled 10); on a phone they stack in one column.
-2. **When to pick which**: the README's table as it is ("Pick it when", "Auth-Core instead when") and the line
+2. **When to pick which**: the facts of the README's table in the site's words ("Pick it when", "Auth-Core is better when") and the line
    "Auth-Core does not fit when ...". Each competitor's "Pick it when" cell carries footnotes to the vendor pages
    that back it. Below 40rem each row shows as a block: the product's name, then the two cells, each under its column
    name as a small label; a cell left empty (the Auth-Core row's second cell) is not shown.
@@ -207,8 +208,8 @@ The former facts table (how it runs, licence, companies and roles, screens, MFA,
    change.
 4. **Change to Apache 2.0**: each version three years after it is first published, as the README and the Change Date
    of `LICENSE` say. The page computes no per-version dates (Settled 11).
-5. A link to the full [`LICENSE`](../../../LICENSE) at `main`, and the sentence "The licence text decides; this page only
-   explains it." (Polish: "Rozstrzyga tekst licencji; ta strona go tylko objaśnia.").
+5. A link to the full [`LICENSE`](../../../LICENSE) at `main`, and the sentence "The licence text is binding, and this page
+   only explains it." (Polish: "Wiążący jest tekst licencji, a ta strona tylko go objaśnia.").
 
 ### Pricing
 
@@ -218,7 +219,7 @@ Two cards side by side (one column below 40rem), every word from the README and 
    production; a non-profit or educational use, non-commercial; a company evaluating it before buying.
 2. **Commercial** (Polish: "Komercyjnie"): "EUR 490 / year per product", net of VAT, flat, any number of users; it
    covers production use, security fixes and best-effort email support (a reply usually within two working days). A
-   button "Write to buy" (Polish: "Napisz, aby kupić") to `mailto:kontakt@toviq.pl`, the page's one cyan element.
+   button "Write to us to buy" (Polish: "Napisz w sprawie zakupu") to `mailto:kontakt@toviq.pl`, the page's one cyan element.
 
 Under the cards: who needs the commercial licence (a company in production, even for internal use) and a link to
 `/license/` for the licence terms.
@@ -230,9 +231,9 @@ Under the cards: who needs the commercial licence (a company in production, even
     (English `24 Nov 2026`, Polish `24 lis 2026`), not with `Intl`, so neither the time zone nor the ICU version moves
     it; the newest has the badge "Latest" / "Najnowsza";
   - the summary in the page's language above the entry; on the Polish page also the line "Szczegóły poniżej są po
-    angielsku, jak w changelogu.";
+    angielsku, tak jak w changelogu.";
   - the `### Upgrading` subsection, when the section has one, shown first in a Starlight `caution` aside titled
-    "Upgrading" / "Aktualizacja": from its heading to the next `### ` heading or the "Full changelog: ..." line,
+    "How to upgrade" / "Jak zaktualizować": from its heading to the next `### ` heading or the "Full changelog: ..." line,
     whichever comes first;
   - the rest of the body, rendered to HTML with `marked` (links are absolute already, from `--all-json`). The body is
     the repository's own changelog, so it is trusted and not sanitised; the plan adds a check that it holds no raw
@@ -517,6 +518,15 @@ Workflow and documents
     name and a small arrow in one row at even spacing (Look, "Pickers"), in CSS only. Rejected: joining both pickers
     into one segmented control (Starlight places them as separate items, also in the mobile menu).
 
+20. **Copy written from the meaning** (owner, 2026-12-01): the Polish of the first version was a sentence-by-sentence
+    translation and did not say what the owner meant. The headline is "Nie trać czasu na pisanie autoryzacji od nowa.", in
+    English "Don't spend time writing auth from scratch.", and the four benefits are the owner's four points: someone
+    else develops auth, everything stays on the customer's server, the screens look like the app, and the customer turns
+    on the features they need. The Polish was written first, from the meaning, then the English was aligned to it
+    and the other languages were written from the English; each language was read by a reader who saw only that
+    language. The site says "app" for the software and "product" only in the price. Rejected: headlines with "logowanie"
+    (signing in is one part of it), pairs of short slogan sentences, and correcting the old sentences one by one.
+
 ### Settled in this spec
 
 1. **The README is the source of product facts**, so the site cannot promise what the README does not. Rejected:
@@ -576,35 +586,35 @@ Workflow and documents
 
 ## Appendix A: Start page copy
 
-The text of the approved board, checked against the README and the changelog at `e8f78a8` and updated for `10592d9`
-(price, MFA). The badge and the version lines are built from `versions.json`; the text here shows them at 0.4.0.
+The text of Decision 20, checked against the README. It replaces the text of the approved board. The badge and the
+version lines are built from `versions.json`; the text here shows them at 0.4.0.
 
 | Element | English | Polish |
 |---|---|---|
 | Badge | v0.4.0 · 24 Nov 2026 · latest | v0.4.0 · 24 lis 2026 · najnowsza |
-| Headline | Sign-in for products used by many companies. | Logowanie dla produktów, z których korzysta wiele firm. |
-| Subline | Auth-Core is a .NET service that runs next to your product, at /auth on your domain. It handles sign-in, password reset, invitations, companies and roles. Your backend checks its tokens offline, in any language. | Auth-Core to usługa w .NET, która działa obok Twojego produktu, pod /auth w Twojej domenie. Obsługuje logowanie, reset hasła, zaproszenia, firmy i role. Twój backend sprawdza jej tokeny offline, w dowolnym języku. |
-| Buttons | Check if it fits · Quickstart on GitHub | Sprawdź, czy pasuje · Szybki start na GitHubie |
-| Facts | .NET 10 · PostgreSQL · Docker, linux/amd64 · RS256 JWT + JWKS · REST API, your own screens | .NET 10 · PostgreSQL · Docker, linux/amd64 · RS256 JWT + JWKS · REST API, Twoje ekrany |
+| Headline | Don't spend time writing auth from scratch. | Nie trać czasu na pisanie autoryzacji od nowa. |
+| Subline | Auth-Core is a ready-made auth server that runs next to your app, on your own server. It handles accounts, sign-in, invitations, and the roles of people in your customers' companies. You build the screens in your own frontend, so they look like the rest of your app. | Auth-Core to gotowy serwer autoryzacji, który działa obok Twojej aplikacji, na Twoim serwerze. Zajmuje się kontami, logowaniem, zaproszeniami oraz rolami pracowników w firmach, które są Twoimi klientami. Ekrany budujesz we własnym frontendzie, więc wyglądają jak reszta aplikacji. |
+| Buttons | Is it for me? · Quickstart on GitHub | Czy to dla mnie? · Szybki start na GitHubie |
+| Facts | At a glance: .NET 10 · PostgreSQL · Docker, linux/amd64 · RS256 JWT + JWKS · REST API, your own screens | W skrócie: .NET 10 · PostgreSQL · Docker, linux/amd64 · RS256 JWT + JWKS · REST API, własne ekrany |
 | Benefits heading | What you get | Co dostajesz |
-| Benefit 1 | **Login you build once.** One container and a database give you sign-in, sessions, password reset, email verification, invitations, companies and roles. The same in every product. | **Logowanie budujesz raz.** Jeden kontener i baza dają logowanie, sesje, reset hasła, weryfikację e-maila, zaproszenia, firmy i role. Tak samo w każdym produkcie. |
-| Benefit 2 | **Safe defaults.** The refresh token sits in an HttpOnly cookie and rotates on every use. The access token lasts 10 minutes and lives in memory only. Lockout, rate limits and an audit log are on from the start. | **Bezpieczne od startu.** Refresh token siedzi w ciasteczku HttpOnly i zmienia się przy każdym użyciu. Access token żyje 10 minut, tylko w pamięci. Blokada konta, limity zapytań i log audytu działają od pierwszego dnia. |
-| Benefit 3 | **Out of your API path.** Your backend checks each token against public keys it caches. Your API calls never pass through Auth-Core. | **Poza ścieżką Twojego API.** Twój backend sprawdza każdy token kluczami publicznymi z cache. Wywołania Twojego API nie przechodzą przez Auth-Core. |
-| Benefit 4 | **Your data, your server.** Users stay in your PostgreSQL database and you pay no per-user fee. Sign-in with Google, Microsoft and GitHub is there when you turn it on. | **Twoje dane, Twój serwer.** Użytkownicy zostają w Twojej bazie PostgreSQL i nie płacisz za użytkownika. Logowanie przez Google, Microsoft i GitHub włączasz, kiedy chcesz. |
-| Diagram heading | How it sits next to your product | Jak to stoi obok Twojego produktu |
-| Diagram boxes | Your frontend: draws the login, reset and invitation screens · Your reverse proxy: HTTPS, one domain · /auth · Auth-Core: issues tokens, serves the keys, manages companies · /api · your backend: checks the JWT offline | Twój frontend: rysuje ekrany logowania, resetu i zaproszeń · Twój reverse proxy: HTTPS, jedna domena · /auth · Auth-Core: wydaje tokeny, udostępnia klucze, zarządza firmami · /api · Twój backend: sprawdza JWT offline |
+| Benefit 1 | **You get the code and the fixes from us.** Sign-in, sessions, password reset, email verification and invitations are already written. Account lockout after failed attempts, rate limits and an audit log work from the first start. We release new versions and security fixes, and you install them. | **Kod i poprawki dostarczamy my.** Logowanie, sesje, reset hasła, potwierdzanie e-maila i zaproszenia są już napisane. Blokada konta po nieudanych próbach, limity zapytań i dziennik zdarzeń działają od razu po uruchomieniu. My wydajemy nowe wersje i poprawki bezpieczeństwa, Ty je instalujesz. |
+| Benefit 2 | **The server and the data are yours.** Auth-Core runs on your server, and the user accounts are in your PostgreSQL database. The tokens are standard JWTs. Your backend, in any programming language, checks them by itself and does not call Auth-Core on every request. | **Serwer i dane są u Ciebie.** Auth-Core działa na Twoim serwerze, a konta użytkowników są w Twojej bazie PostgreSQL. Tokeny to standardowe JWT. Twój backend, w dowolnym języku programowania, sprawdza je samodzielnie i nie odpytuje Auth-Core przy każdym zapytaniu. |
+| Benefit 3 | **Screens that match your app.** Auth-Core is only an API and has no pages of its own. You build the sign-in, sign-up and invitation screens in your app, so they match its look. | **Ekrany w stylu Twojej aplikacji.** Auth-Core to tylko API, nie ma własnych stron. Ekrany logowania, rejestracji i zaproszeń tworzysz w swojej aplikacji, więc mają jej wygląd. |
+| Benefit 4 | **You turn on the features you need.** Sign-up for companies, sign-up for individuals, and sign-in with Google, Microsoft and GitHub: you turn on each of these separately. Companies, roles and invitations are always on. | **Funkcje włączasz według potrzeb.** Samodzielna rejestracja firm, rejestracja osób prywatnych oraz logowanie przez Google, Microsoft i GitHub: każdą z tych funkcji włączasz osobno. Firmy, role i zaproszenia są zawsze włączone. |
+| Diagram heading | How Auth-Core works with your app | Jak Auth-Core działa z Twoją aplikacją |
+| Diagram boxes | Your frontend: shows the sign-in, password reset and invitation screens · Your reverse proxy: HTTPS, one domain · /auth · Auth-Core: issues tokens, serves the public keys, manages companies · /api · your backend: checks the tokens by itself | Twój frontend: pokazuje ekrany logowania, resetu hasła i zaproszeń · Twój reverse proxy: HTTPS, jedna domena · /auth · Auth-Core: wydaje tokeny, udostępnia klucze publiczne, zarządza firmami · /api · Twój backend: sam sprawdza tokeny |
 | Licence card heading | License and price | Licencja i cena |
-| Licence card | Source-available under the Business Source License 1.1. Free for development, testing and evaluation, for personal non-commercial projects, and for non-commercial use by non-profit or educational organisations. A company running it in production, even internally, needs a commercial licence: EUR 490 a year per product, net of VAT, any number of users. Each version becomes Apache 2.0 three years after it is published. | Kod dostępny na licencji Business Source License 1.1. Za darmo do developmentu, testów i oceny, do projektów osobistych bez celów komercyjnych oraz do niekomercyjnego użytku organizacji non-profit i edukacyjnych. Firma, która uruchamia go produkcyjnie, nawet wewnętrznie, potrzebuje licencji komercyjnej: 490 EUR netto rocznie za produkt, dowolna liczba użytkowników. Każda wersja przechodzi na Apache 2.0 trzy lata po publikacji. |
-| Licence link | Read the license in plain words | Licencja prostymi słowami |
+| Licence card | The source code is public under the Business Source License 1.1, but it is not open source. You can use it for free for development, testing and evaluation, and in personal non-commercial projects. Non-profit organisations and educational institutions use it for free for non-commercial purposes. A company that uses it in production, even for internal use only, needs a commercial licence: EUR 490 a year per product, net of VAT, for any number of users. Three years after it is first published, each version becomes Apache 2.0. | Kod źródłowy jest publicznie dostępny na licencji Business Source License 1.1, ale to nie jest open source. Bezpłatnie możesz na nim rozwijać aplikację, testować go i oceniać, a także używać go w prywatnych projektach niekomercyjnych. Organizacje non-profit i instytucje edukacyjne używają go bezpłatnie w celach niekomercyjnych. Firma, która używa go na produkcji, nawet tylko wewnętrznie, potrzebuje licencji komercyjnej: 490 EUR netto rocznie za jeden produkt, bez limitu użytkowników. Po trzech latach od pierwszej publikacji każda wersja przechodzi na licencję Apache 2.0. |
+| Licence link | Pricing and the rules of free use | Cennik i zasady bezpłatnego użycia |
 | Fit heading | Is it for me? | Czy to dla mnie? |
-| Good fit if | you build a product where companies, their members and roles matter · your backend can check a JWT, in any language · you can run a Linux server with Docker, a domain and an SMTP relay | budujesz produkt, w którym liczą się firmy, ich członkowie i role · Twój backend umie sprawdzić JWT, w dowolnym języku · możesz utrzymać serwer z Linuksem, Dockerem, domeną i SMTP |
-| Look elsewhere if | you want ready-made login screens: your frontend draws them · you need MFA today: it is planned, with no date · several products must share one pool of users · you need SAML, SCIM or LDAP | chcesz gotowych ekranów logowania: rysuje je Twój frontend · potrzebujesz MFA już dziś: jest w planach, bez daty · kilka produktów ma dzielić jedną pulę użytkowników · potrzebujesz SAML, SCIM albo LDAP |
+| Good fit if | companies use your app, and their people have different roles · your backend, in any programming language, can check a JWT · you have a Linux server with Docker, a domain and an SMTP relay | z Twojej aplikacji korzystają firmy, a ich pracownicy mają różne role · Twój backend, w dowolnym języku programowania, potrafi sprawdzić token JWT · masz serwer z Linuksem i Dockerem, domenę oraz serwer SMTP |
+| Not a fit if | you want ready-made sign-in screens (here you build them in your own frontend) · you need MFA today (it is planned, with no date) · you need one account for several apps (SSO) · you need SAML, SCIM or LDAP | chcesz gotowych ekranów logowania (tu budujesz je we własnym frontendzie) · potrzebujesz MFA już dziś (jest w planach, bez terminu) · potrzebujesz jednego konta do kilku aplikacji (SSO) · potrzebujesz SAML, SCIM albo LDAP |
 | Versions heading | Latest versions · All versions and the changelog | Najnowsze wersje · Wszystkie wersje i changelog |
 | Steps heading | Three steps to the first sign-in | Trzy kroki do pierwszego logowania |
-| Step 1 | **Declare permissions.** List the permissions your code checks and the roles a new company starts with, in one YAML file. | **Zadeklaruj uprawnienia.** W jednym pliku YAML wypisz uprawnienia, które sprawdza Twój kod, i role, z którymi startuje nowa firma. |
-| Step 2 | **Run it on your server.** A production compose file and a guide take you from a Linux server with Docker, a domain and an SMTP relay to a first sign-in. | **Uruchom na swoim serwerze.** Gotowy plik compose i przewodnik prowadzą od serwera z Linuksem, Dockerem, domeną i SMTP do pierwszego logowania. |
-| Step 3 | **Create the first company.** One command creates the company, a second invites its admin. The admin invites the rest. | **Załóż pierwszą firmę.** Jedno polecenie tworzy firmę, drugie zaprasza jej admina. Admin zaprasza resztę. |
-| Footer | Server: BSL 1.1. Clients, samples and docs: MIT. City photo: Unsplash License. · Edit this page on GitHub | Serwer: BSL 1.1. Klienty, przykłady i dokumentacja: MIT. Zdjęcie miasta: licencja Unsplash. · Edytuj tę stronę na GitHubie |
+| Step 1 | **Define permissions and roles.** In one YAML file you list the permissions that your code checks and the roles that every new company starts with. | **Określ uprawnienia i role.** W jednym pliku YAML podajesz uprawnienia, które sprawdza Twój kod, i role, które każda nowa firma dostaje na starcie. |
+| Step 2 | **Run Auth-Core on your server.** A ready-made Docker Compose file and a guide take you through the setup to the first sign-in. You need a Linux server with Docker, a domain and SMTP. | **Uruchom Auth-Core u siebie.** Gotowy plik Docker Compose i instrukcja przeprowadzą Cię przez uruchomienie aż do pierwszego logowania. Potrzebujesz serwera z Linuksem i Dockerem, domeny i SMTP. |
+| Step 3 | **Create the first company.** One command creates the company, and a second command invites its admin. The admin invites the other people. | **Załóż pierwszą firmę.** Jednym poleceniem tworzysz firmę, drugim zapraszasz jej administratora. Administrator zaprasza pozostałe osoby. |
+| Footer | Server: BSL 1.1. Client libraries, samples, docs and the tools that translate this site: MIT. City photo: Unsplash License. · Edit this page on GitHub | Serwer: BSL 1.1. Biblioteki klienckie, przykłady, dokumentacja i narzędzia do tłumaczenia strony: MIT. Zdjęcie miasta: licencja Unsplash. · Edytuj tę stronę na GitHubie |
 | Navigation | Start · Is it for me? · Comparison · Pricing · License · Versions | Start · Czy to dla mnie? · Porównanie · Cennik · Licencja · Wersje |
 
 The YAML of step 1, the README's example as it is:
@@ -622,12 +632,12 @@ default_roles:
 
 ```json
 {
-  "0.4.0": "Logowanie przez GitHub i ekran ustawień, w którym osoba podłącza i odłącza metody logowania oraz zmienia hasło.",
-  "0.3.0": "Jedno konto w kilku firmach i przełączanie między nimi bez ponownego logowania. Zalogowana osoba może założyć kolejną firmę, gdy produkt to włączy, a przyjęcie zaproszenia zachowuje jej pozostałe firmy.",
-  "0.2.0": "Samodzielna rejestracja firmy, konta prywatne dla osób bez firmy oraz logowanie przez Google i Microsoft.",
-  "0.1.2": "Poprawka: mail z zaproszeniem nie podaje już roli, bo pokazywał jej kod z manifestu zamiast nazwy.",
-  "0.1.1": "Poprawka: ten sam kod z załatanymi pakietami zależnymi, dzięki czemu wersja znowu buduje się ze źródeł.",
-  "0.1.0": "Pierwsze wydanie: usługa i jej obraz, pakiet Pythona dla backendów, przykład w Angularze i dokumenty do uruchomienia."
+  "0.4.0": "Logowanie przez GitHub. Użytkownik może też dodawać do konta kolejne sposoby logowania, odłączać je i zmieniać hasło.",
+  "0.3.0": "Jedno konto może należeć do kilku firm, a przełączanie między nimi nie wymaga ponownego logowania. Użytkownik może założyć kolejną firmę, jeśli aplikacja na to pozwala, a przyjęcie zaproszenia nie usuwa go z pozostałych firm.",
+  "0.2.0": "Firmy mogą rejestrować się same, osoby bez firmy mogą mieć konto prywatne, a do logowania doszły Google i Microsoft.",
+  "0.1.2": "Poprawka: mail z zaproszeniem nie podaje już roli, bo zamiast jej nazwy pokazywał klucz z pliku YAML.",
+  "0.1.1": "Poprawka: ten sam kod z poprawionymi zależnościami pośrednimi, dzięki czemu tę wersję znowu da się zbudować ze źródeł.",
+  "0.1.0": "Pierwsze wydanie: serwer i jego obraz Dockera, pakiet Pythona dla backendów, przykładowy frontend w Angularze i instrukcje uruchomienia."
 }
 ```
 
@@ -635,11 +645,11 @@ default_roles:
 
 ```json
 {
-  "0.4.0": "Sign-in with GitHub, and a settings screen where a person connects and disconnects sign-in providers and changes the password.",
-  "0.3.0": "One account in several companies, switching between them without signing in again. A signed-in person can create another company when the product turns it on, and accepting an invitation keeps the other companies.",
-  "0.2.0": "Self-service sign-up for companies, private accounts for people without a company, and sign-in with Google and Microsoft.",
-  "0.1.2": "A patch: the invitation mail no longer names the role, which showed the role's key from the manifest instead of a word.",
-  "0.1.1": "A patch: the same code with patched transitive packages, so the version builds from source again.",
-  "0.1.0": "The first release: the service and its image, a Python package for backends, an Angular sample for frontends, and the documents to run it."
+  "0.4.0": "Sign-in with GitHub. A user can also add sign-in methods to the account, disconnect them and change the password.",
+  "0.3.0": "One account can belong to several companies, and switching between them needs no new sign-in. A user can create another company if the app allows it, and accepting an invitation does not remove the user from the other companies.",
+  "0.2.0": "Companies can sign up on their own, people without a company can have a private account, and people can sign in with Google and Microsoft.",
+  "0.1.2": "A patch: the invitation mail no longer names the role, because it showed the key from the YAML file instead of the role's name.",
+  "0.1.1": "A patch: the same code with fixed transitive dependencies, so the version can be built from source again.",
+  "0.1.0": "The first release: the server and its Docker image, a Python package for backends, a sample Angular frontend and the guides to run it."
 }
 ```

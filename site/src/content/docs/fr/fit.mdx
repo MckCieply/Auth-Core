@@ -1,68 +1,70 @@
 ---
 title: Est-ce pour moi ?
-description: Quand Auth-Core convient à un produit, quand chercher ailleurs, ce qu'il faut pour l'exploiter, son état et ses limites connues.
+description: Quand Auth-Core convient à votre application, quand un autre outil est préférable, ce qu'il faut pour le faire tourner, l'état du projet et ses limites connues.
 ---
 
 import CurrentVersion from '../../../components/CurrentVersion.astro';
 
 ## Cela vous convient si
 
-- **Vous construisez un produit où les entreprises, leurs membres et leurs rôles comptent.** Les utilisateurs appartiennent à des
-  entreprises, avec des membres, des rôles, des invitations et un catalogue de permissions que votre produit déclare.
-- **Votre backend sait vérifier un JWT, dans n'importe quel langage.** Les jetons d'accès sont des JWT RS256 standard de 10 minutes
-  qui portent l'utilisateur, l'entreprise, les rôles et les permissions ; toute bibliothèque JWT qui lit un JWKS les vérifie hors ligne.
-- **Vous pouvez exploiter un serveur Linux avec Docker, un domaine et un relais SMTP.** Auth-Core tourne sur un petit VPS Linux x86-64
-  avec Docker, et le dépôt contient un fichier compose de production, un guide de déploiement et des runbooks.
+- **Des entreprises utilisent votre application, et leurs employés ont des rôles différents.** Les utilisateurs appartiennent à des
+  entreprises. Une entreprise invite ses employés et leur attribue des rôles ; les permissions, vous les listez dans un fichier YAML.
+- **Votre backend, dans n'importe quel langage de programmation, sait vérifier un JWT.** Le jeton d'accès est un JWT standard (RS256)
+  valable 10 minutes. Il contient l'utilisateur, l'entreprise, les rôles et les permissions. Toute bibliothèque JWT capable de lire un
+  JWKS peut le vérifier, sans requête vers Auth-Core pour chaque jeton.
+- **Vous disposez d'un serveur Linux avec Docker, d'un domaine et d'un relais SMTP.** Un petit VPS Linux x86-64 avec Docker suffit. Le
+  dépôt contient un fichier Docker Compose de production, un guide de déploiement et des runbooks pour l'exploitant.
 
-## Cherchez ailleurs si
+## Cela ne convient pas si
 
-- **Vous voulez des écrans de connexion prêts à l'emploi.** Auth-Core est headless, une API REST sans pages : votre frontend dessine
-  les écrans de connexion, de réinitialisation du mot de passe et d'invitation.
-- **Vous avez besoin de la MFA dès aujourd'hui.** La MFA (TOTP) et les passkeys sont prévues, sans date. D'ici là, la connexion se
-  fait par mot de passe, ou avec Google, Microsoft ou GitHub.
-- **Plusieurs produits doivent partager un même ensemble d'utilisateurs.** Il n'y a pas de SSO entre produits : chaque produit a sa
-  propre instance et ses propres utilisateurs.
-- **Vous avez besoin de SAML, SCIM ou LDAP.** Ils sont hors du périmètre, et ils le resteront.
-- **Vous avez besoin d'un mode multi-realm.** Il est hors du périmètre, et il le restera.
-- **Vous avez besoin de permissions fines par ressource.** « Est-ce mon document ? » reste dans votre produit.
-- **Votre backend est en TypeScript et veut l'authentification comme bibliothèque dans l'application.** Auth-Core tourne à part de
-  votre application, dans son propre conteneur avec sa propre base.
-- **Vous voulez un service cloud managé.** Auth-Core est auto-hébergé : il tourne sur votre serveur.
+- **Vous voulez des écrans de connexion prêts à l'emploi.** Auth-Core n'est qu'une API REST et n'a pas de pages à lui. Vous développez les
+  écrans de connexion, de réinitialisation du mot de passe et d'invitation dans votre propre frontend.
+- **Vous avez besoin de la MFA dès aujourd'hui.** La MFA (TOTP) et les passkeys sont prévues, sans date. Pour l'instant, les utilisateurs se
+  connectent avec un mot de passe, ou avec Google, Microsoft ou GitHub.
+- **Vous voulez un seul compte pour plusieurs applications (SSO).** Chaque application a sa propre instance d'Auth-Core et ses propres
+  utilisateurs.
+- **Vous avez besoin de SAML, SCIM ou LDAP.** Aucun n'est pris en charge, et aucun ne le sera jamais.
+- **Vous avez besoin de plusieurs realms dans une même instance.** Ce mode n'existe pas et n'existera jamais.
+- **Vous avez besoin de permissions sur des ressources individuelles.** C'est votre application qui décide si un utilisateur peut ouvrir tel
+  document.
+- **Votre backend est en TypeScript et vous préférez une bibliothèque dans l'application.** Auth-Core est un conteneur distinct, avec une
+  base de données distincte.
+- **Vous voulez un service cloud managé.** Vous exploitez et maintenez Auth-Core sur votre propre serveur.
 
-## Ce qu'il faut pour l'exploiter
+## Ce qu'il faut pour le faire tourner
 
 - Un serveur Linux x86-64 avec Docker.
-- Un domaine, et un reverse proxy devant Auth-Core qui termine le TLS.
-- PostgreSQL 16, issu du fichier compose de production : un conteneur et une base.
-- Un relais SMTP avec TLS (Auth-Core refuse de démarrer sans lui) et une adresse d'expéditeur sur un domaine que vous contrôlez.
-- Une sauvegarde nocturne, et une restauration que vous avez essayée.
+- Un domaine, et un reverse proxy devant Auth-Core qui gère le HTTPS.
+- PostgreSQL 16. Le fichier Docker Compose de production fournit son conteneur et sa base unique.
+- Un relais SMTP avec TLS (Auth-Core ne démarre pas sans TLS) et une adresse d'expéditeur sur un domaine que vous contrôlez.
+- Une sauvegarde nocturne, et une restauration que vous avez testée.
 - Vos propres écrans de connexion, de réinitialisation du mot de passe et d'invitation.
-- Les mises à niveau : lire le changelog, sauvegarder, définir la nouvelle version, récupérer l'image et démarrer. Le service migre sa
-  base au démarrage ; un retour en arrière est une restauration de la sauvegarde.
+- Du temps pour les mises à jour : vous lisez le changelog, faites une sauvegarde, indiquez la nouvelle version, récupérez l'image et
+  la démarrez. Auth-Core met à jour sa base de données au démarrage. Pour revenir à la version précédente, vous restaurez la sauvegarde.
 
-## État
+## État du projet
 
-- Version <CurrentVersion />. Auth-Core tourne en production chez Toviq. Un seul auteur.
-- Il n'y a pas encore eu d'audit externe. Ce contre quoi la conception protège, et les risques acceptés, se trouvent dans le
-  [modèle de menaces](https://github.com/MckCieply/Auth-Core/blob/main/docs/security/threat-model.md).
-- Les fonctionnalités ont des suites de tests de bout en bout qui s'exécutent sur une vraie pile.
+- Version <CurrentVersion />. Auth-Core tourne en production dans Toviq. Le projet n'a qu'un seul auteur.
+- Il n'y a pas encore eu d'audit externe. Les menaces contre lesquelles Auth-Core protège et les risques que nous acceptons en connaissance de cause
+  sont décrits dans le [modèle de menaces](https://github.com/MckCieply/Auth-Core/blob/main/docs/security/threat-model.md).
+- Les fonctionnalités ont des tests de bout en bout, exécutés sur le système complet.
 
 ## Limites connues
 
-Cinq des risques acceptés de la
+Voici cinq des risques que nous acceptons en connaissance de cause. Ils viennent de la
 [liste des risques résiduels](https://github.com/MckCieply/Auth-Core/blob/main/docs/security/threat-model.md#residual-risks) du modèle de menaces :
 
-- Un membre retiré ou rétrogradé garde les permissions de son jeton sur vos endpoints pendant 15 minutes au plus : les 10 minutes du
-  jeton et 5 minutes de décalage d'horloge (risque résiduel 13).
-- Un autre onglet de navigateur ouvert reste utilisable jusqu'à 10 minutes après la déconnexion (risque résiduel 15).
-- Beaucoup de personnes derrière une même adresse en partagent les limites : 30 connexions par minute est le plafond pour un bureau
-  derrière un seul NAT (risque résiduel 3).
-- Un administrateur d'entreprise qui détient toutes les permissions peut supprimer l'entreprise, et seule la sauvegarde la ramène
-  (risque résiduel 4).
-- Safari sur un vrai téléphone peut traiter les cookies autrement que le WebKit des tests de navigateur ; le test sur un vrai téléphone
-  reste à venir (risque résiduel 17).
+- Un utilisateur retiré d'une entreprise, ou qui perd certaines permissions, peut encore s'en servir dans votre API pendant 15 minutes au
+  plus : les 10 minutes du jeton et 5 minutes de tolérance pour l'écart entre les horloges (risque résiduel 13).
+- Après la déconnexion, l'accès dans un autre onglet ouvert du navigateur peut continuer à fonctionner jusqu'à 10 minutes (risque résiduel 15).
+- Les utilisateurs qui partagent une même adresse IP partagent aussi ses limites. Un bureau derrière un seul NAT est limité à
+  30 connexions par minute (risque résiduel 3).
+- Un administrateur d'entreprise qui détient toutes les permissions peut supprimer l'entreprise. Seule une sauvegarde la ramène (risque
+  résiduel 4).
+- Safari sur téléphone peut traiter les cookies autrement que le WebKit utilisé dans les tests de navigateur. Le test sur un vrai téléphone
+  n'a pas encore été fait (risque résiduel 17).
 
-## La suite
+## À lire ensuite
 
 La [comparaison](/Auth-Core/fr/compare/ "Comparaison") avec Better Auth, Keycloak, Clerk et WorkOS, la
 [licence et le prix](/Auth-Core/fr/license/ "Licence"), et [toutes les versions](/Auth-Core/fr/versions/ "Versions").

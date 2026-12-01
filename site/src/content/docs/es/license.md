@@ -1,34 +1,34 @@
 ---
 title: Licencia
-description: Qué es gratis, qué necesita una licencia comercial, el precio y qué sigue siendo MIT.
+description: Qué es gratis, cuándo necesitas una licencia comercial, cuánto cuesta y qué sigue bajo la licencia MIT.
 ---
 
-El servidor de Auth-Core tiene el código disponible bajo la Business Source License 1.1. No es de código abierto.
+El código fuente del servidor de Auth-Core es público, bajo la Business Source License 1.1 (source-available). No es de código abierto.
 
 ## En palabras sencillas
 
 - Desarrollo, pruebas y evaluación: gratis.
-- Un proyecto personal sin fines comerciales en producción: gratis.
+- Un proyecto personal en producción, sin fines comerciales: gratis.
 - Una organización sin ánimo de lucro o una institución educativa, con fines no comerciales: gratis.
-- Una empresa en producción, incluso para uso interno: necesita una licencia comercial.
+- Una empresa que use Auth-Core en producción, incluso solo para uso interno: necesita una licencia comercial.
 - Una empresa que evalúa Auth-Core antes de comprar: gratis.
 
 ## Precio
 
-490 EUR al año por producto, sin IVA. [Precios](/Auth-Core/es/pricing/ "Precios") explica qué incluye y cómo comprar.
+490 EUR al año por producto, sin IVA. [Precios](/Auth-Core/es/pricing/ "Precios") explica qué cubre el precio y cómo comprar.
 
-## Qué sigue siendo MIT
+## Qué sigue bajo la licencia MIT
 
-- `clients/`, `samples/`, `docs/`, `site/` y `tools/i18n/` están bajo la licencia MIT, con un archivo `LICENSE` en cada uno.
-- `v0.1.0` y todo lo publicado antes del cambio de licencia siguen bajo la licencia MIT.
+- `clients/`, `samples/`, `docs/`, `site/` y `tools/i18n/` están bajo la licencia MIT. Cada uno de estos directorios tiene su propio archivo `LICENSE`.
+- Todo lo publicado antes del cambio de licencia, `v0.1.0` incluida, sigue bajo la licencia MIT.
 
 ## Cambio a Apache 2.0
 
-Cada versión pasa a estar disponible bajo la Apache License 2.0 tres años después de su primera publicación. El día en que se
-publicó por primera vez una versión puede diferir de la fecha que muestra la página [Versiones](/Auth-Core/es/versions/ "Versiones"),
-así que esta página enuncia la regla y no da fechas.
+Cada versión pasa a estar disponible bajo la Apache License 2.0 tres años después de su primera publicación. La fecha de la página
+[Versiones](/Auth-Core/es/versions/ "Versiones") no siempre es el día de la primera publicación, así que esta página da la regla y
+no las fechas.
 
 ## El texto de la licencia
 
-Lee la [LICENSE completa](https://github.com/MckCieply/Auth-Core/blob/main/LICENSE). Decide el texto de la licencia; esta página
-solo lo explica.
+Lee la [LICENSE completa](https://github.com/MckCieply/Auth-Core/blob/main/LICENSE). El texto de la licencia es el vinculante; esta
+página solo lo explica.
