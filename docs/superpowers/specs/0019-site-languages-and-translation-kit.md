@@ -301,10 +301,13 @@ repository and a later project (Toviq) may be private.
   approved pair per line,
   `{"en": "...", "text": "...", "by": "machine" or "human", "reviewed": "...", "project": "...", "date": "..."}`, sorted
   by `en`. Pairs come from `remember`: document blocks aligned by position (check 4 guarantees the same structure) and
-  catalog strings by key. One pair per `en` text: a `human` pair replaces a `machine` one; between equals, the newer
-  wins. `context` offers exact matches (after whitespace is collapsed), from this project's memory first, then from
-  each `memoryFrom` folder; the translator uses them unless the context of the unit forbids it, and says so. A project
-  reads another project's memory only when its config names it, and never writes there.
+  catalog strings by key. One pair per `en` text: a `human` pair replaces a `machine` one and is never replaced by one;
+  between equals, the newer wins. On a tie (same `by`, same `date`, other text) the stored pair stays while its text is
+  still a translation of that `en` in some `ok` unit, and otherwise the first current pair replaces it. So a translation
+  corrected twice on one date ends with the new text, and two units with the same `en` and different translations give
+  the same result in every run. `context` offers exact matches (after whitespace is collapsed), from this project's
+  memory first, then from each `memoryFrom` folder; the translator uses them unless the context of the unit forbids
+  it, and says so. A project reads another project's memory only when its config names it, and never writes there.
 - **Lessons** (`tools/i18n/kb/lessons.md`, `site/i18n/lessons.md`): one section per locale, one line per lesson:
   `- 2026-12-01 (auth-core-site): <the rule>. Why: <the finding it came from>.` A lesson about the language goes to the
   shared file, a lesson about the product to the project's. A shared lesson quotes at most the word or term it is

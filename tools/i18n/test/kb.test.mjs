@@ -148,11 +148,18 @@ test('memory: a human pair beats a machine pair, the newer wins between equals, 
   assert.equal(mergePair(map, pair('D', 'human', 'owner', '2026-11-01')), 'replaced');
   assert.equal(mergePair(map, pair('E', 'machine', 'agent', '2026-12-01')), 'kept');
   assert.equal(map.get('Security fixes.').text, 'D');
-  // A tie (same by, same date, other text) keeps the first pair.
+  // A tie (same by, same date, other text): the old pair stays while its text is a current translation, and loses when it is not.
   const tie = new Map();
   assert.equal(mergePair(tie, pair('first', 'machine', 'agent', '2026-11-20')), 'added');
-  assert.equal(mergePair(tie, pair('second', 'machine', 'agent', '2026-11-20')), 'kept');
+  assert.equal(mergePair(tie, pair('second', 'machine', 'agent', '2026-11-20'), new Set(['first', 'second'])), 'kept');
   assert.equal(tie.get('Security fixes.').text, 'first');
+  assert.equal(mergePair(tie, pair('second', 'machine', 'agent', '2026-11-20'), new Set(['second'])), 'replaced');
+  assert.equal(tie.get('Security fixes.').text, 'second');
+  // Only a tie: an outdated text still keeps its place against an older pair, and a human pair against a machine one.
+  assert.equal(mergePair(tie, pair('third', 'machine', 'agent', '2026-11-19'), new Set(['third'])), 'kept');
+  assert.equal(mergePair(tie, pair('H', 'human', 'owner', '2026-11-20'), new Set(['H'])), 'replaced');
+  assert.equal(mergePair(tie, pair('M', 'machine', 'agent', '2026-11-20'), new Set(['M'])), 'kept');
+  assert.equal(tie.get('Security fixes.').text, 'H');
   assert.equal(mergePair(map, { en: 'Production use.', text: 'P', by: 'machine', reviewed: 'agent', project: 'small', date: '2026-11-20' }), 'added');
   const root = makeProject({});
   try {
@@ -381,5 +388,71 @@ test('remember: adds the pairs of every ok unit and skips the rest', () => {
     assert.deepEqual(cli(bare, 'remember'), { code: 1, out: lines('i18n remember: the config names no memory folder'), err: '' });
   } finally {
     removeProject(bare);
+  }
+});
+
+test('remember: a translation corrected twice on one date ends with the new text', () => {
+  const root = smallProject();
+  const en = 'EUR 490 a year per product, for any number of users.';
+  const stored = () => readPairsOf(root, 'pl').find((pair) => pair.en === en);
+  const correct = (text, ...by) => {
+    writeFile(root, 'docs/pl/price.md', lines('---', 'title: Cennik', '---', '', text));
+    assert.equal(cli(root, 'lock', 'pages:price.md', 'pl', ...by, '--date', '2026-12-01').code, 0);
+    return cli(root, 'remember', '--locale', 'pl').out;
+  };
+  try {
+    cli(root, 'lock', '--all', '--all', '--date', '2026-12-01');
+    cli(root, 'remember', '--locale', 'pl');
+    assert.equal(correct('490 EUR rocznie za produkt, poprawka.'), lines('i18n remember: pl: 3 pairs in memory, 0 added, 1 replaced'));
+    assert.equal(stored().text, '490 EUR rocznie za produkt, poprawka.');
+    assert.equal(cli(root, 'remember', '--locale', 'pl').out, lines('i18n remember: pl: 3 pairs in memory, 0 added, 0 replaced'));
+    // The same for two corrections by a person on one date.
+    const human = ['--by', 'human', '--reviewed', 'owner'];
+    correct('490 EUR rocznie za produkt, ręcznie.', ...human);
+    assert.equal(correct('490 EUR rocznie za produkt, ręcznie drugi raz.', ...human), lines('i18n remember: pl: 3 pairs in memory, 0 added, 1 replaced'));
+    assert.deepEqual([stored().text, stored().by], ['490 EUR rocznie za produkt, ręcznie drugi raz.', 'human']);
+    // A machine correction on that date never replaces the human pair, although the human text is no longer current.
+    assert.equal(correct('490 EUR rocznie za produkt, maszynowo.'), lines('i18n remember: pl: 3 pairs in memory, 0 added, 0 replaced'));
+    assert.deepEqual([stored().text, stored().by], ['490 EUR rocznie za produkt, ręcznie drugi raz.', 'human']);
+  } finally {
+    removeProject(root);
+  }
+});
+
+test('remember: two units with one English text give a stable result, also after a correction on the same date', () => {
+  const page = (text) => lines('---', 'title: Free', '---', '', text);
+  const root = smallProject({
+    'docs/a.md': page('Free forever.'), 'docs/pl/a.md': page('Za darmo na zawsze.'), 'docs/xx/a.md': page('Free forever.'),
+    'docs/b.md': page('Free forever.'), 'docs/pl/b.md': page('Bezpłatnie, bez końca.'), 'docs/xx/b.md': page('Free forever.'),
+  });
+  const stored = () => readPairsOf(root, 'pl').find((pair) => pair.en === 'Free forever.').text;
+  const correct = (name, text) => {
+    writeFile(root, `docs/pl/${name}.md`, page(text));
+    assert.equal(cli(root, 'lock', `pages:${name}.md`, 'pl', '--date', '2026-12-01').code, 0);
+  };
+  const remember = () => cli(root, 'remember', '--locale', 'pl').out;
+  const stable = (text) => {
+    for (let run = 0; run < 2; run++) {
+      assert.match(remember(), /, 0 added, 0 replaced$/m);
+      assert.equal(stored(), text);
+    }
+  };
+  try {
+    cli(root, 'lock', '--all', '--all', '--date', '2026-12-01');
+    remember();
+    stable('Za darmo na zawsze.');
+    // The unit the pair does not come from is corrected: the stored text is still current and stays.
+    correct('b', 'Bezpłatnie, zawsze.');
+    stable('Za darmo na zawsze.');
+    // The unit the pair comes from is corrected: the first current pair takes its place, once.
+    correct('a', 'Za darmo, zawsze.');
+    assert.match(remember(), /, 0 added, 1 replaced$/m);
+    stable('Za darmo, zawsze.');
+    // The stored text is now the translation of the second unit only: it is still current and stays.
+    correct('b', 'Za darmo, zawsze.');
+    correct('a', 'Darmowe na zawsze.');
+    stable('Za darmo, zawsze.');
+  } finally {
+    removeProject(root);
   }
 });
