@@ -56,8 +56,11 @@ export function writeMemory(folder, locale, map) {
   writeText(file, keys.map((key) => JSON.stringify(clean(map.get(key))) + '\n').join(''));
 }
 
-// One pair per en: a human pair replaces a machine one and is never replaced by one; between equals the newer date wins, and on a tie (same by, same date) the first pair seen stays.
-export function mergePair(map, pair) {
+// One pair per en: a human pair replaces a machine one and is never replaced by one; between equals the newer date wins. On a
+// tie (same by, same date, other text) the old pair stays while its text is in current, the texts that en has now in the ok
+// units, and loses when it is not (a translation corrected twice on one date). So two units with one en and different texts
+// give the same result in every run: the stored text is one of theirs.
+export function mergePair(map, pair, current) {
   const old = map.get(pair.en);
   if (!old) {
     map.set(pair.en, clean(pair));
@@ -65,7 +68,8 @@ export function mergePair(map, pair) {
   }
   if (FIELDS.every((field) => old[field] === pair[field])) return 'kept';
   if (old.by === 'human' && pair.by === 'machine') return 'kept';
-  if (old.by === pair.by && old.date >= pair.date) return 'kept';
+  if (old.by === pair.by && old.date > pair.date) return 'kept';
+  if (old.by === pair.by && old.date === pair.date && current.has(old.text)) return 'kept';
   map.set(pair.en, clean(pair));
   return 'replaced';
 }
@@ -120,7 +124,8 @@ export function unitPairs(project, unit, locale) {
   return alignedPairs(en, tr, unit.set);
 }
 
-// remember [--locale x]: the pairs of every unit whose state is exactly ok, with by, reviewed and date of its lock entry.
+// remember [--locale x]: the pairs of every unit whose state is exactly ok, with by, reviewed and date of its lock entry. All
+// pairs are collected before the first is merged, because a tie needs every current text of an en.
 export function runRemember(project, { values }) {
   const { config, lock } = project;
   const problem = filterProblem(project, { locale: values.locale });
@@ -130,6 +135,8 @@ export function runRemember(project, { values }) {
   const out = [];
   for (const locale of locales) {
     const map = readMemory(config.memory, locale);
+    const pairs = [];
+    const current = new Map();
     let added = 0;
     let replaced = 0;
     for (const unit of project.units) {
@@ -137,10 +144,15 @@ export function runRemember(project, { values }) {
       if (states.length !== 1 || states[0] !== 'ok') continue;
       const entry = getEntry(lock, unit.id, locale);
       for (const [en, text] of unitPairs(project, unit, locale)) {
-        const result = mergePair(map, { en, text, by: entry.by, reviewed: entry.reviewed, project: config.project, date: entry.date });
-        if (result === 'added') added++;
-        if (result === 'replaced') replaced++;
+        pairs.push({ en, text, by: entry.by, reviewed: entry.reviewed, project: config.project, date: entry.date });
+        if (!current.has(en)) current.set(en, new Set());
+        current.get(en).add(text);
       }
+    }
+    for (const pair of pairs) {
+      const result = mergePair(map, pair, current.get(pair.en));
+      if (result === 'added') added++;
+      if (result === 'replaced') replaced++;
     }
     writeMemory(config.memory, locale, map);
     out.push(`i18n remember: ${locale}: ${map.size} pairs in memory, ${added} added, ${replaced} replaced`);
