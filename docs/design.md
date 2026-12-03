@@ -136,6 +136,8 @@ The browser sees one origin; the reverse proxy splits `/api` to the consumer
 backend and `/auth` to the auth service, and the backend verifies tokens offline
 via a cached JWKS. The browser only ever talks to `app.example.com`; the backend
 contacts the auth service only to refresh its JWKS cache, never per request.
+The one exception is an API key of [spec 0020](superpowers/specs/0020-api-keys-for-programs.md): the backend
+asks Auth-Core about a key at most once per 30 seconds ([ADR 0005](adr/0005-api-keys-verified-by-introspection.md)).
 
 ```
 Browser ──> app.example.com (Caddy)

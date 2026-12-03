@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-01-03
 - **Deciders:** Aleksander Torka
+- **Amended by:** [ADR 0005](0005-api-keys-verified-by-introspection.md) (API keys are verified by introspection, spec 0020)
 
 ## Context
 
