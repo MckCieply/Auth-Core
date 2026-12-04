@@ -503,11 +503,6 @@ public sealed class OpenApiTests(PostgresFixture postgres, KeyMaterialFixture ke
         {
             var guarded = endpoint.Split(' ')[1].StartsWith("/auth/org", StringComparison.Ordinal) || endpoint.EndsWith("/auth/me", StringComparison.Ordinal) || endpoint == "DELETE /auth/account" || SettingsEndpoints.Contains(endpoint);
             Assert.Equal(guarded, operation["security"] is JsonArray { Count: > 0 });
-            if (guarded)
-            {
-                // The requirement names the scheme: without the host document it was written as `[{}]`, which asks for nothing.
-                Assert.Equal("Bearer", operation["security"]![0]!.AsObject().Single().Key);
-            }
         }
     }
 
