@@ -10,13 +10,17 @@ namespace Auth.Server.RateLimiting;
 /// inside it). A refusal is written to the audit log, at most once per partition (an address, or the /64 of an IPv6 one) and
 /// policy per minute, before the answer is sent; the write never fails the request.
 /// </summary>
-public sealed class RateLimitMiddleware(RequestDelegate next, SlidingWindowLimiter limiter, RateLimitSettings settings, RateLimitAudit audit)
+public sealed class RateLimitMiddleware(
+    RequestDelegate next, SlidingWindowLimiter limiter, RateLimitSettings settings, RateLimitAudit audit, ApiKeys.ApiKeyFeature apiKeys)
 {
+    // Spec 0020 -> Limits: the switch is read once. The pipeline builds the middleware after the manifest is activated.
+    private readonly bool _apiKeysOn = apiKeys.Enabled;
+
     public async Task InvokeAsync(HttpContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        if (settings.Enabled && RatePolicies.Classify(context.Request.Method, context.Request.Path) is { } policy)
+        if (settings.Enabled && RatePolicies.Classify(context.Request.Method, context.Request.Path, _apiKeysOn) is { } policy)
         {
             var limit = settings.PermitPerMinute(policy);
             var partition = ClientAddress.PartitionOf(context);

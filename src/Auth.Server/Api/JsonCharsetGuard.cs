@@ -49,13 +49,22 @@ public static class JsonCharsetGuard
             // charset="utf-8" keeps its quotes in the parsed value
             && !HeaderUtilities.RemoveQuotes(parameter.Value).Equals("utf-8", StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>
+    /// Spec 0020 -> verify step 1: while the feature is on, a method other than <c>POST</c> on the verification path is the routing's <c>405</c>,
+    /// whatever its body declares.
+    /// </summary>
+    private static bool IsOtherMethodOnVerify(HttpContext context) =>
+        !HttpMethods.IsPost(context.Request.Method)
+        && ApiKeys.ApiKeyPaths.IsVerify(context.Request.Path)
+        && context.RequestServices.GetRequiredService<ApiKeys.ApiKeyFeature>().Enabled;
+
     public static IApplicationBuilder UseJsonCharsetGuard(this IApplicationBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
 
         return app.Use(async (context, next) =>
         {
-            if (Applies(context.Request) && IsRefused(context.Request.ContentType))
+            if (Applies(context.Request) && IsRefused(context.Request.ContentType) && !IsOtherMethodOnVerify(context))
             {
                 await ApiResults.Error(TenancyErrors.UnsupportedMediaType).ExecuteAsync(context);
                 return;

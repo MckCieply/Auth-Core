@@ -61,6 +61,8 @@ builder.Services.AddSingleton(AuditSettings.Load(builder.Configuration));
 builder.Services.AddSingleton(ApiKeySettings.Load(builder.Configuration));
 builder.Services.AddSingleton<ApiKeyFeature>();
 builder.Services.AddSingleton<ApiKeyLimits>();
+builder.Services.AddScoped<IApiKeyStore, ApiKeyStore>();
+builder.Services.AddScoped<ApiKeyVerifier>();
 builder.Services.AddSingleton<SlidingWindowLimiter>();
 builder.Services.AddSingleton<RateLimitAudit>();
 // JSON property names are snake_case (spec 0005 → General rules). The bodies written before are unaffected: their
@@ -149,6 +151,11 @@ app.MapTenancyApi();
 app.MapSignupApi();
 app.MapProviderApi();
 app.MapSettingsApi();
+// Spec 0020: mapped only while the feature is on, so that off it is an unmapped path in every respect (the manifest is read once, above).
+if (app.Services.GetRequiredService<ApiKeyFeature>().Enabled)
+{
+    app.MapApiKeyApi();
+}
 if (testingSettings.WindowEndpoint)
 {
     app.MapTestingApi();
