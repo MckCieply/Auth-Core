@@ -8505,7 +8505,7 @@ wait_ok "$BASE_URL/auth/health" 120 || fail "step 1: $BASE_URL/auth/health (Auth
 wait_ok "$BASE_URL/api/health" 60 || fail "step 1: $BASE_URL/api/health (the sample through Caddy) did not return 200 within 60s"
 wait_ok "$AUTH_URL/auth/health" 30 || fail "step 1: $AUTH_URL/auth/health (Auth-Core's own port) did not return 200"
 call GET /auth/health
-expect_status "step 1: GET /auth/health (Degraded without the verifier secret)" 200 "Healthy"
+expect_status "step 1: GET /auth/health (Healthy: keys on and the verifier secret set)" 200 "Healthy"
 SAMPLE_CONTAINER="$("${compose[@]}" ps -q notes-api)"
 [[ -n "$SAMPLE_CONTAINER" ]] || fail "step 1: the notes-api service is not running"
 # Only the named variables are read: the container's environment also holds the database URL.
@@ -8692,6 +8692,8 @@ while (( SECONDS - LAST_HOST_REFUSAL < 61 )); do sleep 1; done  # the host's win
 for i in $(seq 1 12); do
   random_key "flood-$i"
   call GET /api/notes "" "$tmp/flood-$i.key"
+  # The package counts refusals before it calls Auth-Core, so its own 429 answers here; Auth-Core's 429 for the same
+  # end client is covered by the integration tests of Task 7 (criterion 13).
   if (( i <= 10 )); then
     expect_unauthorized "step 8: wrong key $i of 12"
   else
@@ -8706,7 +8708,7 @@ try:
     print(urllib.request.urlopen(request, timeout=20).status)
 except urllib.error.HTTPError as error:
     print(error.code)
-' < "$tmp/b.raw" | tr -d '\r')"
+' < "$tmp/b.raw" | tr -d '\r')" || fail "step 8: the call from inside the notes container failed"
 expect_eq "step 8: B's key from another end-client address (the notes container, through the proxy)" "$INSIDE" "200"
 pass "step 8: ten wrong keys from one address are 401, the 11th and 12th are 429 with Retry-After; a valid key from another address is 200"
 
@@ -9006,7 +9008,7 @@ dotnet build Auth-Core.slnx -warnaserror -v q -nologo -maxcpucount:2
 dotnet test tests/Auth.IntegrationTests --no-build -- --filter-class "*ApiKeyDocsTests" -maxThreads 2
 ```
 
-Expected: 18 cases, 8 green on this commit (the ADR test and seven of the nine theory rows; the operator page and the
+Expected: 19 cases, 8 green on this commit (the ADR test and seven of the nine theory rows; the operator page and the
 acceptance map do not exist yet), 10 red. If the ADR test is red, stop and report: the spec's files are not as this plan
 read them.
 
@@ -9285,7 +9287,7 @@ and one account in several companies with switching between them ([spec 0015](..
 with
 
 ```
-and one account in several companies with switching between them ([spec 0015](../superpowers/specs/0015-multiple-companies.md)), and the API keys that a company's programs use at a product backend ([spec 0020](../superpowers/specs/0020-api-keys-for-programs.md)).
+and one account in several companies with switching between them ([spec 0015](../superpowers/specs/0015-multiple-companies.md)). It also covers the API keys that a company's programs use at a product backend ([spec 0020](../superpowers/specs/0020-api-keys-for-programs.md)).
 ```
 
 (b) The assets. After the row `| The audit log | The only record of who did what |` add
@@ -9576,7 +9578,9 @@ Auth-Core is not in the path of a person's API calls; only an API key (below) is
 - [`docs/operations/api-keys.md`](docs/operations/api-keys.md): API keys for programs: turning them on, issuing, handing over, listing and revoking a key, and finding a leaked one.
 ```
 
-- [ ] **Step 9: `docs/decisions-log.md`** (CRLF). Append after D13, in the same form (a blank line before each heading):
+- [ ] **Step 9: `docs/decisions-log.md`** (CRLF). Append after D13, in the same form (a blank line before each heading).
+  The log keeps its own numbers (D14 on); the "(plan 0020, D<n>)" in each heading names the plan's decision it records,
+  whose number is a different series:
 
 ```
 ### D14. Key permissions are stored as text[] (plan 0020, D7)
@@ -9708,7 +9712,7 @@ shellcheck scripts/secret-scan.sh            # if installed; as clean as before 
 bash scripts/secret-scan.sh
 ```
 
-Expected: 18 of 18 green; check-docs prints no problem (the operator page is in its list now); the self-test passes;
+Expected: 19 of 19 green; check-docs prints no problem (the operator page is in its list now); the self-test passes;
 the secret scan prints `PASS the self-test`, then `PASS` for both scans. The rows of the theory for the plan and the
 acceptance map need those two files in the tree: they are (the plan's commit came first).
 
