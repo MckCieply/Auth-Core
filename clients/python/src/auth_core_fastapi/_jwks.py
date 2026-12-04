@@ -4,6 +4,7 @@ import json
 import logging
 import threading
 import time
+import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -36,15 +37,15 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _open(url: str, timeout: float) -> Any:
-    """The key set is fetched from the address that was configured, and from nowhere else: no proxy named by the
-    environment (HTTP_PROXY and the like, nor the registry on Windows), and no redirect.
+def _open(target: str | urllib.request.Request, timeout: float) -> Any:
+    """The key set is fetched (and an API key checked) at the address that was configured, and nowhere else: no proxy named
+    by the environment (HTTP_PROXY and the like, nor the registry on Windows), and no redirect.
 
-    The opener is built for each fetch (a fetch is every few minutes at most), so that the rule is made where the fetch is
-    made and not once at import, when the environment may be another one.
+    The opener is built for each call, so that the rule is made where the call is made and not once at import, when the
+    environment may be another one.
     """
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
-    return opener.open(url, timeout=timeout)
+    return opener.open(target, timeout=timeout)
 
 
 def fetch_jwks(url: str, timeout: float) -> Any:
@@ -54,27 +55,36 @@ def fetch_jwks(url: str, timeout: float) -> Any:
     never trip it. So the transfer runs in a worker thread that the caller stops waiting for at the deadline; the
     thread notices at its next chunk and ends.
     """
+    # `_download` is looked up when the worker runs, so that a test can stand in for it.
+    return _within(timeout, lambda cancelled: _download(url, timeout, cancelled), "auth-core-jwks-fetch", "the key set fetch")
+
+
+def _within(timeout: float, work: Callable[[threading.Event], Any], name: str, what: str) -> Any:
+    """What `work` returns, run in a worker thread that the caller stops waiting for after `timeout` seconds in all.
+
+    `work` gets an event that is set at the deadline, and looks at it between chunks. `what` names the call in the errors.
+    """
     outcome: dict[str, Any] = {}
     finished = threading.Event()
     cancelled = threading.Event()
 
-    def work() -> None:
+    def run() -> None:
         try:
-            outcome["document"] = _download(url, timeout, cancelled)
+            outcome["answer"] = work(cancelled)
         except Exception as exc:  # handed to the caller below
             outcome["error"] = exc
         finally:
             finished.set()
 
-    threading.Thread(target=work, name="auth-core-jwks-fetch", daemon=True).start()
+    threading.Thread(target=run, name=name, daemon=True).start()
     if not finished.wait(timeout):
         cancelled.set()
-        raise TimeoutError("the key set was not fetched in time")
+        raise TimeoutError(f"{what} did not end in time")
     if "error" in outcome:
         raise outcome["error"]
-    if "document" not in outcome:  # the worker ended on something that is not an Exception
-        raise RuntimeError("the key set fetch ended without an answer")
-    return outcome["document"]
+    if "answer" not in outcome:  # the worker ended on something that is not an Exception
+        raise RuntimeError(f"{what} ended without an answer")
+    return outcome["answer"]
 
 
 def _download(url: str, timeout: float, cancelled: threading.Event) -> Any:
@@ -87,6 +97,46 @@ def _download(url: str, timeout: float, cancelled: threading.Event) -> Any:
             if len(body) > MAX_BYTES:
                 raise ValueError("the key set is too large")
     return json.loads(bytes(body))
+
+
+def post_json(
+    url: str, document: dict[str, Any], headers: dict[str, str], timeout: float, max_bytes: int
+) -> tuple[int, dict[str, str], bytes]:
+    """POST `document` as JSON: the status, the headers (names in lower case) and the body of the answer, whatever its status.
+
+    The rules of the key set fetch: no proxy, no redirect (a 3xx is raised as an `HTTPError`), `timeout` for the whole
+    exchange however slowly the server sends, and at most `max_bytes` of body. Used for `POST /auth/keys/verify` (spec 0020),
+    whose 401, 429 and 503 are answers of the contract.
+    """
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(document).encode(),
+        headers={**headers, "Content-Type": "application/json", "Accept": "application/json"},
+        method="POST",
+    )
+    return _within(timeout, lambda cancelled: _exchange(request, timeout, cancelled, max_bytes), "auth-core-key-check", "the key check")
+
+
+def _exchange(
+    request: urllib.request.Request, timeout: float, cancelled: threading.Event, max_bytes: int
+) -> tuple[int, dict[str, str], bytes]:
+    try:
+        response = _open(request, timeout)
+        status = response.status
+    except urllib.error.HTTPError as error:
+        if 300 <= error.code < 400:
+            raise  # a redirect is not followed, and is no answer
+        response, status = error, error.code  # 4xx and 5xx carry a status, headers and a body like any answer
+    with response:
+        headers = {name.lower(): value for name, value in response.headers.items()}
+        body = bytearray()
+        while chunk := response.read1(8192):
+            if cancelled.is_set():
+                raise TimeoutError("the key check did not end in time")
+            body += chunk
+            if len(body) > max_bytes:
+                raise ValueError("the answer is too large")
+    return status, headers, bytes(body)
 
 
 @dataclass(frozen=True)

@@ -19,6 +19,10 @@
 #                return address in the environment (docs/deployment/provider-keys.md); a listed provider without them is not offered
 #                and /auth/health says "Degraded". Off here, so that the development stack needs no keys; the line to turn them on:
 # providers: [google, microsoft, github]
+# api_keys       API keys of programs (spec 0020): "enabled: true" lets the operator issue keys (create-key) that a product's backend
+#                checks at POST /auth/keys/verify. It needs the verifier secret (Auth:ApiKeys:VerifierSecret;
+#                AUTH_API_KEYS_VERIFIER_SECRET): without it /auth/health says "Degraded" and no key works. max_lifetime_days
+#                bounds create-key's --days (1 to 365, 90 when absent). Without the block keys are off.
 #
 # A broken file never stops the service: the last valid manifest stays active and /auth/health says "Degraded".
 permissions: [documents:read, documents:write, documents:approve]
@@ -30,3 +34,5 @@ private:
 default_roles:
   admin: ["*"]
   user: [documents:read, documents:write]
+api_keys:
+  enabled: true

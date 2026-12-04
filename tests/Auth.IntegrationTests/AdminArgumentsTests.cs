@@ -108,4 +108,31 @@ public sealed class AdminArgumentsTests
         Assert.Equal("unexpected_argument", Error("list-orgs", "now"));
         Assert.Equal("unexpected_argument", Error("create-org", "--name", "A", "B"));
     }
+
+    [Fact]
+    public void The_three_key_commands_are_read()   // spec 0020 → Operator CLI
+    {
+        Assert.Equal(
+            new CreateKeyCommand("0b0c", "nightly import", "a:b,c:d", "30"),
+            Command("create-key", "--org", "0b0c", "--label", "nightly import", "--permissions", "a:b,c:d", "--days", "30"));
+        Assert.Equal(new RevokeKeyCommand("k1"), Command("revoke-key", "--key", "k1"));
+        Assert.Equal(new ListKeysCommand("0b0c"), Command("list-keys", "--org", "0b0c"));
+    }
+
+    [Theory]
+    [InlineData("create-key", "--org", "x", "--label", "y", "--permissions", "z")]
+    [InlineData("revoke-key")]
+    [InlineData("list-keys")]
+    public void A_key_command_needs_every_option(params string[] args)
+    {
+        Assert.Equal("missing_option", Error(args));
+    }
+
+    [Fact]
+    public void The_usage_lists_the_three_key_commands()
+    {
+        Assert.Contains("create-key", AdminArguments.Usage, StringComparison.Ordinal);
+        Assert.Contains("revoke-key    --key <id>", AdminArguments.Usage, StringComparison.Ordinal);
+        Assert.Contains("list-keys     --org <id>", AdminArguments.Usage, StringComparison.Ordinal);
+    }
 }

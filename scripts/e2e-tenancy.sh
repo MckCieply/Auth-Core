@@ -58,7 +58,7 @@
 #   scripts/e2e-orgs-create.sh            # spec 0016 (creating another company), after e2e-orgs.sh
 #   docker compose -f deploy/docker-compose.yml --env-file .env down -v          # tear down
 #
-# Reads AUTH_DEV_SEED_EMAIL and AUTH_DEV_SEED_PASSWORD from the repo-root .env (parsed, never sourced). The operator
+# Reads AUTH_DEV_SEED_EMAIL and AUTH_DEV_SEED_PASSWORD from the repo-root .env (parsed, never sourced). The dev compose file it starts also requires AUTH_API_KEYS_VERIFIER_SECRET in .env (the line of .env.example); the script does not read it. The operator
 # commands run as `docker compose run --rm -T --no-deps auth admin ...` (the image has no shell: its entrypoint takes the
 # arguments). Needs: curl, python3 (standard library only), docker compose. Env: BASE_URL (default http://localhost:8080),
 # MAILPIT_URL (default http://localhost:8025). Takes about two minutes, most of it waiting for the server to pick up the

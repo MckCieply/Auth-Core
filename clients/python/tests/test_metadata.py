@@ -1,4 +1,4 @@
-"""The package's metadata (spec 0008): MIT, the licence file, a readme, version 0.1.1."""
+"""The package's metadata (spec 0008): MIT, the licence file, a readme, version 0.2.0."""
 
 import tomllib
 import zipfile
@@ -17,7 +17,7 @@ def project() -> dict:
 
 
 def test_the_version_is_0_1_1_and_has_one_source():
-    assert auth_core_fastapi.__version__ == "0.1.1"
+    assert auth_core_fastapi.__version__ == "0.2.0"
     assert "version" not in project()
     assert project()["dynamic"] == ["version"]
 
@@ -33,15 +33,15 @@ def test_the_licence_is_mit_in_the_metadata_and_in_the_packages_own_file():
 def test_the_readme_is_in_the_metadata_and_names_the_install_line():
     assert project()["readme"] == "README.md"
     readme = (PACKAGE / "README.md").read_text(encoding="utf-8")
-    assert "auth-core-fastapi @ git+https://github.com/MckCieply/Auth-Core@python-v0.1.1#subdirectory=clients/python" in readme
+    assert "auth-core-fastapi @ git+https://github.com/MckCieply/Auth-Core@python-v0.2.0#subdirectory=clients/python" in readme
     assert "docs/integration/python-fastapi.md" in readme
 
 
 def test_the_guide_and_the_sample_name_the_new_tag():
-    line = "@python-v0.1.1#subdirectory=clients/python"
+    line = "@python-v0.2.0#subdirectory=clients/python"
     assert line in (REPOSITORY / "docs/integration/python-fastapi.md").read_text(encoding="utf-8")
     for name in ("requirements.txt", "requirements-image.txt"):
-        assert "python-v0.1.1" in (REPOSITORY / "samples/notes-api" / name).read_text(encoding="utf-8")
+        assert "python-v0.2.0" in (REPOSITORY / "samples/notes-api" / name).read_text(encoding="utf-8")
 
 
 def test_a_wheel_carries_the_licence_the_readme_and_the_version(tmp_path, monkeypatch):
@@ -52,7 +52,7 @@ def test_a_wheel_carries_the_licence_the_readme_and_the_version(tmp_path, monkey
         names = wheel.namelist()
         metadata = wheel.read(next(n for n in names if n.endswith(".dist-info/METADATA"))).decode("utf-8")
         assert any(n.endswith(".dist-info/licenses/LICENSE") for n in names)
-    assert "Version: 0.1.1" in metadata
+    assert "Version: 0.2.0" in metadata
     assert "License-Expression: MIT" in metadata
     assert "Description-Content-Type: text/markdown" in metadata
     assert "auth-core-fastapi" in metadata.split("\n\n", 1)[1]   # the readme is the long description

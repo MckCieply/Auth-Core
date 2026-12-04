@@ -13,12 +13,18 @@ public sealed record RemoveMemberCommand(string Org, string Email, bool Force) :
 
 public sealed record DeleteOrgCommand(string Org, string Confirm) : AdminCommand;
 
+public sealed record CreateKeyCommand(string Org, string Label, string Permissions, string Days) : AdminCommand;
+
+public sealed record RevokeKeyCommand(string Key) : AdminCommand;
+
+public sealed record ListKeysCommand(string Org) : AdminCommand;
+
 /// <summary>The outcome of reading the arguments: a command, or the code of what is wrong with them.</summary>
 public readonly record struct AdminParseResult(AdminCommand? Command, string? Error);
 
 /// <summary>
-/// Reads the arguments of the five operator commands by hand (spec 0005 → Operator CLI, spec 0008): <c>--name value</c> or
-/// <c>--name=value</c> in any order, and the flag <c>--force</c> on <c>remove-member</c>. Five commands do not need a
+/// Reads the arguments of the eight operator commands by hand (spec 0005 → Operator CLI, spec 0008): <c>--name value</c> or
+/// <c>--name=value</c> in any order, and the flag <c>--force</c> on <c>remove-member</c>. Eight commands do not need a
 /// command-line library, and a library is one more dependency in an image that has to stay small.
 /// </summary>
 public static class AdminArguments
@@ -31,6 +37,9 @@ public static class AdminArguments
           list-orgs
           remove-member --org <id> --email <email> [--force]
           delete-org    --org <id> --confirm <name>
+          create-key    --org <id> --label <text> --permissions <a,b,...> --days <n>
+          revoke-key    --key <id>
+          list-keys     --org <id>
         """;
 
     private static readonly Dictionary<string, (string[] Options, string[] Flags)> Commands = new(StringComparer.Ordinal)
@@ -40,6 +49,9 @@ public static class AdminArguments
         ["list-orgs"] = ([], []),
         ["remove-member"] = (["org", "email"], ["force"]),
         ["delete-org"] = (["org", "confirm"], []),
+        ["create-key"] = (["org", "label", "permissions", "days"], []),
+        ["revoke-key"] = (["key"], []),
+        ["list-keys"] = (["org"], []),
     };
 
     /// <param name="args">What follows <c>admin</c> on the command line.</param>
@@ -115,6 +127,9 @@ public static class AdminArguments
                 "invite" => new InviteCommand(values["org"], values["email"], values["role"]),
                 "list-orgs" => new ListOrgsCommand(),
                 "delete-org" => new DeleteOrgCommand(values["org"], values["confirm"]),
+                "create-key" => new CreateKeyCommand(values["org"], values["label"], values["permissions"], values["days"]),
+                "revoke-key" => new RevokeKeyCommand(values["key"]),
+                "list-keys" => new ListKeysCommand(values["org"]),
                 _ => new RemoveMemberCommand(values["org"], values["email"], flags.Contains("force")),
             },
             null);

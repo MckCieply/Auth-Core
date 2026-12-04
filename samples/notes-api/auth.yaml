@@ -12,6 +12,9 @@
 # providers      the sign-in providers of specs 0011 and 0012, in the order of the buttons. Their keys come from the environment: the end-to-end
 #                stack takes them from the fake provider's overlay (tests/Auth.FakeOidc/compose.yml); a listed provider without its
 #                keys is not offered and /auth/health says "Degraded".
+# api_keys       API keys of programs (spec 0020): the operator issues a key for one company with the CLI (create-key), and
+#                GET/POST /api/notes and GET /api/notes/{id} take it; DELETE /api/me and DELETE /api/org stay people only.
+#                Needs the verifier secret on both sides (AUTH_API_KEYS_VERIFIER_SECRET in .env). Keys live 90 days at most.
 permissions: [notes:read, notes:write]
 signup: self-service
 org_creation: self-service
@@ -23,3 +26,5 @@ default_roles:
   admin:  ["*"]
   user:   [notes:read, notes:write]
   viewer: [notes:read]
+api_keys:
+  enabled: true

@@ -25,7 +25,9 @@ mkdir -p "$dir"
 
 generate() {
   local name="$1" usage="$2"
-  openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+  # MSYS2_ARG_CONV_EXCL: Git Bash would turn the subject "/CN=..." into a Windows path, and openssl would refuse it.
+  # Only that argument is excluded: the key and certificate paths still need the conversion. Other shells ignore it.
+  MSYS2_ARG_CONV_EXCL="/CN=" openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
     -subj "/CN=auth-core-dev-$name" \
     -addext "keyUsage=critical,$usage" \
     -keyout "$dir/$name.key" -out "$dir/$name.crt" 2>/dev/null

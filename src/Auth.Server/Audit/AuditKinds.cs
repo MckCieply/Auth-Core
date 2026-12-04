@@ -39,6 +39,12 @@ public static class AuditKinds
     public const string ProviderUnlinked = "provider.unlinked";
     public const string PasswordChanged = "password.changed";
 
+    // Spec 0020 → Audit events.
+    public const string ApiKeyCreated = "api_key.created";
+    public const string ApiKeyRevoked = "api_key.revoked";
+    public const string ApiKeyExpired = "api_key.expired";
+    public const string ApiKeyVerificationRefused = "api_key.verification_refused";
+
     public static IReadOnlyList<string> All { get; } =
     [
         LoginSucceeded, LoginFailed, LoginLocked, Logout, RefreshReuseDetected,
@@ -51,5 +57,6 @@ public static class AuditKinds
         ProviderLinked, ProviderReauthenticated,
         AccountConfirmed, AccountConfirmRefused, ProviderUnlinked, PasswordChanged,
         OrgSwitched,
+        ApiKeyCreated, ApiKeyRevoked, ApiKeyExpired, ApiKeyVerificationRefused,
     ];
 }
