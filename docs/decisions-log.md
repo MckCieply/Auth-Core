@@ -258,7 +258,7 @@ undo once a release carries them.
 ### D34. The refusal slot is given back when no refusal verdict was produced
 
 - **Chosen:** the slot reserved before the lookup is kept only when the verdict is a refusal. An active key, a lookup that throws
-  (the database is down) and a cancelled request give it back (`ApiKeyRefusalRefundTests`).
+  (the database is down) and a cancelled request give it back (`ApiKeyRefusalRefundTests`). Giving it back on cancellation is safe: a cancelled request gets no answer, so no guess is learned, and only the product backend that holds the verifier secret can cancel the call (the Python package never aborts it); what such a holder can do is already residual risk 78.
 - **Rejected:** giving it back only for an active key (the first version).
 - **Why:** an outage would otherwise use up every end client's limit and lock them out with `429` after the database is back.
 - **Undo:** drop the `finally` in `ApiKeyEndpoints`.
