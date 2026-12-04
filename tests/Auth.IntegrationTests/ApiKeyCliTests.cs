@@ -210,7 +210,9 @@ public sealed partial class ApiKeyCliTests : AuditTestBase
         var whole = await OperatorCli.RunAsync(Factory, "revoke-key", "--key", key);
 
         Assert.Equal((AdminCli.Refused, "error: not_found"), (unknown.Exit, unknown.Error.TrimEnd()));
-        Assert.Equal((AdminCli.Refused, "error: not_found"), (whole.Exit, whole.Error.TrimEnd()));
+        Assert.Equal(
+            (AdminCli.Refused, "error: not_found\nhint: that is a whole key, not its id: pass the 16 characters after authcore_"),
+            (whole.Exit, whole.Error.ReplaceLineEndings("\n").TrimEnd()));
         Assert.DoesNotContain(key[26..], whole.Out + whole.Error, StringComparison.Ordinal);
         Assert.Empty(await AuditAsync(AuditKinds.ApiKeyRevoked));
     }

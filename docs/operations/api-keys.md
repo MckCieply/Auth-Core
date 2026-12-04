@@ -100,8 +100,9 @@ seconds the backend may reuse the answer (30 at most, fewer near the expiry).
   written within about a minute.
 - **A permission removed from the manifest** stops being granted to every key at the next verification after
   `$C restart auth`; the keys stay active with the permissions that are left.
-- **Feature turned off** (`enabled: false` and `$C restart auth`): every key stops at once; they stay listed. Turning it
-  on again makes the keys that have not expired or been revoked work again, so revoke the ones you no longer want first.
+- **Feature turned off** (`enabled: false` and `$C restart auth`): every key stops at once; they stay listed. The verify
+  path is then unmapped, so a backend that uses the package answers `503 auth_unavailable` to a key, not `401`. Turning it
+  on again restores the keys that have not expired or been revoked, so revoke the ones you no longer want first.
 
 ## Find a leaked key
 

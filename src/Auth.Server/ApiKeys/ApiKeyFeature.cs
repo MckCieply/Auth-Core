@@ -10,11 +10,17 @@ namespace Auth.Server.ApiKeys;
 /// secret, spec 0020 → Configuration). The secret is read the first time it is needed and only while keys are on; the manifest is set
 /// before the host serves and never changes in a running process, so the answer never changes either.
 /// </summary>
-public sealed partial class ApiKeyFeature(ManifestHolder holder, IConfiguration configuration, ILogger<ApiKeyFeature> logger)
+public sealed partial class ApiKeyFeature(ManifestHolder holder, IConfiguration configuration, IHostEnvironment environment, ILogger<ApiKeyFeature> logger)
 {
+    /// <summary>
+    /// The verifier secret that <c>.env.example</c> publishes. Valid in the Development environment only (the development compose runs
+    /// it); anywhere else it is treated like a blank one, because everyone who read the repository knows it.
+    /// </summary>
+    public const string DevelopmentVerifierSecret = "change-me-dev-verifier-secret-0123456789";
+
     private readonly Lock _gate = new();
-    private bool _started;
-    private byte[]? _secretHash;
+    private volatile bool _started;
+    private byte[]? _secretHash;   // written before _started is set, read after it is seen set
 
     /// <summary>The manifest turns API keys on.</summary>
     public bool Enabled => holder.Current.ApiKeys.Enabled;
@@ -32,6 +38,11 @@ public sealed partial class ApiKeyFeature(ManifestHolder holder, IConfiguration 
     /// <summary>Reads the secret once, when keys are on, and logs a warning naming the setting (never its value) when it is not valid.</summary>
     public void Start()
     {
+        if (_started)
+        {
+            return;
+        }
+
         lock (_gate)
         {
             if (_started)
@@ -39,21 +50,20 @@ public sealed partial class ApiKeyFeature(ManifestHolder holder, IConfiguration 
                 return;
             }
 
-            _started = true;
-            if (!Enabled)
+            if (Enabled)
             {
-                return;
+                var secret = configuration[ApiKeySettings.VerifierSecretKey];
+                if (IsValidSecret(secret) && (environment.IsDevelopment() || secret != DevelopmentVerifierSecret))
+                {
+                    _secretHash = SHA256.HashData(Encoding.ASCII.GetBytes(secret!));
+                }
+                else
+                {
+                    LogSecretNotSet(logger, ApiKeySettings.VerifierSecretKey);
+                }
             }
 
-            var secret = configuration[ApiKeySettings.VerifierSecretKey];
-            if (IsValidSecret(secret))
-            {
-                _secretHash = SHA256.HashData(Encoding.ASCII.GetBytes(secret!));
-            }
-            else
-            {
-                LogSecretNotSet(logger, ApiKeySettings.VerifierSecretKey);
-            }
+            _started = true;   // last: a reader that sees it set sees the hash too
         }
     }
 
@@ -78,6 +88,6 @@ public sealed partial class ApiKeyFeature(ManifestHolder holder, IConfiguration 
         && secret.Distinct().Count() >= 16;
 
     [LoggerMessage(Level = LogLevel.Warning,
-        Message = "API keys are on in the manifest, but {Key} is not set to a valid secret (at least 32 printable characters, 16 distinct): the verification endpoint answers 503 until it is.")]
+        Message = "API keys are on in the manifest, but {Key} is not set to a valid secret (at least 32 printable characters, 16 distinct, and outside Development not the published development value): the verification endpoint answers 503 until it is.")]
     private static partial void LogSecretNotSet(ILogger logger, string key);
 }

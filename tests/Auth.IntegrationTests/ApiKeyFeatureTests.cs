@@ -76,6 +76,40 @@ public sealed class ApiKeyFeatureTests(PostgresFixture postgres, KeyMaterialFixt
     }
 
     [Fact]
+    public async Task Outside_Development_the_published_development_secret_is_refused_like_a_blank_one()
+    {
+        var logs = new CapturingLoggerProvider();
+        await using var factory = new AuthAppFactory(postgres, keys)
+            .WithEnvironment("Production")
+            .WithManifest(AuthAppFactory.ApiKeysManifest)
+            .WithSetting(ApiKeySettings.VerifierSecretKey, ApiKeyFeature.DevelopmentVerifierSecret)
+            .WithServices(services => services.AddSingleton<ILoggerProvider>(logs));
+        using var client = factory.CreateClient();
+
+        Assert.Equal("Degraded", await client.GetStringAsync("/auth/health", TestContext.Current.CancellationToken));
+        var feature = factory.Services.GetRequiredService<ApiKeyFeature>();
+        Assert.False(feature.Available);
+        Assert.False(feature.VerifierMatches(ApiKeyFeature.DevelopmentVerifierSecret));
+        var warning = Assert.Single(logs.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains(ApiKeySettings.VerifierSecretKey, StringComparison.Ordinal));
+        Assert.DoesNotContain(ApiKeyFeature.DevelopmentVerifierSecret, warning.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task In_Development_the_published_development_secret_works()
+    {
+        await using var factory = new AuthAppFactory(postgres, keys)
+            .WithEnvironment("Development")
+            .WithManifest(AuthAppFactory.ApiKeysManifest)
+            .WithSetting(ApiKeySettings.VerifierSecretKey, ApiKeyFeature.DevelopmentVerifierSecret);
+        using var client = factory.CreateClient();
+
+        Assert.Equal("Healthy", await client.GetStringAsync("/auth/health", TestContext.Current.CancellationToken));
+        var feature = factory.Services.GetRequiredService<ApiKeyFeature>();
+        Assert.True(feature.Available);
+        Assert.True(feature.VerifierMatches(ApiKeyFeature.DevelopmentVerifierSecret));
+    }
+
+    [Fact]
     public async Task Keys_off_ignore_the_secret_and_stay_healthy()
     {
         var logs = new CapturingLoggerProvider();

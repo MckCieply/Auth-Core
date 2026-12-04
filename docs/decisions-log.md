@@ -237,8 +237,45 @@ undo once a release carries them.
 
 ### D32. The OpenAPI bearer requirement passes the host document
 
-- **Chosen:** the bearer requirement names its scheme and is built with the host document (commit 2d85b6a). Before, every guarded
-  operation was described as `[{}]`.
-- **Rejected:** leaving it as it was: the verifier scheme made the wrong description visible.
-- **Why:** found while adding the verifier scheme; fixed in this branch because a found problem is fixed now.
-- **Undo:** revert the commit; the document goes back to `[{}]` for every guarded operation.
+- **Chosen:** the fix (the bearer requirement names its scheme and is built with the host document, commit 2d85b6a) moved out of
+  this branch to its own branch `fix/openapi-bearer-scheme`, PR #13. Before it, every guarded operation is described as `[{}]`.
+- **Rejected:** keeping it in this branch.
+- **Why:** spec 0020 criterion 19 keeps the OpenAPI document of the feature-off case equal to 0.4.0's, and the fix changes that
+  document.
+- **Undo:** none needed; merge or close PR #13.
+
+### D33. The overflow partition stays as in spec 0008 and is documented as a residual risk — review in the morning
+
+- **Chosen:** past 200,000 address partitions every new end-client address shares the one "overflow" partition of the refusal
+  limiter, the same design as the per-IP counters of spec 0008 (residual 38). The threat model says plainly that an attacker who
+  keeps the table full and pushes 10 refusals a minute into the overflow partition makes every end client that is not already
+  tracked get `429`, valid key or not, until the flood stops.
+- **Rejected:** hashing the overflow into buckets; evicting partitions.
+- **Why:** an attacker who holds 200,000 addresses beats both at little extra cost, and one design for both limiters is easier
+  to reason about and to keep right.
+- **Undo:** change `ReservingLimiter` (and the counters of spec 0008 with it); no data or contract depends on it.
+
+### D34. The refusal slot is given back when no refusal verdict was produced
+
+- **Chosen:** the slot reserved before the lookup is kept only when the verdict is a refusal. An active key, a lookup that throws
+  (the database is down) and a cancelled request give it back (`ApiKeyRefusalRefundTests`).
+- **Rejected:** giving it back only for an active key (the first version).
+- **Why:** an outage would otherwise use up every end client's limit and lock them out with `429` after the database is back.
+- **Undo:** drop the `finally` in `ApiKeyEndpoints`.
+
+### D35. The published development verifier secret is refused outside Development
+
+- **Chosen:** outside the Development environment the value `.env.example` ships is treated like a blank verifier secret: a
+  warning naming the setting, `/auth/health` `Degraded`, the verify path answering `503`. In Development it works, because the
+  development compose uses it. One constant, checked against `.env.example` by `ApiKeyShippedFilesTests`.
+- **Rejected:** accepting any valid-looking value everywhere.
+- **Why:** everyone who read the repository knows that value; a production host that kept it would answer to anyone.
+- **Undo:** remove the comparison in `ApiKeyFeature.Start`.
+
+### D36. `revoke-key` tells the operator when a whole key was pasted
+
+- **Chosen:** the option stays `--key`, as spec 0020 names it. A value that parses as a whole key prints a fixed hint on stderr
+  (pass the 16 characters after `authcore_`), never the value, with the exit code of not found and no audit row.
+- **Rejected:** renaming the option to `--id`.
+- **Why:** the spec names `--key`; the hint costs the operator who pasted the key one retry instead of a bare `not_found`.
+- **Undo:** remove the check in `AdminCli`.

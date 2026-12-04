@@ -102,6 +102,9 @@ public sealed class ApiKeyLogTests : ApiKeyTestBase
         Assert.NotEqual(AdminCli.Done, pasted.Exit);
         errors.Add(pasted.Error);
         Assert.DoesNotContain(key, pasted.Out, StringComparison.Ordinal);
+        Assert.Equal(AdminCli.Refused, pasted.Exit);
+        Assert.Contains("hint: that is a whole key, not its id: pass the 16 characters after authcore_", pasted.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain(key, pasted.Error, StringComparison.Ordinal);
 
         // The recorder.
         Assert.Equal(1, await Factory.Services.GetRequiredService<ApiKeyExpiryRecorder>().RecordOnceAsync(TestContext.Current.CancellationToken));

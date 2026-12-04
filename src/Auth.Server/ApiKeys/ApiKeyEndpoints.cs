@@ -149,11 +149,25 @@ public static class ApiKeyEndpoints
             return new TooManyRequestsResult(reservation.RetryAfterSeconds);
         }
 
-        // Step 7.
-        var verdict = await verifier.VerifyAsync(key, cancellationToken);
+        // Step 7. The slot is kept only when a refusal verdict was produced: an active key, a lookup that failed (the database is down)
+        // or a request that was cancelled gives it back, so that an outage cannot lock the end clients out.
+        var refused = false;
+        KeyVerdict verdict;
+        try
+        {
+            verdict = await verifier.VerifyAsync(key, cancellationToken);
+            refused = verdict is not { Active: true, Key: not null };
+        }
+        finally
+        {
+            if (!refused)
+            {
+                limits.Refusals.Refund(reservation);
+            }
+        }
+
         if (verdict is { Active: true, Key: { } active })
         {
-            limits.Refusals.Refund(reservation);
             var secondsLeft = (long)Math.Floor((active.ExpiresAt - clock.GetUtcNow()).TotalSeconds);
             var catalog = holder.Current.Catalog;
             return new AccountResults.NoStoreResult(

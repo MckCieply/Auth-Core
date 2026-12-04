@@ -160,6 +160,14 @@ public static class AdminCli
                 return Done;
 
             case RevokeKeyCommand revoke:
+                // A whole key where the id belongs: a fixed hint, never the value, and nothing is looked up or audited.
+                if (ApiKeyFormat.TryParse(revoke.Key, out _))
+                {
+                    await error.WriteLineAsync($"error: {TenancyErrors.NotFound}");
+                    await error.WriteLineAsync("hint: that is a whole key, not its id: pass the 16 characters after authcore_");
+                    return Refused;
+                }
+
                 var revoked = await keyCommands.RevokeAsync(revoke.Key, cancellationToken);
                 if (!revoked.Succeeded)
                 {

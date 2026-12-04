@@ -30,10 +30,11 @@ backend with a long-lived key that the operator issues from the CLI, and the bac
 
 - The development compose files require `AUTH_API_KEYS_VERIFIER_SECRET`: copy the new lines of `.env.example` into your `.env`. The
   production compose file passes both settings as optional.
+- Outside the Development environment the verifier secret that `.env.example` ships is refused like a blank one (warning, `Degraded`,
+  verification answers `503`): generate your own with `openssl rand -base64 48`.
 
 ### Fixed
 
-- The OpenAPI description named no scheme in the security requirement of the guarded operations (`[{}]`); they now name `Bearer`.
 - `scripts/dev-keys.sh` works in Git Bash on Windows: the certificate subject is no longer turned into a Windows path.
 
 

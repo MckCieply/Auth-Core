@@ -48,6 +48,7 @@ public sealed class ApiKeyShippedFilesTests(PostgresFixture postgres, KeyMateria
         const string name = "AUTH_API_KEYS_VERIFIER_SECRET=";
         var line = Assert.Single(example, l => l.StartsWith(name, StringComparison.Ordinal));
         Assert.True(ApiKeyFeature.IsValidSecret(line[name.Length..]));   // a copied .env gives a healthy stack
+        Assert.Equal(ApiKeyFeature.DevelopmentVerifierSecret, line[name.Length..]);   // the value the server refuses outside Development
         Assert.Contains("AUTH_API_KEYS_REFUSALS_PER_MINUTE=", example);
     }
 
