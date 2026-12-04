@@ -35,6 +35,8 @@ public class AuthDbContext(DbContextOptions<AuthDbContext> options)
 
     public DbSet<SessionState> SessionStates => Set<SessionState>();
 
+    public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -166,6 +168,19 @@ public class AuthDbContext(DbContextOptions<AuthDbContext> options)
         {
             session.HasKey(s => s.AuthorizationId);
             session.HasOne<OpenIddictEntityFrameworkCoreAuthorization>().WithMany().HasForeignKey(s => s.AuthorizationId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Spec 0020 → Storage: a company's API keys, gone with the company.
+        builder.Entity<ApiKey>(key =>
+        {
+            key.HasKey(k => k.Id);
+            key.Property(k => k.Id).HasMaxLength(16).ValueGeneratedNever();
+            key.Property(k => k.Label).HasMaxLength(100);
+            key.HasOne<Company>().WithMany().HasForeignKey(k => k.CompanyId).OnDelete(DeleteBehavior.Cascade);
+            // list-keys selects by company.
+            key.HasIndex(k => k.CompanyId);
+            // The expiry recorder selects the keys whose expiry is not recorded yet.
+            key.HasIndex(k => k.ExpiresAt).HasFilter("\"RevokedAt\" IS NULL AND \"ExpiryRecordedAt\" IS NULL");
         });
 
         // Spec 0008 → Audit log. The names are the contract's (snake_case): the backup runbook queries them. No foreign keys on purpose.
