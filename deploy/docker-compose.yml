@@ -79,6 +79,10 @@ services:
       Auth__Audit__RetentionDays: ${AUTH_AUDIT_RETENTION_DAYS:-}
       # How many companies an account may belong to before it can create another (1 to 1000); a blank value is 20.
       Auth__Tenancy__MaxCompaniesPerAccount: ${AUTH_MAX_COMPANIES_PER_ACCOUNT:-}
+      # API keys of programs (spec 0020): auth.yaml turns them on, so the stack needs the verifier secret (.env.example has a
+      # development value); the notes overlay gives the same value to the sample. Refusals per end-client address a minute: blank is 10.
+      Auth__ApiKeys__VerifierSecret: ${AUTH_API_KEYS_VERIFIER_SECRET:?set AUTH_API_KEYS_VERIFIER_SECRET in .env (copy the line from .env.example)}
+      Auth__ApiKeys__RefusalsPerMinute: ${AUTH_API_KEYS_REFUSALS_PER_MINUTE:-}
     volumes:
       - ../.secrets:/run/secrets/auth:ro
       - ./auth.yaml:/etc/auth-core/auth.yaml:ro

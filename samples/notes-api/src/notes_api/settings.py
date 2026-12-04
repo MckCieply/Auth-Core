@@ -11,6 +11,9 @@ class Settings:
     auth_audience: str  # their `aud`
     auth_jwks_url: str | None  # where the keys are; unset means issuer + /.well-known/jwks.json
     database_url: str = field(repr=False)  # it holds the password: whatever prints the settings must not print it
+    # API keys of programs (Auth-Core spec 0020). Both unset: the service takes people's tokens only.
+    auth_api_keys_verifier_secret: str | None = field(default=None, repr=False)  # a secret: never printed
+    auth_key_verify_url: str | None = None  # Auth-Core's POST /auth/keys/verify; unset means issuer + /keys/verify
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> "Settings":
@@ -20,9 +23,14 @@ class Settings:
                 raise RuntimeError(f"the environment variable {name} must be set")
             return value
 
+        def optional(name: str) -> str | None:
+            return env.get(name, "").strip() or None
+
         return cls(
             auth_issuer=required("AUTH_ISSUER"),
             auth_audience=required("AUTH_AUDIENCE"),
-            auth_jwks_url=env.get("AUTH_JWKS_URL", "").strip() or None,
+            auth_jwks_url=optional("AUTH_JWKS_URL"),
             database_url=required("DATABASE_URL"),
+            auth_api_keys_verifier_secret=optional("AUTH_API_KEYS_VERIFIER_SECRET"),
+            auth_key_verify_url=optional("AUTH_KEY_VERIFY_URL"),
         )

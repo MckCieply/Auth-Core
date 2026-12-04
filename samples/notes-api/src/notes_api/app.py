@@ -45,7 +45,13 @@ def create_app(
     migrate: bool = True,
 ) -> FastAPI:
     engine = engine or make_engine(settings.database_url)
-    auth = auth or AuthCore(settings.auth_issuer, settings.auth_audience, settings.auth_jwks_url)
+    auth = auth or AuthCore(
+        settings.auth_issuer,
+        settings.auth_audience,
+        settings.auth_jwks_url,
+        key_verify_url=settings.auth_key_verify_url,
+        key_verifier_secret=settings.auth_api_keys_verifier_secret,
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -81,8 +87,9 @@ def create_app(
         outage.up()
         return {"status": "ok"}
 
+    # The three notes routes take a program's API key too (spec 0020): a key's principal names its company as a token does.
     @app.get("/api/notes")
-    def list_notes(user: Principal = Depends(auth.require_permission("notes:read"))):
+    def list_notes(user: Principal = Depends(auth.require_permission("notes:read", allow_keys=True))):
         org_id = _org_id(user)
         with Session(engine) as session:
             statement = (
@@ -93,7 +100,7 @@ def create_app(
             return [_view(note) for note in session.scalars(statement)]
 
     @app.get("/api/notes/{note_id}")
-    def get_note(note_id: str, user: Principal = Depends(auth.require_permission("notes:read"))):
+    def get_note(note_id: str, user: Principal = Depends(auth.require_permission("notes:read", allow_keys=True))):
         org_id = _org_id(user)
         wanted = _uuid(note_id)
         if wanted is None:
@@ -104,7 +111,7 @@ def create_app(
             return _view(note) if note is not None else _not_found()
 
     @app.post("/api/notes", status_code=201)
-    async def add_note(request: Request, user: Principal = Depends(auth.require_permission("notes:write"))):
+    async def add_note(request: Request, user: Principal = Depends(auth.require_permission("notes:write", allow_keys=True))):
         org_id = _org_id(user)
         try:
             note_text = await _read_text(request)

@@ -130,6 +130,8 @@ chmod 0755 "$pki/relay" "$pki/crl" "$keys"
 
 POSTGRES_PASSWORD="$(openssl rand -hex 16)"
 APP_DB_PASSWORD="$(openssl rand -hex 16)"
+# deploy/auth.yaml turns API keys on (spec 0020): without the verifier secret /auth/health would say "Degraded".
+API_KEYS_VERIFIER_SECRET="$(openssl rand -base64 48)"
 # Auth-Core's database role: a name of its own (not the default), so that the variable is exercised by the compose file, the init script and the commands of the runbook.
 APP_ROLE="auth_app_prodtest"
 cat > "$tmp/prod.env" <<EOF
@@ -159,6 +161,8 @@ AUTH_PROXY_SUBNET=10.250.1.0/24
 AUTH_PROXY_NETWORK=$COMPOSE_PROJECT_NAME-proxy
 AUTH_PROXY_KNOWN_PROXIES=$PROXY_IP
 AUTH_PROXY_KNOWN_NETWORKS=
+AUTH_API_KEYS_VERIFIER_SECRET=$API_KEYS_VERIFIER_SECRET
+AUTH_API_KEYS_REFUSALS_PER_MINUTE=
 E2E_PROD_PROXY_IP=$PROXY_IP
 E2E_PROD_PKI_DIR=$(host_path "$pki")
 E2E_PROD_CADDYFILE=$(host_path "$root/scripts/prod-test.Caddyfile")
