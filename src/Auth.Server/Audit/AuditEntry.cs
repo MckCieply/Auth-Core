@@ -21,4 +21,10 @@ public sealed class AuditEntry
 
     /// <summary>Small values only: names, reasons, counts. Never a secret.</summary>
     public IReadOnlyDictionary<string, object?>? Details { get; init; }
+
+    /// <summary>
+    /// The client address the row records, when it is not the request's (spec 0020: a verification records the end client the backend
+    /// names, not the backend). Null: the request's address, as before.
+    /// </summary>
+    public string? ClientIp { get; init; }
 }

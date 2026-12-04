@@ -83,7 +83,7 @@ public sealed partial class AuditLog(
             OrgId = entry.OrgId,
             OrgName = Truncate(entry.OrgName, MaxOrgNameLength),
             TargetId = entry.TargetId,
-            ClientIp = http.HttpContext is { } context ? ClientAddress.Text(context) : null,
+            ClientIp = entry.ClientIp ?? (http.HttpContext is { } context ? ClientAddress.Text(context) : null),
             Details = details.Count == 0 ? null : JsonSerializer.Serialize(details),
         };
     }

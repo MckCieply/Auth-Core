@@ -1,6 +1,7 @@
 using System.Globalization;
 using Auth.Infrastructure;
 using Auth.Infrastructure.Persistence;
+using Auth.Server.ApiKeys;
 using Auth.Server.Tenancy;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -63,7 +64,10 @@ public static class AdminCli
 
             using var scope = app.Services.CreateScope();
             var operatorCommands = scope.ServiceProvider.GetRequiredService<OperatorCommands>();
-            return await ExecuteAsync(command, operatorCommands, output, error, cancellationToken);
+            var keyCommands = scope.ServiceProvider.GetRequiredService<ApiKeyCommands>();
+            return command is CreateKeyCommand or RevokeKeyCommand or ListKeysCommand
+                ? await ExecuteKeyAsync(command, keyCommands, output, error, cancellationToken)
+                : await ExecuteAsync(command, operatorCommands, output, error, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -130,6 +134,54 @@ public static class AdminCli
                 }
 
                 await output.WriteLineAsync("Company deleted; members with no other space lose their accounts too.");
+                return Done;
+
+            default:
+                throw new InvalidOperationException("A command that the parser makes is not handled.");
+        }
+    }
+
+    /// <summary>Spec 0020 → Operator CLI. The key is written to the output once, by <c>create-key</c>; nothing else prints or logs it.</summary>
+    private static async Task<int> ExecuteKeyAsync(
+        AdminCommand command, ApiKeyCommands keyCommands, TextWriter output, TextWriter error, CancellationToken cancellationToken)
+    {
+        switch (command)
+        {
+            case CreateKeyCommand create:
+                var created = await keyCommands.CreateAsync(create.Org, create.Label, create.Permissions, create.Days, cancellationToken);
+                if (!created.Succeeded)
+                {
+                    return await RefusedAsync(created.Without, error);
+                }
+
+                await output.WriteLineAsync("id " + created.Value!.Id);
+                await output.WriteLineAsync("key " + created.Value.Key);
+                await output.WriteLineAsync("expires " + ApiKeyFormat.Timestamp(created.Value.ExpiresAt));
+                return Done;
+
+            case RevokeKeyCommand revoke:
+                var revoked = await keyCommands.RevokeAsync(revoke.Key, cancellationToken);
+                if (!revoked.Succeeded)
+                {
+                    return await RefusedAsync(revoked.Without, error);
+                }
+
+                await output.WriteLineAsync((revoked.Value!.AlreadyRevoked ? "already revoked " : "revoked ") + revoked.Value.Id);
+                return Done;
+
+            case ListKeysCommand list:
+                var listed = await keyCommands.ListAsync(list.Org, cancellationToken);
+                if (!listed.Succeeded)
+                {
+                    return await RefusedAsync(listed.Without, error);
+                }
+
+                foreach (var key in listed.Value!)
+                {
+                    await output.WriteLineAsync(
+                        $"{key.Id}\t{key.Label}\t{string.Join(',', key.Permissions)}\t{ApiKeyFormat.Timestamp(key.ExpiresAt)}\t{key.State}");
+                }
+
                 return Done;
 
             default:
