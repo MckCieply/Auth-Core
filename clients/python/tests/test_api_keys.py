@@ -188,6 +188,22 @@ def test_the_cache_is_keyed_by_the_hash_of_the_key_and_holds_no_key(clock):  # c
     assert key[26:] not in held
 
 
+def test_one_cache_shared_by_two_verifiers_does_not_carry_an_answer_across_instances(clock):  # review finding: cache scope
+    fake_a, fake_b = FakeVerify(), FakeVerify()
+    cache = KeyCache(clock=clock)
+    verify_a = KeyVerifier("https://a.example/auth/keys/verify", VERIFIER, cache, call=fake_a)
+    verify_b = KeyVerifier("https://b.example/auth/keys/verify", VERIFIER, cache, call=fake_b)
+    key = new_key()
+    fake_b.active = False
+
+    assert verify_a.verify(key, CLIENT).key_id == key_id_of(key)
+
+    with pytest.raises(KeyRefused):
+        verify_b.verify(key, CLIENT)
+    assert len(fake_b.calls) == 1
+    assert len(fake_a.calls) == 1
+
+
 def test_the_cache_holds_at_most_ten_thousand_answers_and_the_oldest_goes_first(clock):  # criterion 23
     cache = KeyCache(clock=clock)
     answer = KeyAnswer(KEY_ID, ORG_A, (), EXPIRY, 30)

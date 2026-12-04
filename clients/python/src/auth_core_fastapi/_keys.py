@@ -1,8 +1,8 @@
 """API keys for programs (Auth-Core spec 0020): the key pattern, the answer cache, the refusal limit, and the call to Auth-Core.
 
 Auth-Core checks a key (`POST /auth/keys/verify`). Its answer for an active key is kept for `min(cache_for, 30)` seconds on a
-monotonic clock started when the request was sent, under the SHA-256 of the key: the key itself is never a cache key and is
-never logged.
+monotonic clock started when the request was sent, under the verify URL it came from and the SHA-256 of the key: the key
+itself is never a cache key and is never logged.
 """
 
 import hashlib
@@ -167,6 +167,8 @@ def _whole_seconds(remaining: float) -> int:
 class KeyCache:
     """Answers for active keys by the SHA-256 of the key, each until its own time on `clock` (a monotonic clock).
 
+    An answer belongs to the `scope` it was put under (a verifier uses its verify URL), so one cache may be shared by verifiers
+    of different Auth-Core instances without an answer of one being given for the other.
     At most `max_entries`; the oldest goes first. An answer past its time is never given, whatever else happens.
     """
 
@@ -175,36 +177,36 @@ class KeyCache:
             raise ValueError("max_entries must be a whole number of at least 1")
         self.clock = clock
         self._max_entries = max_entries
-        self._entries: OrderedDict[bytes, tuple[KeyAnswer, float]] = OrderedDict()
+        self._entries: OrderedDict[tuple[str, bytes], tuple[KeyAnswer, float]] = OrderedDict()
         self._lock = threading.Lock()
 
     def __len__(self) -> int:
         with self._lock:
             return len(self._entries)
 
-    def get(self, digest: bytes) -> KeyAnswer | None:
+    def get(self, digest: bytes, scope: str = "") -> KeyAnswer | None:
         now = self.clock()
         with self._lock:
-            entry = self._entries.get(digest)
+            entry = self._entries.get((scope, digest))
             if entry is None:
                 return None
             answer, until = entry
             if now >= until:
-                del self._entries[digest]
+                del self._entries[(scope, digest)]
                 return None
             return answer
 
-    def put(self, digest: bytes, answer: KeyAnswer, until: float) -> None:
+    def put(self, digest: bytes, answer: KeyAnswer, until: float, scope: str = "") -> None:
         with self._lock:
-            self._entries[digest] = (answer, until)
-            self._entries.move_to_end(digest)
+            self._entries[(scope, digest)] = (answer, until)
+            self._entries.move_to_end((scope, digest))
             while len(self._entries) > self._max_entries:
                 self._entries.popitem(last=False)
 
     def digests(self) -> list[bytes]:
         """What the cache is keyed by, oldest first: hashes, never keys."""
         with self._lock:
-            return list(self._entries)
+            return [digest for _, digest in self._entries]
 
 
 class ClientLimits:
@@ -297,7 +299,7 @@ class KeyVerifier:
         self._limits = ClientLimits(refusals_per_minute, cache.clock)
         self._call = call
         self._lock = threading.Lock()
-        self._flights: dict[bytes, _Flight] = {}
+        self._flights: dict[tuple[str, bytes], _Flight] = {}  # by verify URL and key hash
 
     def __repr__(self) -> str:
         return f"KeyVerifier({self._url!r})"  # never the secret
@@ -315,14 +317,14 @@ class KeyVerifier:
         self._limits.check(partition)
         digest = hashlib.sha256(key.encode("ascii")).digest()
         for _ in range(_ATTEMPTS):
-            cached = self._cache.get(digest)
+            cached = self._cache.get(digest, self._url)
             if cached is not None:
                 return cached
             with self._lock:
-                flight = self._flights.get(digest)
+                flight = self._flights.get((self._url, digest))
                 leads = flight is None
                 if flight is None:
-                    flight = self._flights[digest] = _Flight()
+                    flight = self._flights[(self._url, digest)] = _Flight()
             if leads:
                 return self._lead(flight, digest, key, match.group(1), str(address), partition)
             if not flight.done.wait(TIMEOUT_SECONDS + 1):
@@ -348,7 +350,7 @@ class KeyVerifier:
             return answer
         finally:
             with self._lock:
-                del self._flights[digest]
+                del self._flights[(self._url, digest)]
             flight.done.set()
 
     def _check(self, digest: bytes, key: str, key_id: str, client_ip: str, partition: str) -> KeyAnswer:
@@ -371,7 +373,7 @@ class KeyVerifier:
             except KeyLimited as limited:
                 self._limits.block(partition, limited.retry_after)
                 raise
-            self._cache.put(digest, answer, sent_at + min(answer.cache_for, CACHE_SECONDS))
+            self._cache.put(digest, answer, sent_at + min(answer.cache_for, CACHE_SECONDS), self._url)
             return answer
         finally:
             if not refused:
