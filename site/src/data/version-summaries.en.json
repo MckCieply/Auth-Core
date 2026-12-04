@@ -1,4 +1,5 @@
 {
+  "0.5.0": "API keys for programs: an operator issues a key for one company from the admin command line, and the app's backend accepts it on the routes it chooses, next to the sign-ins of people. The feature is off until the app turns it on in its manifest.",
   "0.4.0": "Sign-in with GitHub. A user can also add sign-in methods to the account, disconnect them and change the password.",
   "0.3.0": "One account can belong to several companies, and switching between them needs no new sign-in. A user can create another company if the app allows it, and accepting an invitation does not remove the user from the other companies.",
   "0.2.0": "Companies can sign up on their own, people without a company can have a private account, and people can sign in with Google and Microsoft.",

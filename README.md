@@ -4,7 +4,7 @@ Self-hosted sign-in, companies and roles for B2B products with a backend in any 
 
 [![Latest release](https://img.shields.io/github/v/release/MckCieply/Auth-Core?sort=semver&filter=v*&label=release)](https://github.com/MckCieply/Auth-Core/releases/latest) · [Site](https://mckcieply.github.io/Auth-Core/)
 
-> **Version 0.4.0.** Image `ghcr.io/mckcieply/auth-core:0.4.0` (public, `linux/amd64`). See the [releases](https://github.com/MckCieply/Auth-Core/releases) and the [changelog](CHANGELOG.md).
+> **Version 0.5.0.** Image `ghcr.io/mckcieply/auth-core:0.5.0` (public, `linux/amd64`). See the [releases](https://github.com/MckCieply/Auth-Core/releases) and the [changelog](CHANGELOG.md).
 
 **Price:** EUR 490 a year per product, net of VAT, flat, for any number of users. It covers production use and best-effort email support. Security fixes are released to everyone. Development, testing, evaluation and some non-commercial uses are free ([License](#license)). The source is public, and each version becomes Apache 2.0 three years after release.
 
@@ -35,7 +35,7 @@ Browser ──> app.example.com (your reverse proxy: HTTPS, HSTS)
 
 ## Status
 
-- Version 0.4.0. Auth-Core runs in production in Toviq. One author.
+- Version 0.5.0. Auth-Core runs in production in Toviq. One author.
 - There has been no external audit yet. What the design defends against, and the risks that are accepted, are in the [threat model](docs/security/threat-model.md) (STRIDE for each element).
 - The features have end-to-end suites that run against a real stack; see [Develop it](#develop-it) for the scripts.
 - Runbooks: [deployment and upgrading](docs/deployment/vps.md), [backup](docs/operations/backup.md), [key rotation](docs/operations/key-rotation.md).

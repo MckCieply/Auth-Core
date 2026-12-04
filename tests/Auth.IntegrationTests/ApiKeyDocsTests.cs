@@ -145,13 +145,13 @@ public sealed class ApiKeyDocsTests
     }
 
     [Fact]
-    public void The_changelog_names_the_four_audit_kinds_under_unreleased()   // spec 0020 → Documents (D27)
+    public void The_changelog_names_the_four_audit_kinds_under_0_5_0()   // spec 0020 → Documents (D27)
     {
         var changelog = Read("CHANGELOG.md");
-        var unreleased = Section(changelog, "## Unreleased");
+        var release = Section(changelog, "## 0.5.0 - 2026-12-04");
 
-        Assert.All(Kinds, kind => Assert.Contains($"`{kind}`", unreleased, StringComparison.Ordinal));
-        Assert.True(changelog.IndexOf("\n## Unreleased\n", StringComparison.Ordinal) < changelog.IndexOf("\n## 0.4.0 - ", StringComparison.Ordinal));
+        Assert.All(Kinds, kind => Assert.Contains($"`{kind}`", release, StringComparison.Ordinal));
+        Assert.True(changelog.IndexOf("\n## 0.5.0 - ", StringComparison.Ordinal) < changelog.IndexOf("\n## 0.4.0 - ", StringComparison.Ordinal));
     }
 
     [Fact]

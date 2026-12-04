@@ -1,4 +1,5 @@
 {
+  "0.5.0": "Klucze API dla programów: operator wydaje klucz dla jednej firmy z wiersza poleceń administratora, a backend aplikacji przyjmuje go na wybranych przez siebie trasach, obok logowania użytkowników. Funkcja jest wyłączona, dopóki aplikacja nie włączy jej w swoim manifeście.",
   "0.4.0": "Logowanie przez GitHub. Użytkownik może też dodawać do konta kolejne sposoby logowania, odłączać je i zmieniać hasło.",
   "0.3.0": "Jedno konto może należeć do kilku firm, a przełączanie między nimi nie wymaga ponownego logowania. Użytkownik może założyć kolejną firmę, jeśli aplikacja na to pozwala, a przyjęcie zaproszenia nie usuwa go z pozostałych firm.",
   "0.2.0": "Firmy mogą rejestrować się same, osoby bez firmy mogą mieć konto prywatne, a do logowania doszły Google i Microsoft.",
