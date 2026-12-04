@@ -226,9 +226,10 @@ The checks, in this order:
 8. **The active-key bound.** The company already has 100 active keys (made by the CLI or the API):
    `409 {"error":"key_limit_reached"}` (Decision 7).
 9. Done: the row (`CreatedBy` the caller, `CreatedVia` `api`) and `api_key.created` are written in the same
-   transaction. The caller's account cannot be deleted while the company lock is held: a removal and a company deletion
-   take that lock, a self-deletion is refused to a company member (`403 company_member`), and the start-up cleanup
-   deletes only accounts without a space. So the foreign key of `CreatedBy` always finds the account. `ExpiresAt` is the creation time, to the second, plus `days` days, as for `create-key`. The answer:
+   transaction. Nothing deletes the caller's account meanwhile. A removal and a company deletion take the company lock,
+   which this transaction holds. A self-deletion of a company member is refused under the address lock
+   (`403 company_member`). The start-up cleanup deletes only accounts with no membership. So the foreign key of
+   `CreatedBy` always finds the account. `ExpiresAt` is the creation time, to the second, plus `days` days, as for `create-key`. The answer:
 
    ```json
    201 {"id": "k3v9q2m8x1c7d4f0", "key": "authcore_k3v9q2m8x1c7d4f0_Zr8f...", "label": "eval bot",
@@ -307,7 +308,7 @@ most 100 non-active keys (Decision 7).
 With keys off: unchanged from 0.5.0. With keys on, three operations under the company group, tagged `API keys`, each
 with `ProducesGuarded()`: the list (`200`); the creation (`ReadsJson` of its request, `201`, `400` with
 `invalid_request`, `invalid_label`, `invalid_permissions`, `invalid_lifetime`, `401 session_required`, `403` with
-`confirmation_required` and `permission_not_held`, `409 key_limit_reached`; `ReadsRefreshCookie` for the session of this
+`confirmation_required` and `permission_not_held`, `404 not_found`, `409 key_limit_reached`; `ReadsRefreshCookie` for the session of this
 device); the revocation (`204`, `404 not_found`). The `429 too_many_requests` is covered as on every other endpoint, by
 the document's description; with keys on, that description's list of built-in permissions names `keys:manage` too. The
 counts pinned by `OpenApiHardeningTests` stay 0.5.0's for the off case, and the on case is pinned too (criterion 4).
@@ -582,7 +583,7 @@ Documents and release
     a round trip at every key, while a script can already drive a silent round trip at a provider that asks for no
     fresh sign-in, residual risk 71).
 17. **For a key pasted into the revocation path, the promise not to log it holds under the shipped log
-    configuration.** Auth-Core's own code never logs it. ASP.NET Core's request lines carry the path, and
+    configuration.** (owner decision, 2026-12-04) Auth-Core's own code never logs it. ASP.NET Core's request lines carry the path, and
     `appsettings.json` keeps `Microsoft.AspNetCore` at `Warning`, which turns them off. Rejected: a log floor or a
     redaction of the framework's request line in code. It would override a level an operator lowered to debug, and it
     is new code outside the three endpoints for a mistake the person repairs by revoking the key. The proxy's access
