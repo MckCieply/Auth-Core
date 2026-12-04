@@ -90,6 +90,13 @@ stays off (the default; nothing changes for you). See "Self-service sign-up" in 
 `AUTH_GOOGLE_CLIENT_ID`, `AUTH_GOOGLE_CLIENT_SECRET`, `AUTH_MICROSOFT_CLIENT_ID`, `AUTH_MICROSOFT_CLIENT_SECRET`, `AUTH_MICROSOFT_CLIENT_SECRET_EXPIRES`, `AUTH_GITHUB_CLIENT_ID`, `AUTH_GITHUB_CLIENT_SECRET`)
 stay blank unless you turn on sign-in with a provider: see "Sign-in with Google, Microsoft and GitHub" in step 7. (spec 0012 adds the two GitHub variables.)
 
+**API keys (optional, spec 0020).** `AUTH_API_KEYS_VERIFIER_SECRET` is the secret your product backend presents when it asks Auth-Core about an
+API key: generate it with `openssl rand -base64 48` and give your backend the same value. Leave it blank while your manifest has no
+`api_keys` block. With keys on and no valid value (at least 32 characters, 16 different ones, printable, no spaces) `/auth/health` says
+`Degraded` and every verification answers `503`. `AUTH_API_KEYS_REFUSALS_PER_MINUTE` is how many refused keys one end-client address may
+present a minute (blank means 10; a whole number from 1 to 10000; any other value stops the start and the log names the setting). See
+"API keys for programs" in step 7.
+
 `AUTH_MEM_LIMIT` is the memory ceiling of the `auth` container (`512m` when blank; Docker's units, `1g`). The .NET garbage collector reads the ceiling and keeps its heap under 75% of it, so no other setting is needed; the ceiling covers swap too (the file sets `memswap_limit` to the same value), and a container that goes over is killed (exit code 137) and restarted by Docker (`docker events --filter event=oom`, or the kernel log, shows the kill). Keep some room above what the service needs: the health check starts a second, short .NET process inside the same ceiling. Raise it if the kills happen. To change the 75% share, add `DOTNET_GCHeapHardLimitPercent` to the `environment:` of the `auth` service; it is an optional knob and the file does not set it. Its value is read as **hexadecimal**: `32` means 50%, `4B` means 75%.
 
 ### Who may tell Auth-Core the client address
@@ -265,6 +272,21 @@ keys or the return address is not offered, the start logs a warning naming the m
 access logs of `/auth/providers/*/start` and `/auth/providers/*/callback` off, or scrub their query strings: they hold an invitation token, a
 code and a state.
 
+### API keys for programs (optional)
+
+Off unless your manifest has `api_keys:` with `enabled: true` (spec 0020); it needs `AUTH_API_KEYS_VERIFIER_SECRET` (step 4). A key lets a
+company's program call your backend; you issue it for one company, with the permissions it needs and an expiry:
+
+```bash
+$C run --rm -T --no-deps auth admin create-key --org <id> --label "nightly import" --permissions notes:read --days 90   # prints the key once
+$C run --rm -T --no-deps auth admin list-keys --org <id>
+$C run --rm -T --no-deps auth admin revoke-key --key <key id>
+```
+
+Always with `--rm`: a stopped container keeps the printed key in its log. Handing the key over, what your backend sees, the 30-second
+revocation delay and the regex for a secret scanner are in [`api-keys.md`](../operations/api-keys.md).
+
+
 ## 8. Check it
 
 ```bash
@@ -291,6 +313,7 @@ something is wrong". Then sign in through your frontend and call one product end
   with `Retry-After`. An office behind one NAT shares them: raise `AUTH_RATE_LIMIT_LOGIN` for it. A person who fails ten times is locked for a minute or more
   (`429 too_many_attempts`).
 - **Companies per account.** `AUTH_MAX_COMPANIES_PER_ACCOUNT` (setting `Auth:Tenancy:MaxCompaniesPerAccount`) is how many companies an account may belong to before it can create another (joined ones count too); a whole number from 1 to 1000, blank means 20. Any other value stops the start and the log names the setting.
+- **API keys** (when on): issue, list and revoke them as in [`api-keys.md`](../operations/api-keys.md). A revoked key stops at your backend within 30 seconds; the audit rows `api_key.*` show every key's life.
 - **Backups.** A nightly dump and a restore that you have tried: [`docs/operations/backup.md`](../operations/backup.md).
 - **The audit log** is the table `audit_events`, kept 90 days by default (`AUTH_AUDIT_RETENTION_DAYS`) and read with SQL: the queries are in the backup runbook.
 - **The health check.** The `auth` container has one: `docker compose ps` shows `healthy` after 30 to 60 seconds. The image has no shell and no curl, so the check runs the binary with `--health-probe` (`dotnet Auth.Server.dll --health-probe`): one request to `/auth/health` on the container's own loopback address and port, exit code 0 for a `2xx` (`200`). It is liveness only: `Degraded` (see step 5) still passes, and a database that is down does not show in it (a login does; step 5). `unhealthy` therefore means the process does not answer; Docker only marks it, and `$C logs auth` says why.

@@ -37,6 +37,7 @@ DOCUMENTS = [
     "docs/operations/backup.md",
     "docs/operations/key-rotation.md",
     "docs/operations/microsoft-secret.md",
+    "docs/operations/api-keys.md",
     "docs/deployment/provider-keys.md",
     "clients/python/README.md",
 ]

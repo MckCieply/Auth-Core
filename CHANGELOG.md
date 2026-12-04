@@ -3,6 +3,40 @@
 All notable changes to Auth-Core. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are those of the tags
 (`v0.4.0` for the service and its image; `python-v0.1.1` for the Python package in `clients/python/`).
 
+## Unreleased
+
+API keys for programs ([spec 0020](docs/superpowers/specs/0020-api-keys-for-programs.md)): a company's script, job or MCP client calls a product
+backend with a long-lived key that the operator issues from the CLI, and the backend asks Auth-Core whether the key is active
+([ADR 0005](docs/adr/0005-api-keys-verified-by-introspection.md)). Off unless the manifest turns it on; off, the service answers as 0.4.0.
+
+### Added
+
+- The manifest block `api_keys` (`enabled`, and `max_lifetime_days`: 90 when absent, at most 365).
+- The CLI commands `create-key`, `revoke-key` and `list-keys`. `create-key` prints the key once; Auth-Core stores only its SHA-256.
+  [`docs/operations/api-keys.md`](docs/operations/api-keys.md) is the operator's page.
+- `POST /auth/keys/verify` for product backends, with the header `Auth-Core-Verifier`, mapped only while the feature is on. A refusal limit
+  per end-client address, reserved before any lookup.
+- The settings `Auth:ApiKeys:VerifierSecret` (`AUTH_API_KEYS_VERIFIER_SECRET`) and `Auth:ApiKeys:RefusalsPerMinute`
+  (`AUTH_API_KEYS_REFUSALS_PER_MINUTE`, 10 when blank). With keys on and no valid verifier secret, `/auth/health` says `Degraded`.
+- Four audit kinds, 37 in all: `api_key.created`, `api_key.revoked`, `api_key.expired` and `api_key.verification_refused`.
+- A gitleaks rule for the keys in `.gitleaks.toml`, on top of the default rules; `scripts/secret-scan.sh` uses it and first checks that it
+  finds a planted key.
+- The Python package: `require_permission(..., allow_keys=True)`, `current_caller`, the `Principal` fields `kind`, `key_id` and `expires_at`
+  with `is_key`, and the `AuthCore` arguments `key_verify_url`, `key_verifier_secret`, `key_cache` and `key_refusals_per_minute`. It ships
+  with the next `python-v` tag.
+- The notes sample takes keys on its three note routes; `scripts/e2e-api-keys.sh` runs the whole sequence on its stack.
+
+### Changed
+
+- The development compose files require `AUTH_API_KEYS_VERIFIER_SECRET`: copy the new lines of `.env.example` into your `.env`. The
+  production compose file passes both settings as optional.
+
+### Fixed
+
+- The OpenAPI description named no scheme in the security requirement of the guarded operations (`[{}]`); they now name `Bearer`.
+- `scripts/dev-keys.sh` works in Git Bash on Windows: the certificate subject is no longer turned into a Windows path.
+
+
 ## 0.4.0 - 2026-11-24
 
 GitHub, and managing one's own logins ([spec 0012](docs/superpowers/specs/0012-github-and-managing-logins.md)): "Continue with GitHub", and a

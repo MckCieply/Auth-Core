@@ -91,3 +91,154 @@ undo once a release carries them.
 - **Rejected:** a shared "unknown" partition (ten wrong keys would lock out every such client); falling back to the
   backend's address (the same lockout at Auth-Core).
 - **Undo:** a later release can choose a partition; nothing stored depends on it.
+
+### D14. Key permissions are stored as text[] (plan 0020, D7)
+
+- **Chosen:** `ApiKeys.Permissions` is a `text[]` column, as `CompanyRoles.Permissions` already is.
+- **Rejected:** `jsonb` (a second way of storing the same kind of list).
+- **Why:** one storage form for permission lists; the verification filters the names by the manifest's catalog in code.
+- **Undo:** a migration that converts the column; nothing outside the key store reads it.
+
+### D15. A malformed company id is not_found (plan 0020, D12)
+
+- **Chosen:** `create-key` and `list-keys` answer `not_found` for an `--org` that is not a Guid, as for an unknown one.
+- **Rejected:** a usage error (exit `2`).
+- **Why:** the spec lists `not_found` as the answer for every company that cannot have keys; the operator learns the same thing.
+- **Undo:** a new refusal code; scripts that read `not_found` would need to know it.
+
+### D16. The refusal limit is a new limiter that reserves and refunds (plan 0020, D15)
+
+- **Chosen:** `ReservingLimiter`, the shape of `SlidingWindowLimiter` (six ten-second segments, the 200,000-partition cap) with a refund of
+  the slot when the key is active; `SlidingWindowLimiter` is not changed.
+- **Rejected:** adding a refund to `SlidingWindowLimiter` (every per-IP policy of spec 0008 would run new code).
+- **Why:** the spec's step 6 reserves before the lookup and gives back on success; spec 0008's limits must stay as they are.
+- **Undo:** merge the two later; both are in-memory.
+
+### D17. How client_ip is read and sent (plan 0020, D16 and D32)
+
+- **Chosen:** Auth-Core accepts a dotted-quad IPv4 address or an IPv6 address with an optional zone, which it drops; an IPv4-mapped address
+  counts as its IPv4 address. The package sends the canonical text of the parsed address.
+- **Rejected:** taking any text `IPAddress.TryParse` accepts (it reads `1` or `0x7f.1` as addresses).
+- **Why:** one address must fall in one partition whatever its spelling.
+- **Undo:** widen the parser; the partitions would change for the new spellings only.
+
+### D18. The verification endpoint is mapped only when keys are on at start (plan 0020, D17)
+
+- **Chosen:** the route exists only when the manifest active at start turns keys on.
+- **Rejected:** a mapped endpoint that answers like an unmapped path when off.
+- **Why:** off is then an unmapped path in every respect (status, headers, body, policy, OpenAPI), which criterion 19 asks for.
+- **Undo:** map it always and imitate the unmapped answer; the test of criterion 19 would guard it.
+
+### D19. The expiry recorder runs whatever the switch says (plan 0020, D23)
+
+- **Chosen:** the recorder writes `api_key.expired` with the feature off too.
+- **Rejected:** stopping it while keys are off.
+- **Why:** keys can be listed and revoked while off, and the operator's trail of expiries stays complete.
+- **Undo:** check the switch in the pass.
+
+### D20. The changelog says Unreleased, and the package version waits for its tag (plan 0020, D27 and D39)
+
+- **Chosen:** the entry is under `## Unreleased`; `__version__` stays `0.1.1` in this branch.
+- **Rejected:** writing `0.5.0` and bumping the versions before the release.
+- **Why:** the release renames the heading and bumps the versions with the tags, as earlier releases did.
+- **Undo:** none needed; the release does it.
+
+### D21. How the package treats a few edge cases (plan 0020, D31, D33, D34, D35 and D36)
+
+- **Chosen:** Starlette's test client (`"testclient"`) counts as no address (`503`); the package's refusal limit is checked before its cache;
+  a request waiting on another request's call that was limited tries again, at most three times; a `Retry-After` is held between 1 and 60
+  seconds; an answer whose `key_id` is not the key's own id is not the contract (`503`).
+- **Rejected:** a fixed test address; the cache before the limit; passing on another client's `429`.
+- **Why:** each keeps one client's limit from reaching another client, and a wrong answer from being used.
+- **Undo:** each is local to `_keys.py`.
+
+### D22. The package's new fields and its secret check (plan 0020, D37 and D38)
+
+- **Chosen:** the three new `Principal` fields are keyword-only and keep the positional order of 0.2.0; a verifier secret that cannot be
+  an HTTP header value is a `ValueError` that names the setting, never the value.
+- **Rejected:** appending positional fields; a check at the first call.
+- **Why:** code that builds a `Principal` by position keeps working; a bad secret fails at start.
+- **Undo:** none needed.
+
+### D23. The development verifier secret and the compose files (plan 0020, D40, D41 and D44)
+
+- **Chosen:** `.env.example` carries a development value that meets the rule; the development compose files require the variable, the
+  production one passes it as optional; every test host gets a valid secret by default.
+- **Rejected:** a script that writes `.env` (none exists); an optional variable in development (an old `.env` would give a `Degraded` stack
+  silently).
+- **Why:** a copied `.env` gives a healthy stack; a product with keys off needs no secret in production.
+- **Undo:** change `:?` to `:-` in the two development compose files.
+
+### D24. The notes sample trusts the proxy's one address for client addresses (plan 0020, Task 11)
+
+- **Chosen:** uvicorn runs with `--proxy-headers` and `FORWARDED_ALLOW_IPS` set to the proxy's address only.
+- **Rejected:** the proxy's whole network (the spec's wording): any other container on it could choose its client address.
+- **Why:** the refusal limit is per end-client address; only the proxy may say what it is.
+- **Undo:** widen `FORWARDED_ALLOW_IPS`.
+
+### D25. How the tests prove timing, secrets, the query string and expiry (plan 0020, D21, D30, D42 and D43)
+
+- **Chosen:** the timing test measures medians itself and pins `FixedTimeEquals` by reading the source; `AssertNoSecretsAsync` searches the
+  Guid and time columns for texts of 32 characters or more; the e2e script does not scan the notes service's own log for the query-string
+  key (uvicorn's access log records URLs); its expiry step moves a fresh key's expiry into the past in the database.
+- **Rejected:** a hasher-count test like `LoginTimingTests` (no medians); searching short texts in Guid columns (they match by chance);
+  waiting a day for a key to expire.
+- **Why:** each proves the criterion it serves without flaky or day-long runs.
+- **Undo:** none needed; they are tests.
+
+### D26. The refusal limit stands apart from the per-IP limits (plan 0020, Task 4 and Task 5)
+
+- **Chosen:** the refusal limit applies even when `Auth:RateLimit` is off, because it belongs to the endpoint; its `rate_limit.hit` row
+  records the end client's address; a bad `Auth:ApiKeys:RefusalsPerMinute` stops the start.
+- **Rejected:** switching it off with the per-IP limits.
+- **Why:** the endpoint has no per-IP policy (spec, Decision 3), so this limit is its only bound.
+- **Undo:** read the switch in the handler.
+
+### D27. No log floor for OpenIddict's validation (plan 0020, D27 not applied)
+
+- **Chosen:** no logging rule in `Program.cs`. `ApiKeyLogTests` turns every category up to Trace and finds no key in any log line,
+  so OpenIddict 7 does not log the bearer value it cannot read.
+- **Rejected:** the plan's conditional floor at Information for `OpenIddict.Validation.OpenIddictValidationDispatcher` (it was to be
+  added only if that test found a key in the log).
+- **Why:** a rule with nothing to stop would hide useful lines.
+- **Undo:** none needed; if a later OpenIddict version logs the value, `ApiKeyLogTests` turns red and the floor is added then.
+
+### D28. Older throw-away test passwords are listed in .gitleaksignore
+
+- **Chosen:** 13 entries from specs 0012 and 0017, found when the secret scan first ran over the whole history, are listed in
+  `.gitleaksignore` under one comment.
+- **Rejected:** rewriting history (the repository is public and the commits are merged).
+- **Why:** they are throw-away test passwords, not secrets of any system; the fingerprint form `file:rule:line` matches in every commit.
+- **Undo:** delete the lines.
+
+### D29. The expiry recorder runs every minute also while the feature is off
+
+- **Chosen:** the recorder keeps its once-a-minute pass with the feature off (D19 above, kept over a conflicting implementer brief).
+- **Rejected:** stopping it while keys are off.
+- **Why:** a key issued while the feature was on and then switched off still gets its `api_key.expired` row.
+- **Undo:** check the switch in the pass.
+
+### D30. Timing is guarded by two tests
+
+- **Chosen:** a coarse timing test (`ApiKeyTimingTests`, medians within a factor of 2) plus a source scan of the fixed-time comparisons,
+  among them the dummy hash's. The timing test only catches a large skip; the dummy hash is what keeps an unknown or malformed key on the
+  same path as a known one, and the scan guards that it stays.
+- **Rejected:** a tight statistical timing test (flaky on shared CI machines).
+- **Why:** a test that fails by chance on a busy machine is switched off sooner or later; a coarse one plus a scan stays on.
+- **Undo:** none needed; they are tests.
+
+### D31. scripts/dev-keys.sh keeps the certificate subject in Git Bash
+
+- **Chosen:** the script sets `MSYS2_ARG_CONV_EXCL="/CN="` so that Git Bash does not turn the certificate subject into a Windows path
+  (commit 898a508).
+- **Rejected:** `MSYS_NO_PATHCONV=1`: it also stops the conversion of the key paths, and openssl then cannot write them.
+- **Why:** the subject is the only argument that must stay as typed.
+- **Undo:** remove the line; the script then works on Linux and macOS only.
+
+### D32. The OpenAPI bearer requirement passes the host document
+
+- **Chosen:** the bearer requirement names its scheme and is built with the host document (commit 2d85b6a). Before, every guarded
+  operation was described as `[{}]`.
+- **Rejected:** leaving it as it was: the verifier scheme made the wrong description visible.
+- **Why:** found while adding the verifier scheme; fixed in this branch because a found problem is fixed now.
+- **Undo:** revert the commit; the document goes back to `[{}]` for every guarded operation.

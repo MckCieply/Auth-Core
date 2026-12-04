@@ -317,6 +317,87 @@ No permission is needed: a person may always delete their own data. Answer `204`
   legitimate interest of security, and backups until they are rotated ([threat model](../security/threat-model.md), "Account deletion and
   personal data"). Your product deletes its own data.
 
+## API keys for programs (spec 0020)
+
+A company's program (a script, a job, an MCP client) can call your API with an API key instead of a person's token, on
+the routes you choose. The key comes from the operator ([`api-keys.md`](../operations/api-keys.md)); Auth-Core must have
+keys turned on in its manifest. Your backend asks Auth-Core about each key it has not seen in the last 30 seconds
+([ADR 0005](../adr/0005-api-keys-verified-by-introspection.md)); people's tokens are still checked offline.
+
+**Configure.** Give the package the verifier secret (the value of Auth-Core's `AUTH_API_KEYS_VERIFIER_SECRET`) and
+Auth-Core's internal address:
+
+```python
+auth = AuthCore(
+    issuer=os.environ["AUTH_ISSUER"],
+    audience=os.environ["AUTH_AUDIENCE"],
+    key_verify_url=os.environ.get("AUTH_KEY_VERIFY_URL") or None,    # http://auth:8080/auth/keys/verify in compose
+    key_verifier_secret=os.environ.get("AUTH_API_KEYS_VERIFIER_SECRET") or None,
+)
+```
+
+Without `key_verifier_secret` no key is accepted anywhere. `key_verify_url` defaults to the issuer plus `/keys/verify`
+(through the proxy); prefer the internal address. A `key_verify_url` without the secret is a `ValueError` when the
+object is made, so a half configuration fails at start. `key_refusals_per_minute` (10) is the package's own refusal
+limit per client address.
+
+**Accept keys on a route** with `allow_keys=True`; every other route refuses a key with the `401` of a malformed token
+and does not ask Auth-Core:
+
+```python
+@app.get("/api/notes")
+def list_notes(caller: Principal = Depends(auth.require_permission("notes:read", allow_keys=True))):
+    with Session(engine) as session:
+        return session.scalars(select(Note).where(Note.org_id == uuid.UUID(caller.org_id))).all()
+```
+
+`auth.current_caller` is the dependency without a permission (a person or a key); `auth.current_user` stays people
+only. For a key, `caller.is_key` is true, `caller.sub` and `caller.key_id` are the key id, `caller.org_id` is its
+company, `caller.permissions` what the operator gave it (those still in the manifest), `caller.roles` is empty and
+`caller.expires_at` is the key's expiry. Filter by `org_id` exactly as for a person (step 5). Keep the routes that act
+for a person (deleting one's own data, deleting the company) on `current_user` or without `allow_keys`.
+
+What the client gets:
+
+| Case | Answer |
+| --- | --- |
+| A key that is malformed, unknown, revoked or expired | `401`, empty body, `WWW-Authenticate: Bearer`: the answer of an invalid token |
+| A key without the route's permission | `403 {"error":"forbidden"}` |
+| Too many refused keys from one client address | `429 {"error":"too_many_requests"}` with `Retry-After` |
+| Auth-Core down, a wrong verifier secret, an answer that is not the contract, or a request with no client address | `503 {"error":"auth_unavailable"}` |
+
+**The delay.** An answer is reused for at most `cache_for` seconds (30 at most), counted from the moment the package
+asked, and never past the key's expiry or while Auth-Core is down. So a revoked key is refused within 30 seconds, and
+an expired one at its expiry. The cache holds at most 10,000 answers, keyed by the key's SHA-256; no key is logged.
+
+**The client address behind the proxy.** The package sends Auth-Core the request's client address as `client_ip`, and
+Auth-Core counts refused keys per end client by it. Behind the proxy that address must be the end client's: run uvicorn
+with `--proxy-headers` and set `FORWARDED_ALLOW_IPS` to **the proxy's address only** (the sample's `compose.yml` does).
+Without the headers every client shares the proxy's address, and one client's ten wrong keys lock out all the others for
+a minute; with `*` or a whole subnet any container could choose its own address. A request with no client address at
+all is refused for keys with `503`.
+
+**An MCP client** or any other program sends the key in one fixed header, `Authorization: Bearer <key>`, on every
+request. Never in a URL: the package reads the header only (`?access_token=` is ignored and the request is a `401`),
+and a URL lands in access logs.
+
+**Testing.** Inject a cache with your own clock (`key_cache=KeyCache(clock=...)`) and point `key_verify_url` at a fake
+endpoint on `127.0.0.1` that answers the contract below (the sample's `tests/conftest.py` has one, `VerifyStandIn`).
+Starlette's `TestClient` reports no client address unless you give one: `TestClient(app, client=("203.0.113.5", 50000))`.
+
+**Another language.** Your backend does what the package does:
+
+1. Take the key from `Authorization: Bearer` only; it must match `^authcore_[a-z0-9]{16}_[A-Za-z0-9]{43}$`, else `401`
+   without a call.
+2. Look in your cache, keyed by a hash of the key, never the key.
+3. Count refusals per client address (IPv4 address, IPv6 `/64`) and answer `429` past 10 a minute without a call.
+4. `POST` to the verify address with the header `Auth-Core-Verifier: <secret>` and the JSON body
+   `{"key": "<key>", "client_ip": "<the end client's address>"}`, no redirects, a short deadline.
+5. `200 {"active": true, "key_id", "org_id", "permissions", "expires_at", "cache_for"}`: use it, and reuse it for at
+   most `cache_for` seconds counted from when you sent the request. `200 {"active": false}`: `401`, not cached. `429`:
+   pass it on with its `Retry-After`. `401 invalid_verifier`, `503` or anything else: `503`, and log the setting, never
+   the secret.
+
 ## Check that it works
 
 With a clean stack, [`scripts/e2e-notes.sh`](../../scripts/e2e-notes.sh) starts the sample's stack and drives it through
