@@ -1472,7 +1472,7 @@ dotnet test tests/Auth.IntegrationTests --no-build -- --filter-class "*ApiKeyFor
   `src/Auth.Server/Tenancy/TenancyServices.cs`, `src/Auth.Server/Audit/AuditKinds.cs`,
   `src/Auth.Server/Audit/AuditEntry.cs`, `src/Auth.Server/Audit/AuditLog.cs`; the count pins in
   `tests/Auth.IntegrationTests/AuditProviderFlowsTests.cs` (line 40), `AuditSettingsFlowsTests.cs` (line 60),
-  `OrgCreateTests.cs` (line 134); `AdminCliTests.cs` only if its usage assertion names the command list (it asserts
+  `OrgCreateTests.cs` (line 134); the ordered kind list in `AuditTableTests.cs` (line 91); `AdminCliTests.cs` only if its usage assertion names the command list (it asserts
   `usage: auth-server admin`, which stays)
 - Test: `tests/Auth.IntegrationTests/ApiKeyCliTests.cs`, `ApiKeyCliRefusalTests.cs`, additions to
   `AdminArgumentsTests.cs` (new methods only)
@@ -2298,12 +2298,36 @@ The three count pins (each test asserts the size of `AuditKinds.All`): change `3
 `// 37 since spec 0020 (four api_key kinds)` on the line. Read each line first: if it asserts something other than the
 count of kinds, stop and report.
 
+`tests/Auth.IntegrationTests/AuditTableTests.cs:91` pins the ordered list of every kind. Rename the method and append
+the four kinds, in the order of `AuditKinds.All`:
+
+```csharp
+// old
+    public void The_kinds_are_the_thirty_three_of_the_contract()   // spec 0011, criterion 28; spec 0012, criterion 25; spec 0015: org.switched
+// new
+    public void The_kinds_are_the_thirty_seven_of_the_contract()   // spec 0011, criterion 28; spec 0012, criterion 25; spec 0015: org.switched; spec 0020: api_key.*
+```
+
+```csharp
+// old
+                "org.switched",
+            ],
+            AuditKinds.All);
+// new
+                "org.switched",
+                "api_key.created", "api_key.revoked", "api_key.expired", "api_key.verification_refused",
+            ],
+            AuditKinds.All);
+```
+
+If a count pin's test name says "thirty_three", rename it to "thirty_seven" in the same edit.
+
 - [ ] **Step 4: Run**
 
 ```
 dotnet build Auth-Core.slnx -warnaserror -v q -nologo -maxcpucount:2
 dotnet test tests/Auth.IntegrationTests --no-build -- --filter-class "*ApiKeyCliTests" --filter-class "*ApiKeyCliRefusalTests" --filter-class "*AdminArgumentsTests" --filter-class "*AdminCliTests" -maxThreads 2
-dotnet test tests/Auth.IntegrationTests --no-build -- --filter-class "*AuditProviderFlowsTests" --filter-class "*AuditSettingsFlowsTests" --filter-class "*OrgCreateTests" --filter-class "*AuditLogTests" --filter-class "*AuditClientAddressTests" -maxThreads 2
+dotnet test tests/Auth.IntegrationTests --no-build -- --filter-class "*AuditProviderFlowsTests" --filter-class "*AuditSettingsFlowsTests" --filter-class "*OrgCreateTests" --filter-class "*AuditTableTests" --filter-class "*AuditLogTests" --filter-class "*AuditClientAddressTests" -maxThreads 2
 ```
 
 - [ ] **Step 5: Hand back** uncommitted, with the unicode scan. Proposed subject:
@@ -3715,6 +3739,7 @@ using Auth.Server.Api;
 using Auth.Server.Audit;
 using Auth.Server.Network;
 using Auth.Server.RateLimiting;
+using Auth.Server.Requests;
 using Auth.Server.Tenancy;
 
 namespace Auth.Server.ApiKeys;
@@ -7485,7 +7510,7 @@ Teeth (make each change once, see red, undo):
   file passes it as optional (`:-`), as it passes every provider secret: a product whose manifest has keys off needs
   none.
 - **D44.** `AuthAppFactory` gives every test host a fresh valid verifier secret by default (Task 1 is written that way):
-  the shipped manifests now turn keys on, and `ShippedConfigurationTests` (lines 121 and 188) assert `Healthy` for hosts
+  the shipped manifests now turn keys on, and `ShippedConfigurationTests` (every method there that asserts `Healthy`, e.g. `A_development_host_with_the_notes_manifest_and_the_overlay_offers_the_three_providers_and_is_healthy` and `A_host_with_the_shipped_manifest_and_the_development_address_has_sign_up_on_and_is_healthy`) assert `Healthy` for hosts
   built on them. Those tests stay unchanged and green, as criterion 19 asks. The tests of a missing or weak secret set
   it explicitly (`ApiKeyFeatureTests`, Task 1).
 - The sample passes the two settings to `AuthCore` as they are: a verify URL without a secret is a `ValueError` at start
@@ -8151,7 +8176,7 @@ bash -n scripts/e2e-prod.sh
 ```
 
 Expected: the sample's suite green (109 before, plus the new tests); every listed C# class green, with the two
-`ShippedConfigurationTests` hosts (lines 121 and 188) `Healthy` and unchanged; no CR in the LF files and no bare LF in
+`ShippedConfigurationTests` hosts (every method that asserts `Healthy`) `Healthy` and unchanged; no CR in the LF files and no bare LF in
 the CRLF ones.
 
 - [ ] **Step 6: Secret scan.** Run `bash scripts/secret-scan.sh`. If it reports
