@@ -3,6 +3,12 @@
 All notable changes to Auth-Core. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are those of the tags
 (`v0.5.0` for the service and its image; `python-v0.2.0` for the Python package in `clients/python/`).
 
+## Unreleased
+
+### Fixed
+
+- The OpenAPI description named no scheme in the security requirement of the guarded operations (`[{}]`); they now name `Bearer`.
+
 ## 0.5.0 - 2026-12-04
 
 API keys for programs ([spec 0020](docs/superpowers/specs/0020-api-keys-for-programs.md)): a company's script, job or MCP client calls a product
