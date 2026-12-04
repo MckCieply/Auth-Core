@@ -17,7 +17,7 @@ The package is `auth-core-fastapi` (import name `auth_core_fastapi`). It is inst
 its only dependencies are FastAPI and `PyJWT[crypto]`. In your `requirements.txt` or `pyproject.toml`:
 
 ```
-auth-core-fastapi @ git+https://github.com/MckCieply/Auth-Core@python-v0.1.1#subdirectory=clients/python
+auth-core-fastapi @ git+https://github.com/MckCieply/Auth-Core@python-v0.2.0#subdirectory=clients/python
 ```
 
 Pin the tag: the package is versioned with the token contract. A git tag can be moved, so for production pin the install
@@ -132,7 +132,7 @@ accepted. A clock skew of 5 minutes is allowed, the same as Auth-Core allows its
 
 `org_kind` (spec 0010) may be absent: a token issued before spec 0010 is a company member's and reads as `"organization"`. When it is
 there it must be `"organization"` or `"personal"`; anything else is a `401`. `Principal.org_kind` is in the package released with `v0.2.0`;
-`python-v0.1.1` has no `org_kind`.
+`python-v0.1.1` has no `org_kind`; `python-v0.2.0` has it.
 
 A token is trusted for its lifetime (10 minutes, plus the skew). A member who is demoted or removed keeps what the token
 says at your endpoints until it expires; the next refresh gives the new permissions. Auth-Core's own company API reads the

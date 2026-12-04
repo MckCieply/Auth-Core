@@ -1,7 +1,7 @@
 # Changelog
 
 All notable changes to Auth-Core. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are those of the tags
-(`v0.5.0` for the service and its image; `python-v0.1.1` for the Python package in `clients/python/`).
+(`v0.5.0` for the service and its image; `python-v0.2.0` for the Python package in `clients/python/`).
 
 ## 0.5.0 - 2026-12-04
 
@@ -23,7 +23,7 @@ backend with a long-lived key that the operator issues from the CLI, and the bac
   finds a planted key.
 - The Python package: `require_permission(..., allow_keys=True)`, `current_caller`, the `Principal` fields `kind`, `key_id` and `expires_at`
   with `is_key`, and the `AuthCore` arguments `key_verify_url`, `key_verifier_secret`, `key_cache` and `key_refusals_per_minute`. It ships
-  with the next `python-v` tag.
+  with `python-v0.2.0`.
 - The notes sample takes keys on its three note routes; `scripts/e2e-api-keys.sh` runs the whole sequence on its stack.
 
 ### Changed
@@ -301,6 +301,10 @@ The first release: the service, its image, a Python package for backends, an Ang
 
 See [`docs/security/threat-model.md`](docs/security/threat-model.md), "Residual risks". The main ones: a key change signs everyone out; many people behind one address share its
 rate limits; a company admin can delete the company; the audit log is not tamper-evident.
+
+## python-v0.2.0 - 2026-12-04
+
+`auth-core-fastapi` 0.2.0: API keys for programs ([spec 0020](docs/superpowers/specs/0020-api-keys-for-programs.md)). `require_permission(..., allow_keys=True)` also accepts an API key, checked with Auth-Core's `POST /auth/keys/verify` (a cache, one request in flight per key, and a limit on refusals); `current_caller` returns who called, a person or a key. `Principal` gains `kind`, `key_id`, `expires_at` and `is_key`. `AuthCore` takes `key_verify_url`, `key_verifier_secret`, `key_cache` and `key_refusals_per_minute`. Also in this release: `Principal.org_kind`, `"personal"` or `"organization"` ([spec 0010](docs/superpowers/specs/0010-private-accounts.md)). A route without `allow_keys=True` behaves as in 0.1.1. `python-v0.1.1` stays as it was published.
 
 ## python-v0.1.1 - 2026-02-24
 

@@ -16,6 +16,6 @@ from ._jwks import JwksCache
 from ._keys import KeyCache
 from ._principal import Principal
 
-__version__ = "0.1.1"
+__version__ = "0.2.0"
 
 __all__ = ["AuthCore", "AuthError", "JwksCache", "KeyCache", "Principal", "__version__"]
