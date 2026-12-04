@@ -2,6 +2,7 @@ using Auth.Infrastructure;
 using System.Text.Json;
 using Auth.Infrastructure.Persistence;
 using Auth.Server.Account;
+using Auth.Server.ApiKeys;
 using Auth.Server.Admin;
 using Auth.Server.Api;
 using Auth.Server.Audit;
@@ -56,6 +57,9 @@ builder.Services.AddSingleton(proxies);
 builder.Services.AddSingleton(RateLimitSettings.Load(builder.Configuration));
 builder.Services.AddSingleton(CompanyLimitSettings.Load(builder.Configuration));
 builder.Services.AddSingleton(AuditSettings.Load(builder.Configuration));
+// Spec 0020: the refusal limit of API keys is read at start, like the limits above; the verifier secret only while keys are on.
+builder.Services.AddSingleton(ApiKeySettings.Load(builder.Configuration));
+builder.Services.AddSingleton<ApiKeyFeature>();
 builder.Services.AddSingleton<SlidingWindowLimiter>();
 builder.Services.AddSingleton<RateLimitAudit>();
 // JSON property names are snake_case (spec 0005 → General rules). The bodies written before are unaffected: their
@@ -64,7 +68,8 @@ builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.P
 builder.Services.AddHealthChecks()
     .AddCheck<ManifestHealthCheck>("manifest")
     .AddCheck<SignupHealthCheck>("signup")
-    .AddCheck<ProviderHealthCheck>("providers");
+    .AddCheck<ProviderHealthCheck>("providers")
+    .AddCheck<ApiKeyHealthCheck>("api_keys");
 // Nothing of Auth-Core uses Data Protection, and the production container's file system is read-only: keys stay in memory.
 builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
 builder.Services.AddAuthOpenApi();
@@ -108,6 +113,8 @@ if (app.Configuration.GetValue<bool>("Auth:Database:MigrateOnStartup"))
 
 // Which manifest is active: the product's file, or the last valid one. Never a reason to stop.
 await app.Services.GetRequiredService<ManifestActivator>().ActivateAsync(app.Lifetime.ApplicationStopping);
+// Spec 0020: with keys on, a missing verifier secret is a warning at start, not at the first request.
+app.Services.GetRequiredService<ApiKeyFeature>().Start();
 
 // A manifest that asks for self-service sign-up without the completion address leaves it off: say so (spec 0009).
 app.Services.GetRequiredService<SignupGate>().WarnIfMissingAddress();

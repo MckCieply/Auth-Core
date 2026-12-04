@@ -1,5 +1,8 @@
+using System.Globalization;
+using System.Security.Cryptography;
 using Auth.Infrastructure.Identity;
 using Auth.Infrastructure.Persistence;
+using Auth.Server.ApiKeys;
 using Auth.Server.Audit;
 using Auth.Server.Email;
 using Auth.Server.Network;
@@ -111,6 +114,11 @@ public class AuthAppFactory : WebApplicationFactory<Program>
         _settings[ProxySettings.KnownProxiesKey] = "";
         // A variable of the machine cannot change how long a test host keeps its audit rows.
         _settings[AuditSettings.RetentionDaysKey] = "";
+        // Spec 0020: every test host gets a fresh valid verifier secret, the way the development compose always passes one,
+        // so a host whose manifest turns keys on (the shipped manifests do) stays healthy. A test of a missing or weak
+        // secret sets it with WithSetting. No machine variable gives a test host another refusal limit.
+        _settings[ApiKeySettings.VerifierSecretKey] = VerifierSecret;
+        _settings[ApiKeySettings.RefusalsPerMinuteKey] = "";
         // The list form of a variable of the machine (Auth__Proxy__KnownNetworks__0) adds children that the two keys above do not
         // cover: every such variable is pinned to blank as well.
         foreach (var (key, value) in ProxyEnvironment.PinnedBlankFromProcess())
@@ -212,6 +220,24 @@ public class AuthAppFactory : WebApplicationFactory<Program>
 
     /// <summary>Turns creating another company on (spec 0016): the manifest says <c>org_creation: self-service</c>. Call it before the host is built.</summary>
     public AuthAppFactory WithOrgCreation() => WithManifest(OrgCreationManifest);
+
+    /// <summary>The block that turns API keys on (spec 0020 → Manifest), with the default lifetime unless one is given.</summary>
+    public static string ApiKeysBlock(int? maxLifetimeDays = null) =>
+        "\napi_keys:\n  enabled: true\n"
+        + (maxLifetimeDays is { } days ? "  max_lifetime_days: " + days.ToString(CultureInfo.InvariantCulture) + "\n" : "");
+
+    /// <summary>The default manifest with API keys on.</summary>
+    public const string ApiKeysManifest = DefaultManifest + "\napi_keys:\n  enabled: true\n";
+
+    /// <summary>The verifier secret this host gets unless a test sets another: made at run time, so that no secret is written in a file.</summary>
+    public string VerifierSecret { get; } = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
+
+    /// <summary>Turns API keys on (spec 0020): the manifest's block, with <see cref="VerifierSecret"/> as the secret. Call it before the host is built.</summary>
+    public AuthAppFactory WithApiKeys(int? maxLifetimeDays = null)
+    {
+        WithManifest(DefaultManifest + ApiKeysBlock(maxLifetimeDays));
+        return WithSetting(ApiKeySettings.VerifierSecretKey, VerifierSecret);
+    }
 
     /// <summary>
     /// Turns private sign-up on (spec 0010) and, unless told otherwise, organization sign-up too: the manifest and the completion address.

@@ -74,7 +74,7 @@ public sealed class Manifest
     public Manifest(
         IReadOnlyList<string> permissions, IReadOnlyList<DefaultRole> defaultRoles, SignupMode signup = SignupMode.InviteOnly,
         bool privateSignup = false, IReadOnlyList<string>? privatePermissions = null, IReadOnlyList<string>? providers = null,
-        bool orgCreation = false)
+        bool orgCreation = false, ApiKeysOption? apiKeys = null)
     {
         ArgumentNullException.ThrowIfNull(permissions);
         ArgumentNullException.ThrowIfNull(defaultRoles);
@@ -86,6 +86,7 @@ public sealed class Manifest
         PrivatePermissions = privatePermissions ?? [];
         Providers = providers ?? [];
         OrgCreation = orgCreation;
+        ApiKeys = apiKeys is { Enabled: true } ? apiKeys : ApiKeysOption.Off;
         Catalog = new PermissionCatalog(permissions);
     }
 
@@ -123,6 +124,9 @@ public sealed class Manifest
     /// </summary>
     public bool OrgCreation { get; }
 
+    /// <summary>Whether companies' programs may use API keys, and their longest lifetime (spec 0020 → Manifest). Never null.</summary>
+    public ApiKeysOption ApiKeys { get; }
+
     public PermissionCatalog Catalog { get; }
 
     /// <summary>
@@ -147,7 +151,9 @@ public sealed class Manifest
             // Written only when there is one, so that the stored form of a manifest without providers is the one of slice 0010.
             Providers.Count > 0 ? [.. Providers] : null,
             // Written only when on, so that the stored form of a manifest without it is the one of slice 0011.
-            OrgCreation ? OrgCreationModes.SelfServiceName : null),
+            OrgCreation ? OrgCreationModes.SelfServiceName : null,
+            // Spec 0020: written only when on, so that the stored form of a manifest without keys is the one of 0.4.0.
+            ApiKeys.Enabled ? new StoredApiKeys(true, ApiKeys.MaxLifetimeDays) : null),
         StoredJson);
 
     /// <summary>
@@ -176,7 +182,8 @@ public sealed class Manifest
                 privateSignup,
                 stored.Private?.Permissions ?? [],
                 stored.Providers ?? [],   // a form stored before spec 0011 has no providers: none is listed
-                string.Equals(stored.OrgCreation, OrgCreationModes.SelfServiceName, StringComparison.Ordinal));   // before spec 0016: off
+                string.Equals(stored.OrgCreation, OrgCreationModes.SelfServiceName, StringComparison.Ordinal),   // before spec 0016: off
+                stored.ApiKeys is { Enabled: true } apiKeys ? new ApiKeysOption(true, apiKeys.MaxLifetimeDays) : null);   // before spec 0020: off
         }
         catch (JsonException)
         {
@@ -188,7 +195,9 @@ public sealed class Manifest
 
     private sealed record StoredPrivate(string? Signup, string[]? Permissions);
 
+    private sealed record StoredApiKeys(bool Enabled, int MaxLifetimeDays);
+
     private sealed record StoredManifest(
         string[] Permissions, StoredRole[] DefaultRoles, string? Signup = null, StoredPrivate? Private = null, string[]? Providers = null,
-        string? OrgCreation = null);
+        string? OrgCreation = null, StoredApiKeys? ApiKeys = null);
 }
