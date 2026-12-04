@@ -83,4 +83,18 @@ public sealed class ApiKeyShippedFilesTests(PostgresFixture postgres, KeyMateria
         Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("""{"active":false}""", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
+
+    [Fact]
+    public void The_api_key_script_runs_on_the_stack_of_the_notes_script()   // spec 0020 → End-to-end script
+    {
+        var script = File.ReadAllText(RepositoryFile("scripts/e2e-api-keys.sh"));
+
+        Assert.DoesNotContain("\r", script, StringComparison.Ordinal);
+        Assert.Contains(
+            "compose=(docker compose -f \"$root/deploy/docker-compose.yml\" -f \"$root/samples/notes-api/compose.yml\" -f \"$root/tests/Auth.FakeOidc/compose.yml\"",
+            script,
+            StringComparison.Ordinal);
+        Assert.Contains("export COMPOSE_PROJECT_NAME=\"${COMPOSE_PROJECT_NAME:-auth-core-notes}\"", script, StringComparison.Ordinal);
+        Assert.Contains("echo \"ALL PASS\"", script, StringComparison.Ordinal);
+    }
 }
