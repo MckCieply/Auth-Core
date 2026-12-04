@@ -26,7 +26,7 @@ def add(user: Principal = Depends(auth.require_permission("notes:write"))):
 Install it from the repository at a tag (it is not on PyPI):
 
 ```
-auth-core-fastapi @ git+https://github.com/MckCieply/Auth-Core@python-v0.1.1#subdirectory=clients/python
+auth-core-fastapi @ git+https://github.com/MckCieply/Auth-Core@python-v0.2.0#subdirectory=clients/python
 ```
 
 Needs Python 3.12, FastAPI 0.142 or newer and `PyJWT[crypto]` 2.15 or newer. The step-by-step guide, with the answers of the package

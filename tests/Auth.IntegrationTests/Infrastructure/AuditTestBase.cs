@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Auth.Infrastructure.Persistence;
 using Auth.Server.Audit;
@@ -39,7 +40,11 @@ public abstract class AuditTestBase : TenancyTestBase
 
     protected async Task<AuditEvent> SingleAsync(string kind) => Assert.Single(await AuditAsync(kind));
 
-    /// <summary>No password, token, link or other secret in any column of any row: the rows are searched for each of the texts.</summary>
+    /// <summary>
+    /// No password, token, link, key or other secret in any column of any row: the rows are searched for each of the texts. The six
+    /// columns that hold a Guid or an instant are searched for texts of 32 characters or more (a key, its secret part, its hash, the
+    /// verifier secret of spec 0020): a short text such as "abc" would be found in a random Guid's hex by chance.
+    /// </summary>
     protected async Task AssertNoSecretsAsync(params string[] secrets)
     {
         var rows = await AuditAsync();
@@ -49,10 +54,20 @@ public abstract class AuditTestBase : TenancyTestBase
             var text = string.Join(
                 '\n',
                 new[] { row.Kind, row.SubjectEmail, row.OrgName, row.ClientIp, row.Details }.Where(v => v is not null));
+            var values = string.Join(
+                '\n',
+                new Guid?[] { row.Id, row.ActorUserId, row.SubjectUserId, row.OrgId, row.TargetId }
+                    .Where(v => v is not null)
+                    .Select(v => v!.Value.ToString("D"))
+                    .Append(row.OccurredAt.ToString("O", CultureInfo.InvariantCulture)));
             foreach (var secret in secrets)
             {
                 Assert.False(string.IsNullOrEmpty(secret));
                 Assert.DoesNotContain(secret, text, StringComparison.Ordinal);
+                if (secret.Length >= 32)
+                {
+                    Assert.DoesNotContain(secret, values, StringComparison.Ordinal);
+                }
             }
         }
     }

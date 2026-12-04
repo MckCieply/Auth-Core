@@ -1,0 +1,13 @@
+# The configuration of the secret scan (scripts/secret-scan.sh passes it to gitleaks with --config).
+# The default rules of gitleaks stay on; spec 0020 adds one for Auth-Core's API keys, whose shape is fixed:
+# the prefix authcore_, a 16-character id, an underscore, a 43-character secret. A product's own scanner can use the same regex.
+title = "Auth-Core"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "authcore-api-key"
+description = "An Auth-Core API key (spec 0020)"
+regex = '''authcore_[a-z0-9]{16}_[A-Za-z0-9]{43}'''
+keywords = ["authcore_"]

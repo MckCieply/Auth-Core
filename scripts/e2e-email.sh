@@ -34,7 +34,7 @@
 #   docker compose -f deploy/docker-compose.yml --env-file .env down -v          # tear down
 #
 # Reads AUTH_DEV_SEED_EMAIL, AUTH_DEV_SEED_PASSWORD, AUTH_DEV_SEED_UNVERIFIED_EMAIL and
-# AUTH_DEV_SEED_UNVERIFIED_PASSWORD from the repo-root .env (parsed, never sourced).
+# AUTH_DEV_SEED_UNVERIFIED_PASSWORD from the repo-root .env (parsed, never sourced). The dev compose file it starts also requires AUTH_API_KEYS_VERIFIER_SECRET in .env (the line of .env.example); the script does not read it.
 # Needs: curl, python3 (standard library only), docker compose. Env: BASE_URL (default http://localhost:8080),
 # MAILPIT_URL (default http://localhost:8025). The links in the mails start with http://localhost:4200/verify and
 # http://localhost:4200/reset (appsettings.Development.json).

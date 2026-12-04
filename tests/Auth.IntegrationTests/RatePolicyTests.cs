@@ -1,3 +1,4 @@
+using Auth.Server.ApiKeys;
 using Auth.Server.RateLimiting;
 using Microsoft.AspNetCore.Http;
 
@@ -103,4 +104,18 @@ public sealed class RatePolicyTests
     [InlineData("DELETE")]
     public void PUT_and_DELETE_auth_orgs_are_general(string method) =>   // spec 0016: only the POST is limited
         Assert.Equal(RatePolicy.General, RatePolicies.Classify(method, new PathString("/auth/orgs")));
+
+    [Theory]
+    [InlineData("POST")]
+    [InlineData("GET")]
+    [InlineData("PUT")]
+    [InlineData("DELETE")]
+    public void With_the_feature_on_the_verify_path_has_no_policy(string method)   // spec 0020 -> Limits; criterion 14
+    {
+        Assert.Null(RatePolicies.Classify(method, new PathString(ApiKeyPaths.Verify), apiKeysOn: true));
+        Assert.Null(RatePolicies.Classify(method, new PathString("/AUTH/KEYS/VERIFY/"), apiKeysOn: true));
+        Assert.Equal(RatePolicy.General, RatePolicies.Classify(method, new PathString(ApiKeyPaths.Verify)));   // off: as any unmapped path
+        Assert.Equal(RatePolicy.Login, RatePolicies.Classify("POST", new PathString("/auth/login"), apiKeysOn: true));
+        Assert.Equal(RatePolicy.General, RatePolicies.Classify(method, new PathString("/auth/keys/verify/x"), apiKeysOn: true));
+    }
 }

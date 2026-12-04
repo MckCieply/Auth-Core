@@ -10,7 +10,8 @@ the caller's company. It checks Auth-Core's access tokens with the [`clients/pyt
 
 ```
 src/notes_api/app.py        the endpoints: GET/POST /api/notes, GET /api/notes/{id}, DELETE /api/me, GET /api/health
-src/notes_api/settings.py   AUTH_ISSUER, AUTH_AUDIENCE, AUTH_JWKS_URL (optional) and DATABASE_URL, read from the environment
+src/notes_api/settings.py   AUTH_ISSUER, AUTH_AUDIENCE, AUTH_JWKS_URL (optional), DATABASE_URL, and the API key settings
+                            AUTH_API_KEYS_VERIFIER_SECRET and AUTH_KEY_VERIFY_URL (optional), read from the environment
 src/notes_api/db.py         the table, and the migrations applied at startup
 auth.yaml                   the manifest: the permissions notes:read and notes:write, the default roles, sign-up, providers
 compose.yml, Caddyfile      the overlay for the development stack: this service, its database and a Caddy proxy on :8088
@@ -42,6 +43,16 @@ python -m venv .venv && . .venv/bin/activate        # on Windows in Git Bash: . 
 pip install -e "clients/python[test]" -r samples/notes-api/requirements.txt
 cd samples/notes-api && python -m pytest -q
 ```
+
+## API keys of programs
+
+The manifest turns API keys on (Auth-Core spec 0020). The operator issues a key for one company with
+`docker compose run --rm -T --no-deps auth admin create-key --org <company id> --label <text> --permissions notes:read --days 7`,
+and a program sends it as `Authorization: Bearer <key>`. `GET /api/notes`, `GET /api/notes/{id}` and `POST /api/notes`
+take it (`allow_keys=True`); a note added with a key records the key id as its `author_sub`. `DELETE /api/me` and
+`DELETE /api/org` are for people only and answer a key with `401`. The service reuses Auth-Core's answer about a key for
+at most 30 seconds, so a revoked key stops working within 30 seconds. `tests/test_api_keys.py` shows each case;
+`scripts/e2e-api-keys.sh` runs them on the stack.
 
 ## Multi-tenancy, step by step
 

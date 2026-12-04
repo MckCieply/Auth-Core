@@ -46,7 +46,7 @@
 # It needs the development seed's second company, which exists only after the seed ran with AUTH_DEV_SEED_SECOND_ORG_NAME set (the
 # default is "Beta"): a fresh stack, or a restart of the auth service (`docker compose ... restart auth`) after an earlier run of this
 # script, which removes SEED from that company. Reads AUTH_DEV_SEED_EMAIL, AUTH_DEV_SEED_PASSWORD and AUTH_DEV_SEED_SECOND_ORG_NAME from
-# the repo-root .env (parsed, never sourced). The operator command runs as `docker compose run --rm -T --no-deps auth admin ...`; the
+# the repo-root .env (parsed, never sourced). The dev compose file it starts also requires AUTH_API_KEYS_VERIFIER_SECRET in .env (the line of .env.example); the script does not read it. The operator command runs as `docker compose run --rm -T --no-deps auth admin ...`; the
 # audit log is read with `docker compose exec postgres psql`. Needs: curl, python3 (standard library only; E2E_PYTHON=<interpreter>
 # names another, for example E2E_PYTHON=C:/p6v/Scripts/python.exe), docker compose. Env: BASE_URL (default http://localhost:8080),
 # MAILPIT_URL (default http://localhost:8025; step 10).

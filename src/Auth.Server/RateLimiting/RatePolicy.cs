@@ -48,13 +48,21 @@ public static class RatePolicies
     /// <summary>
     /// The policy of a request, chosen by method and path (the path compared without regard to case or one trailing slash), or
     /// <see langword="null"/> for a request outside <c>/auth/</c>. Only a <c>POST</c> to the specific paths, and a <c>GET</c> of the start or the
-    /// callback of a provider round trip (spec 0011), is not "general".
+    /// callback of a provider round trip (spec 0011), is not "general". With <paramref name="apiKeysOn"/>, the verification path of spec 0020
+    /// is <see langword="null"/> too.
     /// </summary>
-    public static RatePolicy? Classify(string method, PathString path)
+    public static RatePolicy? Classify(string method, PathString path, bool apiKeysOn = false)
     {
         ArgumentNullException.ThrowIfNull(method);
 
         if (!path.StartsWithSegments("/auth", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        // Spec 0020 -> Limits: while the feature is on, the verification path has no per-IP policy, for every method (its caller is the
+        // product backend; its own two limits bound its work). While it is off, the path is classified as any unmapped path.
+        if (apiKeysOn && ApiKeys.ApiKeyPaths.IsVerify(path))
         {
             return null;
         }

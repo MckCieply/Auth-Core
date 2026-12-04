@@ -6,6 +6,7 @@ using YamlDotNet.Core;
 using YamlDotNet.Core.Events;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
+using YamlScalar = YamlDotNet.Core.Events.Scalar;
 
 namespace Auth.Server.Tenancy;
 
@@ -43,6 +44,11 @@ public static class ManifestParser
                 return Fail(structure);
             }
 
+            if (ApiKeysShapeError(yaml) is { } apiKeys)
+            {
+                return Fail(apiKeys);
+            }
+
             var document = Yaml.Deserialize<ManifestDocument?>(yaml);
             return document is null ? Fail("the file is empty") : Validate(document);
         }
@@ -75,6 +81,93 @@ public static class ManifestParser
 
         return documents > 1 ? "the file holds more than one document" : null;
     }
+
+    /// <summary>
+    /// Spec 0020 → Manifest: the block <c>api_keys</c> is checked on the events, because the deserializer would turn <c>'true'</c>
+    /// or <c>!!bool true</c> into the same text as a plain <c>true</c>. <c>enabled</c> is a plain, untagged <c>true</c> or
+    /// <c>false</c>; <c>max_lifetime_days</c> a plain whole number from 1 to 365 without a sign or a leading zero; no other key.
+    /// Any other shape of the whole file is left to the deserializer.
+    /// </summary>
+    private static string? ApiKeysShapeError(string yaml)
+    {
+        var parser = new Parser(new StringReader(yaml));
+        if (!parser.TryConsume<StreamStart>(out _) || !parser.TryConsume<DocumentStart>(out _) || !parser.TryConsume<MappingStart>(out _))
+        {
+            return null;
+        }
+
+        while (!parser.Accept<MappingEnd>(out _))
+        {
+            if (!parser.TryConsume<YamlScalar>(out var key))
+            {
+                return null;   // a key that is not text: the deserializer refuses the file
+            }
+
+            if (key.Value == "api_keys")
+            {
+                return ApiKeysBlockError(parser);
+            }
+
+            parser.SkipThisAndNestedEvents();
+        }
+
+        return null;
+    }
+
+    private static string? ApiKeysBlockError(IParser parser)
+    {
+        const string NotABlock = "api_keys must be a block with the key 'enabled'";
+        if (parser.TryConsume<YamlScalar>(out var empty))
+        {
+            // `api_keys:` and `api_keys: ~` hold no block, which is off.
+            return IsPlain(empty) && empty.Value is "" or "~" or "null" or "Null" or "NULL" ? null : NotABlock;
+        }
+
+        if (!parser.TryConsume<MappingStart>(out _))
+        {
+            return NotABlock;
+        }
+
+        var hasEnabled = false;
+        while (!parser.TryConsume<MappingEnd>(out _))
+        {
+            if (!parser.TryConsume<YamlScalar>(out var key))
+            {
+                return NotABlock;
+            }
+
+            switch (key.Value)
+            {
+                case "enabled":
+                    if (!parser.TryConsume<YamlScalar>(out var enabled) || !IsPlain(enabled) || enabled.Value is not ("true" or "false"))
+                    {
+                        return "api_keys.enabled must be true or false";
+                    }
+
+                    hasEnabled = true;
+                    break;
+                case "max_lifetime_days":
+                    if (!parser.TryConsume<YamlScalar>(out var days) || !IsPlain(days) || !IsLifetime(days.Value))
+                    {
+                        return $"api_keys.max_lifetime_days must be a whole number from 1 to {ApiKeysOption.LifetimeCeilingDays}";
+                    }
+
+                    break;
+                default:
+                    return $"api_keys holds the unknown key '{key.Value}'";
+            }
+        }
+
+        return hasEnabled ? null : "api_keys.enabled is missing";
+    }
+
+    private static bool IsPlain(YamlScalar scalar) => scalar.Style == ScalarStyle.Plain && scalar.Tag.IsEmpty;
+
+    private static bool IsLifetime(string text) =>
+        text.Length is >= 1 and <= 3
+        && text[0] is >= '1' and <= '9'
+        && text.All(char.IsAsciiDigit)
+        && int.Parse(text, CultureInfo.InvariantCulture) <= ApiKeysOption.LifetimeCeilingDays;
 
     private static ManifestParseResult Validate(ManifestDocument document)
     {
@@ -177,7 +270,15 @@ public static class ManifestParser
         }
 
         List<string> providers = [.. providersListed.Distinct(StringComparer.Ordinal)];
-        return new ManifestParseResult(new Manifest(permissions, defaults, signup, privateSignup, privatePermissions, providers, orgCreation), null);
+
+        // Spec 0020: the shape of the block was checked on the events (ApiKeysShapeError); only `true` turns keys on.
+        var apiKeys = document.ApiKeys is { Enabled: "true" } block
+            ? new ApiKeysOption(
+                true,
+                block.MaxLifetimeDays is { } days ? int.Parse(days, CultureInfo.InvariantCulture) : ApiKeysOption.DefaultMaxLifetimeDays)
+            : null;
+        return new ManifestParseResult(
+            new Manifest(permissions, defaults, signup, privateSignup, privatePermissions, providers, orgCreation, apiKeys), null);
     }
 
     private static ManifestParseResult Fail(string error) => new(null, Printable(error));
@@ -230,6 +331,9 @@ public static class ManifestParser
 
         // Ordered: the roles keep the order of the file, which the development seeder reads.
         public OrderedDictionary<string, List<string?>?>? DefaultRoles { get; set; }
+
+        // Spec 0020: the block `api_keys`, as texts; its shape is checked on the events first.
+        public ApiKeysDocument? ApiKeys { get; set; }
     }
 
     // The block `private` (spec 0010 → Manifest). The switch is a text, so that any value reaches the rule above.
@@ -238,5 +342,13 @@ public static class ManifestParser
         public string? Signup { get; set; }
 
         public List<string?>? Permissions { get; set; }
+    }
+
+    // The block `api_keys` (spec 0020 → Manifest).
+    internal sealed class ApiKeysDocument
+    {
+        public string? Enabled { get; set; }
+
+        public string? MaxLifetimeDays { get; set; }
     }
 }

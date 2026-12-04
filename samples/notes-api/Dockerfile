@@ -43,5 +43,7 @@ RUN useradd --system --uid 10001 --no-create-home notes
 USER notes
 
 EXPOSE 8000
-# The service applies its migrations at startup (src/notes_api/db.py).
-CMD ["uvicorn", "notes_api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# The service applies its migrations at startup (src/notes_api/db.py). --proxy-headers: the client address of a request is the one
+# the proxy saw (X-Forwarded-For), believed only from the addresses in FORWARDED_ALLOW_IPS (the compose overlay sets the proxy's;
+# uvicorn's default is 127.0.0.1). The API key check sends that address to Auth-Core, whose refusal limit counts per end client.
+CMD ["uvicorn", "notes_api.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]

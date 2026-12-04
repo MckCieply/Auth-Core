@@ -6,6 +6,7 @@ language belong in `tools/i18n/kb/lessons.md`.
 ## pl
 
 - 2026-12-01 (auth-core-site): The site says "aplikacja" for the customer's software and "produkt" only in the price. Why: the owner's decision (spec 0018, Decision 20).
+- 2026-12-04 (auth-core-site): In a version summary, say what the reader gets, not the mechanism: an app's "routes" become where it decides ("tam, gdzie sama zdecyduje"), and "admin command line" is just "wiersz poleceń". Why: the owner rejected the word-for-word Polish summary of 0.5.0 and approved one written from the meaning.
 
 ## de
 

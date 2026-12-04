@@ -22,6 +22,9 @@ public static class OpenApiSetup
     public const string DocumentPath = "/auth/openapi/{documentName}.json";
     public const string ReferencePath = "/auth/scalar";
     public const string BearerScheme = "Bearer";
+
+    /// <summary>Spec 0020: the verifier secret of <c>POST /auth/keys/verify</c>, described only while the feature is on.</summary>
+    public const string VerifierScheme = "AuthCoreVerifier";
     public const string JwksPath = "/auth/.well-known/jwks.json";
 
     public static IServiceCollection AddAuthOpenApi(this IServiceCollection services)
@@ -81,6 +84,17 @@ public static class OpenApiSetup
                 + "The company API acts on the token's company (`org_id`) and reads the caller's membership and permissions there from the "
                 + "database, not from the token.",
         };
+
+        if (context.ApplicationServices.GetRequiredService<ApiKeys.ApiKeyFeature>().Enabled)
+        {
+            document.Components.SecuritySchemes[VerifierScheme] = new OpenApiSecurityScheme
+            {
+                Type = SecuritySchemeType.ApiKey,
+                In = ParameterLocation.Header,
+                Name = ApiKeys.ApiKeyPaths.VerifierHeader,
+                Description = "The verifier secret of the product backend (`Auth:ApiKeys:VerifierSecret`). Only `POST /auth/keys/verify` takes it.",
+            };
+        }
 
         // Two endpoints that are not routes of ours: the key set is OpenIddict's, the health check has no metadata. Like every
         // endpoint under /auth/ they can say 429.
@@ -247,6 +261,14 @@ public static class OpenApiSetup
             operation.Security =
             [
                 new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference(BearerScheme, null)] = [] },
+            ];
+        }
+
+        if (metadata.OfType<ApiKeys.VerifierHeaderMetadata>().Any())
+        {
+            operation.Security =
+            [
+                new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference(VerifierScheme, context.Document)] = [] },
             ];
         }
     }

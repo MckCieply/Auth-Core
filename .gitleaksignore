@@ -47,3 +47,19 @@ docs/superpowers/plans/0011-google-and-microsoft-sign-in.md:generic-api-key:7439
 docs/superpowers/plans/0011-google-and-microsoft-sign-in.md:generic-api-key:7473
 docs/superpowers/plans/0011-google-and-microsoft-sign-in.md:generic-api-key:7914
 docs/superpowers/plans/0011-google-and-microsoft-sign-in.md:generic-api-key:7957
+# Specs 0012 and 0017 (and the 0012 plan that wrote the tests): thirteen more, all rule generic-api-key and all a throw-away test password
+# (Wrong-Passw0rd-9, Other-Passw0rd-4..., Invited-Passw0rd) in a test of the service and in the plans that wrote them, plus one plan line that
+# names such a test. Not a secret of any system. Same fingerprint form: file:rule:line.
+tests/Auth.IntegrationTests/AuditSettingsFlowsTests.cs:generic-api-key:20
+tests/Auth.IntegrationTests/AuditSettingsFlowsTests.cs:generic-api-key:90
+tests/Auth.IntegrationTests/PrivateAccountRaceTests.cs:generic-api-key:134
+tests/Auth.IntegrationTests/InvitationJoinRaceTests.cs:generic-api-key:24
+docs/superpowers/plans/0017-invitation-keeps-memberships.md:generic-api-key:217
+tests/Auth.IntegrationTests/AccountPasswordTests.cs:generic-api-key:365
+tests/Auth.IntegrationTests/AccountConfirmTests.cs:generic-api-key:88
+tests/Auth.IntegrationTests/AccountConfirmTests.cs:generic-api-key:640
+docs/superpowers/plans/0012-github-and-managing-logins.md:generic-api-key:5491
+docs/superpowers/plans/0012-github-and-managing-logins.md:generic-api-key:5799
+docs/superpowers/plans/0012-github-and-managing-logins.md:generic-api-key:10089
+docs/superpowers/plans/0012-github-and-managing-logins.md:generic-api-key:11436
+docs/superpowers/plans/0012-github-and-managing-logins.md:generic-api-key:11506

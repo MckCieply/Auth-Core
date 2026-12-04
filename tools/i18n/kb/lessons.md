@@ -9,6 +9,7 @@ project's text; a lesson about a product goes to that project's own lessons file
 
 - 2026-12-01 (auth-core-site): Write from the meaning, not from the English sentence: say the fact the way a Polish reader would. Why: the owner rejected a text whose sentences were correct but made no sense in Polish.
 - 2026-12-01 (auth-core-site): "Auth" in a headline or a description is "autoryzacja"; "logowanie" is only signing in. Why: the owner rejected a headline that narrowed it.
+- 2026-12-04 (auth-core-site): The users of an app are "użytkownicy"; where a text sets people against programs, "ludzie" is right. Why: the owner approved "ludzi" next to keys for programs, after an earlier lesson had banned it.
 
 ## de
 
@@ -16,6 +17,7 @@ project's text; a lesson about a product goes to that project's own lessons file
 - 2026-11-29 (auth-core-site): After replacing a noun, re-agree its article and any relative pronoun with the new noun's gender ("Seite" is feminine). Why: a renamed noun kept the old article and relative pronoun.
 - 2026-11-29 (auth-core-site): "Source-available" is "einsehbarer Quellcode", never "quelloffen", which means open source. Why: the orchestrator found "quelloffen" on the licence page.
 - 2026-12-01 (auth-core-site): Inside a sentence "Nutzer" stays "Nutzer"; "Leute" and "Personen" for the same people confuse. Why: a reader who saw only the German asked whether they differ.
+- 2026-12-04 (auth-core-site): A feature that is off is "ausgeschaltet"; "ist aus" is colloquial. Why: the reviewer marked it in a version summary.
 
 ## fr
 
@@ -25,6 +27,7 @@ project's text; a lesson about a product goes to that project's own lessons file
 - 2026-12-01 (auth-core-site): The users of an app are "utilisateurs" (a company invites "employés"), not "personnes". Why: a reader who saw only the French asked who they are.
 - 2026-12-01 (auth-core-site): "Upgrade" of a server is "mise à jour"; "mise à niveau" sounds like a paid plan. Why: the reader of the French marked it.
 - 2026-12-01 (auth-core-site): "Best-effort" support is "sans délai garanti", not "dans la mesure du possible". Why: the reader did not know what is promised.
+- 2026-12-04 (auth-core-site): "One" that means exactly one is "une seule", and a qualifier such as "admin" stays ("d'administration"); a bare "une" reads as any. Why: the reviewer found both lost in a version summary.
 
 ## es
 

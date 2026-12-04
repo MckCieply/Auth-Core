@@ -3,7 +3,7 @@ from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
 from auth_core_fastapi import AuthCore, JwksCache, Principal
-from helpers import AUDIENCE, ISSUER, JWKS_URL, Clock, FakeJwks, Signer
+from helpers import AUDIENCE, ISSUER, JWKS_URL, Clock, FakeJwks, KeyServer, Signer
 
 
 def build_app(auth: AuthCore) -> FastAPI:
@@ -63,3 +63,10 @@ def auth(jwks, clock) -> AuthCore:
 @pytest.fixture
 def client(auth) -> TestClient:
     return TestClient(build_app(auth))
+
+
+@pytest.fixture
+def key_server() -> KeyServer:
+    server = KeyServer()
+    yield server
+    server.close()

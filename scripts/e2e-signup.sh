@@ -64,7 +64,7 @@
 #   scripts/e2e-orgs-create.sh            # spec 0016 (creating another company), after e2e-orgs.sh
 #   docker compose -f deploy/docker-compose.yml --env-file .env down -v          # tear down
 #
-# Reads AUTH_DEV_SEED_EMAIL and AUTH_DEV_SEED_PASSWORD from the repo-root .env (parsed, never sourced). The operator commands run as
+# Reads AUTH_DEV_SEED_EMAIL and AUTH_DEV_SEED_PASSWORD from the repo-root .env (parsed, never sourced). The dev compose file it starts also requires AUTH_API_KEYS_VERIFIER_SECRET in .env (the line of .env.example); the script does not read it. The operator commands run as
 # `docker compose run --rm -T --no-deps auth admin ...`, and the database is read and, in step 11, changed with `docker compose exec postgres
 # psql`. Needs: curl, python3 (standard library only; E2E_PYTHON=<interpreter> names another, for example E2E_PYTHON=C:/p6v/Scripts/python.exe on
 # the owner's machine), docker compose. Env: BASE_URL (default http://localhost:8080),

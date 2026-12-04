@@ -1,4 +1,5 @@
 {
+  "0.5.0": "Claves de API para programas: un operador emite una clave para una empresa desde la línea de comandos de administración, y el backend de la app la acepta en las rutas que elija, junto al inicio de sesión de los usuarios. La función está desactivada hasta que la app la activa en su manifiesto.",
   "0.4.0": "Inicio de sesión con GitHub. Además, el usuario puede añadir métodos de inicio de sesión a su cuenta, desconectarlos y cambiar la contraseña.",
   "0.3.0": "Una cuenta puede pertenecer a varias empresas y cambiar de una a otra no exige un nuevo inicio de sesión. El usuario puede crear otra empresa si la app lo permite, y aceptar una invitación no lo saca de las demás empresas.",
   "0.2.0": "Las empresas pueden registrarse por su cuenta, los usuarios sin empresa pueden tener una cuenta privada y se puede iniciar sesión con Google y Microsoft.",

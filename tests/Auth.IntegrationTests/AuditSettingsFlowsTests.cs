@@ -57,7 +57,7 @@ public sealed class AuditSettingsFlowsTests(PostgresFixture postgres, KeyMateria
     [Fact]
     public void The_four_new_kinds_are_in_the_contract()   // criterion 25
     {
-        Assert.Equal(33, AuditKinds.All.Count);
+        Assert.Equal(37, AuditKinds.All.Count);   // 37 since spec 0020 (four api_key kinds)
         Assert.Contains(AuditKinds.AccountConfirmed, AuditKinds.All);
         Assert.Contains(AuditKinds.AccountConfirmRefused, AuditKinds.All);
         Assert.Contains(AuditKinds.ProviderUnlinked, AuditKinds.All);

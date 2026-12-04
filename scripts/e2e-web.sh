@@ -28,7 +28,7 @@
 # Needs: node 24 (and `npm ci` in samples/notes-web, which the script runs when node_modules is missing), Playwright's
 # Chromium and WebKit (npx playwright install chromium webkit, once), curl, docker compose, and the host ports 8088, 8443,
 # 8080, 8025 and 8099 free. Reads AUTH_DEV_SEED_EMAIL, AUTH_DEV_SEED_PASSWORD, AUTH_DEV_SEED_UNVERIFIED_EMAIL,
-# AUTH_DEV_SEED_UNVERIFIED_PASSWORD and NOTES_DB_PASSWORD from the repo-root .env (parsed, never sourced).
+# AUTH_DEV_SEED_UNVERIFIED_PASSWORD and NOTES_DB_PASSWORD from the repo-root .env (parsed, never sourced). The dev compose file it starts also requires AUTH_API_KEYS_VERIFIER_SECRET in .env (the line of .env.example); the script does not read it.
 # Env: COMPOSE_PROJECT_NAME (default auth-core-web; a name must be auth-core-web or auth-core-web-<suffix> with a suffix of
 # a-z, 0-9 and -, because the script runs `down -v` on it: the development stack, "auth-core", and any other project are refused;
 # a project of that name that is running is refused too, so two runs never remove each other's stack: set another name), E2E_PROJECTS, E2E_KEEP_STACK, E2E_KEEP_RESULTS,

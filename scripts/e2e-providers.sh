@@ -61,7 +61,7 @@
 #   scripts/e2e-providers.sh              # this script (does NOT bring the stack up or down)
 #   docker compose $files --env-file .env down -v                                   # tear down
 #
-# Reads AUTH_DEV_SEED_EMAIL and AUTH_DEV_SEED_PASSWORD from the repo-root .env (parsed, never sourced). The database is read with
+# Reads AUTH_DEV_SEED_EMAIL and AUTH_DEV_SEED_PASSWORD from the repo-root .env (parsed, never sourced). The dev compose file it starts also requires AUTH_API_KEYS_VERIFIER_SECRET in .env (the line of .env.example); the script does not read it. The database is read with
 # `docker compose exec postgres psql`. Needs: curl, python3 (standard library only; E2E_PYTHON=<interpreter> names another, for example
 # E2E_PYTHON=C:/p6v/Scripts/python.exe), docker compose, and host ports 8088, 8443, 8080, 8025 and 8099 free. Env: BASE_URL (default
 # https://localhost:8443), FAKE_URL (default http://localhost:8099), MAILPIT_URL (default http://localhost:8025). Takes about two minutes (the mails

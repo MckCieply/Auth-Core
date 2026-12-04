@@ -1,7 +1,42 @@
 # Changelog
 
 All notable changes to Auth-Core. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are those of the tags
-(`v0.4.0` for the service and its image; `python-v0.1.1` for the Python package in `clients/python/`).
+(`v0.5.0` for the service and its image; `python-v0.2.0` for the Python package in `clients/python/`).
+
+## 0.5.0 - 2026-12-04
+
+API keys for programs ([spec 0020](docs/superpowers/specs/0020-api-keys-for-programs.md)): a company's script, job or MCP client calls a product
+backend with a long-lived key that the operator issues from the CLI, and the backend asks Auth-Core whether the key is active
+([ADR 0005](docs/adr/0005-api-keys-verified-by-introspection.md)). Off unless the manifest turns it on; off, the service answers as 0.4.0.
+
+### Added
+
+- The manifest block `api_keys` (`enabled`, and `max_lifetime_days`: 90 when absent, at most 365).
+- The CLI commands `create-key`, `revoke-key` and `list-keys`. `create-key` prints the key once; Auth-Core stores only its SHA-256.
+  [`docs/operations/api-keys.md`](docs/operations/api-keys.md) is the operator's page.
+- `POST /auth/keys/verify` for product backends, with the header `Auth-Core-Verifier`, mapped only while the feature is on. A refusal limit
+  per end-client address, reserved before any lookup.
+- The settings `Auth:ApiKeys:VerifierSecret` (`AUTH_API_KEYS_VERIFIER_SECRET`) and `Auth:ApiKeys:RefusalsPerMinute`
+  (`AUTH_API_KEYS_REFUSALS_PER_MINUTE`, 10 when blank). With keys on and no valid verifier secret, `/auth/health` says `Degraded`.
+- Four audit kinds, 37 in all: `api_key.created`, `api_key.revoked`, `api_key.expired` and `api_key.verification_refused`.
+- A gitleaks rule for the keys in `.gitleaks.toml`, on top of the default rules; `scripts/secret-scan.sh` uses it and first checks that it
+  finds a planted key.
+- The Python package: `require_permission(..., allow_keys=True)`, `current_caller`, the `Principal` fields `kind`, `key_id` and `expires_at`
+  with `is_key`, and the `AuthCore` arguments `key_verify_url`, `key_verifier_secret`, `key_cache` and `key_refusals_per_minute`. It ships
+  with `python-v0.2.0`.
+- The notes sample takes keys on its three note routes; `scripts/e2e-api-keys.sh` runs the whole sequence on its stack.
+
+### Changed
+
+- The development compose files require `AUTH_API_KEYS_VERIFIER_SECRET`: copy the new lines of `.env.example` into your `.env`. The
+  production compose file passes both settings as optional.
+- Outside the Development environment the verifier secret that `.env.example` ships is refused like a blank one (warning, `Degraded`,
+  verification answers `503`): generate your own with `openssl rand -base64 48`.
+
+### Fixed
+
+- `scripts/dev-keys.sh` works in Git Bash on Windows: the certificate subject is no longer turned into a Windows path.
+
 
 ## 0.4.0 - 2026-11-24
 
@@ -266,6 +301,10 @@ The first release: the service, its image, a Python package for backends, an Ang
 
 See [`docs/security/threat-model.md`](docs/security/threat-model.md), "Residual risks". The main ones: a key change signs everyone out; many people behind one address share its
 rate limits; a company admin can delete the company; the audit log is not tamper-evident.
+
+## python-v0.2.0 - 2026-12-04
+
+`auth-core-fastapi` 0.2.0: API keys for programs ([spec 0020](docs/superpowers/specs/0020-api-keys-for-programs.md)). `require_permission(..., allow_keys=True)` also accepts an API key, checked with Auth-Core's `POST /auth/keys/verify` (a cache, one request in flight per key, and a limit on refusals); `current_caller` returns who called, a person or a key. `Principal` gains `kind`, `key_id`, `expires_at` and `is_key`. `AuthCore` takes `key_verify_url`, `key_verifier_secret`, `key_cache` and `key_refusals_per_minute`. Also in this release: `Principal.org_kind`, `"personal"` or `"organization"` ([spec 0010](docs/superpowers/specs/0010-private-accounts.md)). A route without `allow_keys=True` behaves as in 0.1.1. `python-v0.1.1` stays as it was published.
 
 ## python-v0.1.1 - 2026-02-24
 

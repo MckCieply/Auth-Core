@@ -55,6 +55,12 @@ services:
       AUTH_AUDIENCE: notes-api
       AUTH_JWKS_URL: http://auth:8080/auth/.well-known/jwks.json
       DATABASE_URL: postgresql+psycopg://notes:${NOTES_DB_PASSWORD:?set NOTES_DB_PASSWORD in .env}@postgres:5432/notes
+      # API keys of programs (spec 0020): the sample asks Auth-Core over the internal network, with the same secret the base file
+      # gives Auth-Core.
+      AUTH_KEY_VERIFY_URL: http://auth:8080/auth/keys/verify
+      AUTH_API_KEYS_VERIFIER_SECRET: ${AUTH_API_KEYS_VERIFIER_SECRET:?set AUTH_API_KEYS_VERIFIER_SECRET in .env (copy the line from .env.example)}
+      # uvicorn believes X-Forwarded-For from the proxy below and from nothing else (the Dockerfile runs it with --proxy-headers).
+      FORWARDED_ALLOW_IPS: ${NOTES_PROXY_IP:-10.250.2.10}
     # Reachable from the other containers (Caddy), not published on the host.
     expose:
       - "8000"
