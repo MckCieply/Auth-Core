@@ -60,6 +60,7 @@ builder.Services.AddSingleton(AuditSettings.Load(builder.Configuration));
 // Spec 0020: the refusal limit of API keys is read at start, like the limits above; the verifier secret only while keys are on.
 builder.Services.AddSingleton(ApiKeySettings.Load(builder.Configuration));
 builder.Services.AddSingleton<ApiKeyFeature>();
+builder.Services.AddSingleton<ApiKeyLimits>();
 builder.Services.AddSingleton<SlidingWindowLimiter>();
 builder.Services.AddSingleton<RateLimitAudit>();
 // JSON property names are snake_case (spec 0005 → General rules). The bodies written before are unaffected: their
