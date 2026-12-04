@@ -9,7 +9,7 @@ project's text; a lesson about a product goes to that project's own lessons file
 
 - 2026-12-01 (auth-core-site): Write from the meaning, not from the English sentence: say the fact the way a Polish reader would. Why: the owner rejected a text whose sentences were correct but made no sense in Polish.
 - 2026-12-01 (auth-core-site): "Auth" in a headline or a description is "autoryzacja"; "logowanie" is only signing in. Why: the owner rejected a headline that narrowed it.
-- 2026-12-04 (auth-core-site): The users of an app are "użytkownicy", not "ludzie". Why: the orchestrator found "ludzi" in a version summary, where the other locales say users.
+- 2026-12-04 (auth-core-site): The users of an app are "użytkownicy"; where a text sets people against programs, "ludzie" is right. Why: the owner approved "ludzi" next to keys for programs, after an earlier lesson had banned it.
 
 ## de
 
