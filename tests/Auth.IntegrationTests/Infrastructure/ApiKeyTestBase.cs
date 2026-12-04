@@ -45,7 +45,7 @@ public abstract partial class ApiKeyTestBase : AuditTestBase
     protected ApiKeyTestBase(PostgresFixture postgres, KeyMaterialFixture keys, int? maxLifetimeDays = null, string? verifierSecret = null)
         : base(postgres, keys)
     {
-        Factory.WithApiKeys(maxLifetimeDays).WithServices(services => services.AddScoped<IApiKeyStore>(
+        Factory.WithApiKeys(maxLifetimeDays).WithoutHostedService<ApiKeyExpiryService>().WithServices(services => services.AddScoped<IApiKeyStore>(
             provider => new CountingApiKeyStore(new ApiKeyStore(provider.GetRequiredService<AuthDbContext>()), Lookups)));
         if (verifierSecret is not null)
         {

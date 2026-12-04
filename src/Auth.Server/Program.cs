@@ -84,6 +84,7 @@ builder.Services.AddAuthOpenIddict(builder.Configuration, keys, providerSettings
 builder.Services.AddSingleton<TokenPruner>();
 builder.Services.AddSingleton<LockoutPruner>();
 builder.Services.AddSingleton<AuditPruner>();
+builder.Services.AddSingleton<ApiKeyExpiryRecorder>();
 builder.Services.AddSingleton<LoginStreakStore>();
 builder.Services.AddSingleton<MailRequestStore>();
 builder.Services.AddSingleton<MailDispatchSignal>();
@@ -102,6 +103,7 @@ builder.Services.AddHostedService<LockoutPruningService>();
 builder.Services.AddHostedService<AuditPruningService>();
 builder.Services.AddHostedService<MailDispatchService>();
 builder.Services.AddHostedService<EmailPruningService>();
+builder.Services.AddHostedService<ApiKeyExpiryService>();
 
 var app = builder.Build();
 
