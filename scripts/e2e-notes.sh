@@ -37,7 +37,7 @@
 # clone, and the down -v above removes only them. (Host ports 8088, 8080 and 8025 are still shared: stop the other stack.)
 # The earlier e2e scripts run on the stack WITHOUT the overlay (deploy/docker-compose.yml alone), as before.
 #
-# Reads AUTH_DEV_SEED_EMAIL, AUTH_DEV_SEED_PASSWORD and NOTES_DB_PASSWORD from the repo-root .env (parsed, never sourced).
+# Reads AUTH_DEV_SEED_EMAIL, AUTH_DEV_SEED_PASSWORD and NOTES_DB_PASSWORD from the repo-root .env (parsed, never sourced). The dev compose file it starts also requires AUTH_API_KEYS_VERIFIER_SECRET in .env (the line of .env.example); the script does not read it.
 # The operator commands run as `docker compose run --rm -T --no-deps auth admin ...` (spec 0005). Needs: curl, python3
 # (standard library only), docker compose, and host ports 8088 (Caddy), 8080 (Auth-Core), 8025 (Mailpit) and 8099 (the fake provider) free.
 # Env: BASE_URL (default http://localhost:8088), MAILPIT_URL (default http://localhost:8025). The links in the mails start

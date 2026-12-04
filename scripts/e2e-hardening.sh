@@ -35,7 +35,7 @@
 #   scripts/e2e-hardening.sh              # this script (does NOT bring the stack up or down; it stops and starts PostgreSQL)
 #   docker compose -f deploy/docker-compose.yml --env-file .env down -v          # tear down
 #
-# Reads AUTH_DEV_SEED_EMAIL and AUTH_DEV_SEED_PASSWORD from the repo-root .env (parsed, never sourced). The operator commands run as
+# Reads AUTH_DEV_SEED_EMAIL and AUTH_DEV_SEED_PASSWORD from the repo-root .env (parsed, never sourced). The dev compose file it starts also requires AUTH_API_KEYS_VERIFIER_SECRET in .env (the line of .env.example); the script does not read it. The operator commands run as
 # `docker compose run --rm -T --no-deps auth admin ...`; the audit log is read with `docker compose exec postgres psql`. Needs: curl,
 # python3 (standard library only), docker compose. Env: BASE_URL (default http://localhost:8080), MAILPIT_URL (default
 # http://localhost:8025), COMPOSE_PROJECT_NAME (default auth-core-hardening: the project of the running stack, which this script stops

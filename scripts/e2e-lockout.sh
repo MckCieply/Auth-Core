@@ -24,7 +24,7 @@
 #   scripts/e2e-lockout.sh                # this script (does NOT bring the stack up or down)
 #   docker compose -f deploy/docker-compose.yml --env-file .env down -v          # tear down
 #
-# Reads AUTH_DEV_SEED_EMAIL / AUTH_DEV_SEED_PASSWORD from the repo-root .env (parsed, never sourced).
+# Reads AUTH_DEV_SEED_EMAIL / AUTH_DEV_SEED_PASSWORD from the repo-root .env (parsed, never sourced). The dev compose file it starts also requires AUTH_API_KEYS_VERIFIER_SECRET in .env (the line of .env.example); the script does not read it.
 # Needs: curl, python3, docker compose (for the stack only). Env: BASE_URL (default http://localhost:8080).
 # Takes about 2.5 minutes: step 5 waits out a real cooldown (RETRY + 1 = 62-121 s). The threshold at human pace, the escalation
 # from one cooldown to the next and the 24-hour reset are covered by integration tests with a controlled clock,

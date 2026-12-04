@@ -12,7 +12,7 @@
 #   docker compose -f deploy/docker-compose.yml --env-file .env down -v          # tear down
 #
 # Compose resolves .env relative to deploy/, hence the explicit --env-file (also used by this script's restart).
-# Reads AUTH_DEV_SEED_EMAIL / AUTH_DEV_SEED_PASSWORD from the repo-root .env (parsed, never sourced).
+# Reads AUTH_DEV_SEED_EMAIL / AUTH_DEV_SEED_PASSWORD from the repo-root .env (parsed, never sourced). The dev compose file it starts also requires AUTH_API_KEYS_VERIFIER_SECRET in .env (the line of .env.example); the script does not read it.
 # Needs: curl, python3 with PyJWT[crypto], docker compose. Env: BASE_URL (default http://localhost:8080).
 # Exits non-zero on the first failure; prints "PASS <step>" per step; never prints tokens or passwords.
 set -euo pipefail

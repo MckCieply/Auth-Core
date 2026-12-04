@@ -39,7 +39,7 @@
 #   scripts/e2e-orgs-create.sh            # this script (does NOT bring the stack up or down)
 #   docker compose -f deploy/docker-compose.yml --env-file .env down -v          # tear down
 #
-# Reads AUTH_DEV_SEED_EMAIL and AUTH_DEV_SEED_PASSWORD from the repo-root .env (parsed, never sourced). Needs: curl, python3 (standard
+# Reads AUTH_DEV_SEED_EMAIL and AUTH_DEV_SEED_PASSWORD from the repo-root .env (parsed, never sourced). The dev compose file it starts also requires AUTH_API_KEYS_VERIFIER_SECRET in .env (the line of .env.example); the script does not read it. Needs: curl, python3 (standard
 # library only; E2E_PYTHON=<interpreter> names another, for example E2E_PYTHON=C:/p6v/Scripts/python.exe). Env: BASE_URL (default
 # http://localhost:8080), MAILPIT_URL (default http://localhost:8025). The links of the mails start with http://localhost:4200
 # (appsettings.Development.json). Takes under a minute. Re-runnable on the same stack: PRIV's address is made for the run. Exits non-zero

@@ -10,17 +10,24 @@
 #   2. A key of B with notes:read and notes:write adds a note (201) recorded under the key id; B's list holds only that note.
 #   3. The Goal sequence with a key of A with notes:read: its list holds A's note and not B's; B's note is a 404; adding a
 #      note is 403 forbidden; DELETE /api/me and /api/org and Auth-Core's /auth/me are 401; revoke-key prints
-#      "revoked <id>", a second time "already revoked <id>"; list-keys shows it revoked; 31 seconds later it is a 401.
+#      "revoked <id>", a second time "already revoked <id>"; list-keys shows it revoked; the key is a 401 at the notes
+#      service within 35 seconds of the revoke command returning (the documented 30 seconds of cache plus 5 of margin;
+#      the seconds are measured and printed).
 #   4. A second key of A works; the same key with a changed secret, an unknown key and a malformed string are each the
 #      sample's 401; at POST /auth/keys/verify they and the revoked key get the same answer (status, headers but Date,
-#      body {"active":false}); without the verifier header the answer is 401 invalid_verifier.
+#      body {"active":false}); without the verifier header, and with a wrong one, the answer is 401 invalid_verifier.
 #   5. A key in the query string (?access_token= and ?key=) is a 401, while the same key in the header is a 200.
 #   6. The client_ip the sample sends for the end client is the address the proxy saw: not the proxy's, not the sample's,
-#      not one the client wrote into X-Forwarded-For.
+#      not one the client wrote into X-Forwarded-For; and positively, a wrong key sent through the proxy from a one-off
+#      container leaves an audit row whose client address is exactly that container's address.
 #   7. Expiry: a key never used, whose expiry is moved into the past in the database, is refused at once, list-keys shows
-#      it expired, and the expiry recorder writes api_key.expired for it within two minutes.
+#      it expired, and the expiry recorder writes api_key.expired for it within two minutes. On the running stack, a key
+#      whose expiry is set to 20 seconds ahead works, then is a 401 at the notes service within 55 seconds (20 plus the
+#      30 of cache plus 5 of margin; the seconds are measured and printed).
 #   8. The refusal limit: twelve wrong keys from the host get 401 ten times, then 429 with Retry-After; a valid key from
-#      another end-client address (the notes container, through the proxy) still gets 200.
+#      another end-client address (the notes container, through the proxy) still gets 200. Directly at Auth-Core's own
+#      port, with the verifier header and a client_ip of this run's own: ten unknown keys answer active:false, the 11th
+#      is 429 with Retry-After.
 #   9. The audit table holds api_key.created, api_key.revoked, api_key.expired and api_key.verification_refused for this
 #      run's keys, and no row holds a secret part of any key of the run or the verifier secret.
 #  10. `docker compose logs` of every service holds no secret part and no verifier secret. The notes service's own log is
@@ -35,13 +42,16 @@
 #   docker compose -f deploy/docker-compose.yml -f samples/notes-api/compose.yml -f tests/Auth.FakeOidc/compose.yml --env-file .env down -v
 # It also runs on a stack that scripts/e2e-notes.sh left running: every company and key is made for the run.
 #
+# Not covered here: the feature-off case (the path /auth/keys/verify unmapped, the OpenAPI document equal to 0.4.0). That
+# case needs a stack with API keys off, and the integration tests cover it (spec 0020); this script runs with keys on.
+#
 # Reads AUTH_DEV_SEED_EMAIL, AUTH_DEV_SEED_PASSWORD, NOTES_DB_PASSWORD, AUTH_API_KEYS_VERIFIER_SECRET and
 # AUTH_API_KEYS_REFUSALS_PER_MINUTE (must be blank: the limit step counts on the default of 10) from the repo-root .env
 # (parsed, never sourced). The operator commands run as `docker compose run --rm -T --no-deps auth admin ...`: with --rm
 # no stopped container keeps the printed key in its log. Needs: curl, python3 (standard library only), docker compose,
 # and host ports 8088, 8080, 8025 and 8099 free. Env: BASE_URL (default http://localhost:8088), AUTH_URL (default
-# http://localhost:8080). Takes about five minutes after the images are built (31 seconds for the revocation delay, up to
-# two minutes for the expiry recorder, up to a minute before the limit step). Exits non-zero on the first failure; prints
+# http://localhost:8080). Takes about six minutes after the images are built (up to 35 seconds for the revocation delay, up to
+# 55 for the short expiry, up to two minutes for the expiry recorder, up to a minute before the limit step). Exits non-zero on the first failure; prints
 # "PASS <step>" per step; never prints a key, a secret part, the verifier secret, a password or a token.
 set -euo pipefail
 
@@ -224,9 +234,9 @@ changed_secret() {
 }
 
 # verify_direct <name> [header-file]: POST /auth/keys/verify on Auth-Core's own port with the key of <name> and
-# client_ip 192.0.2.10 (a partition of its own), with the verifier header unless another header file is given
+# client_ip $VERIFY_IP (default 192.0.2.10, a partition of its own), with the verifier header unless another header file is given
 verify_direct() {
-  python3 -c 'import json,sys; print(json.dumps({"key": sys.stdin.read().strip(), "client_ip": "192.0.2.10"}))' \
+  python3 -c 'import json,sys; print(json.dumps({"key": sys.stdin.read().strip(), "client_ip": sys.argv[1]}))' "${VERIFY_IP:-192.0.2.10}" \
     < "$tmp/$1.raw" > "$tmp/verify.json"
   call_url POST "$AUTH_URL/auth/keys/verify" "$tmp/verify.json" "${2:-$tmp/verifier.hdr}"
 }
@@ -305,6 +315,18 @@ expect_status "step 3: Auth-Core's /auth/me with a key" 401
 cli revoke-key --key "$A_KID"
 expect_eq "step 3: revoke-key exit code" "$CLI_EXIT" "0"
 expect_eq "step 3: revoke-key output" "$CLI_OUT" "revoked $A_KID"
+REVOKED_AT=$SECONDS  # the revocation is done at Auth-Core; from here the sample may reuse its old answer for 30 seconds
+while :; do
+  call GET /api/notes "" "$tmp/a.key"
+  [[ "$HTTP_CODE" == "401" ]] && break
+  [[ "$HTTP_CODE" == "200" ]] || fail "step 3: the revoked key got HTTP $HTTP_CODE, expected 200 (still cached) or 401"
+  (( SECONDS - REVOKED_AT <= 35 )) || fail "step 3: the revoked key is still accepted $((SECONDS - REVOKED_AT)) seconds after the revocation (documented: 30, allowed: 35)"
+  sleep 1
+done
+REVOKE_SECONDS=$((SECONDS - REVOKED_AT))
+expect_unauthorized "step 3: the revoked key at the sample"
+(( REVOKE_SECONDS <= 35 )) || fail "step 3: the revoked key was refused only after $REVOKE_SECONDS seconds (documented: 30, allowed: 35)"
+echo "revoked key refused at the notes service $REVOKE_SECONDS seconds after the revoke command returned (bound 30, allowed 35)"
 cli revoke-key --key "$A_KID"
 expect_eq "step 3: second revoke-key exit code" "$CLI_EXIT" "0"
 expect_eq "step 3: second revoke-key output" "$CLI_OUT" "already revoked $A_KID"
@@ -313,11 +335,7 @@ expect_eq "step 3: list-keys exit code" "$CLI_EXIT" "0"
 printf '%s\n' "$CLI_OUT" > "$tmp/list.txt"
 expect_eq "step 3: the state list-keys shows for A's key" "$(awk -F'\t' -v id="$A_KID" '$1 == id { print $5 }' "$tmp/list.txt")" "revoked"
 ! grep -F -q -f "$tmp/secrets.txt" "$tmp/list.txt" || fail "step 3: list-keys printed a secret part"
-echo "waiting 31 seconds: the sample may reuse Auth-Core's answer for 30..."
-sleep 31
-call GET /api/notes "" "$tmp/a.key"
-expect_unauthorized "step 3: the revoked key 31 seconds later"
-pass "step 3: the Goal sequence: A's key reads A's notes only, B's note is a 404, writing is 403, the people-only routes and Auth-Core's API are 401; revoked (and again: already revoked), listed as revoked, and refused 31 seconds later"
+pass "step 3: the Goal sequence: A's key reads A's notes only, B's note is a 404, writing is 403, the people-only routes and Auth-Core's API are 401; revoked (and again: already revoked), listed as revoked, and refused at the sample $REVOKE_SECONDS seconds after the revocation (bound 30)"
 
 # --- Step 4: refusals that look the same ---------------------------------------------------------------------------------
 create_key a2 "$A" "e2e second reader $run" "notes:read" 7
@@ -350,10 +368,13 @@ done
 printf 'X-Nothing: 1\n' > "$tmp/no-verifier.hdr"
 verify_direct a2x "$tmp/no-verifier.hdr"
 expect_error "step 4: verify without the verifier header" 401 invalid_verifier
+printf 'Auth-Core-Verifier: wrong-verifier-%s\n' "$run" > "$tmp/wrong-verifier.hdr"
+verify_direct a2x "$tmp/wrong-verifier.hdr"
+expect_error "step 4: verify with a wrong verifier header" 401 invalid_verifier
 printf 'X-Forwarded-For: 203.0.113.99\n' > "$tmp/forged-xff.hdr"
 call GET /api/notes "" "$tmp/a2x.key" "$tmp/forged-xff.hdr"
 expect_unauthorized "step 4: the changed secret with a forged X-Forwarded-For (step 6 reads its audit row)"
-pass "step 4: a changed secret, an unknown key and a malformed string are each the sample's 401; at verify they and the revoked key get one identical active:false answer; no verifier header is 401 invalid_verifier"
+pass "step 4: a changed secret, an unknown key and a malformed string are each the sample's 401; at verify they and the revoked key get one identical active:false answer; no verifier header and a wrong one are each 401 invalid_verifier"
 
 # --- Step 5: never in the URL ----------------------------------------------------------------------------------------------
 create_key q "$A" "e2e query $run" "notes:read" 1 "$tmp/query-secret.txt"
@@ -390,7 +411,28 @@ while read -r client caller; do
   ! grep -F -x -q "$client" "$tmp/notes-addresses.txt" || fail "step 6: the recorded address is the sample's: it sends no client_ip"
 done < "$tmp/refused-rows.txt"
 (( from_sample >= 2 )) || fail "step 6: fewer than two wrong_secret rows of the changed key came from the sample (found $from_sample)"
-pass "step 6: the address the sample sends for the end client is the one the proxy saw: not the proxy's, not the sample's, not a forged one"
+# Positive check: a wrong key from a one-off container (an address of its own, neither the proxy's nor the sample's) through
+# the proxy. The container prints its own address; the audit row of this fresh key must hold exactly that address.
+create_key s "$A" "e2e client address $run" "notes:read" 1
+S_KID="$NEW_KID"
+changed_secret s sx
+SENDER="$("${compose[@]}" run --rm -T --no-deps notes-api python -c '
+import socket, sys, urllib.error, urllib.request
+print(socket.gethostbyname(socket.gethostname()), end=" ")
+request = urllib.request.Request("http://caddy:8088/api/notes", headers={"Authorization": "Bearer " + sys.stdin.read().strip()})
+try:
+    print(urllib.request.urlopen(request, timeout=20).status)
+except urllib.error.HTTPError as error:
+    print(error.code)
+' < "$tmp/sx.raw" 2> "$tmp/sender.err" | tr -d '\r')" || { cat "$tmp/sender.err" >&2; fail "step 6: the call from the one-off container failed"; }
+read -r SENDER_IP SENDER_CODE <<< "$SENDER"
+[[ "$SENDER_IP" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || fail "step 6: the one-off container did not print its address"
+expect_eq "step 6: the wrong key from the one-off container" "$SENDER_CODE" "401"
+! grep -F -x -q "$SENDER_IP" "$tmp/proxy-addresses.txt" || fail "step 6: the one-off container has the proxy's address"
+! grep -F -x -q "$SENDER_IP" "$tmp/notes-addresses.txt" || fail "step 6: the one-off container has the sample's address"
+expect_eq "step 6: the audit row of the key from the one-off container holds that container's address" \
+  "$(sql "SELECT count(*) FROM audit_events WHERE kind = 'api_key.verification_refused' AND details->>'key_id' = '$S_KID' AND details->>'reason' = 'wrong_secret' AND client_ip = '$SENDER_IP'")" "1"
+pass "step 6: the address the sample sends for the end client is the one the proxy saw: not the proxy's, not the sample's, not a forged one; a request from a one-off container is recorded under that container's own address"
 
 # --- Step 7: expiry --------------------------------------------------------------------------------------------------------
 create_key e "$A" "e2e expiring $run" "notes:read" 7
@@ -420,6 +462,28 @@ done
 [[ "$recorded" == "1" ]] || fail "step 7: no api_key.expired row for the expired key within 120s"
 pass "step 7: a key past its expiry is refused at once (the same answer as every refusal), listed as expired, and the recorder wrote api_key.expired for it"
 
+# The same on the running stack: an expiry 20 seconds ahead (the CLI's smallest is a day), the key in use, then the clock.
+create_key x "$A" "e2e short expiry $run" "notes:read" 7
+X_KID="$NEW_KID"
+expect_eq "step 7: move the expiry 20 seconds ahead" \
+  "$(sql "UPDATE \"ApiKeys\" SET \"ExpiresAt\" = now() + interval '20 seconds' WHERE \"Id\" = '$X_KID' RETURNING \"Id\"")" "$X_KID"
+EXPIRY_SET_AT=$SECONDS
+call GET /api/notes "" "$tmp/x.key"
+expect_status "step 7: the key works before its expiry" 200
+while :; do
+  call GET /api/notes "" "$tmp/x.key"
+  [[ "$HTTP_CODE" == "401" ]] && break
+  [[ "$HTTP_CODE" == "200" ]] || fail "step 7: the expiring key got HTTP $HTTP_CODE, expected 200 or 401"
+  (( SECONDS - EXPIRY_SET_AT <= 55 )) || fail "step 7: the key is still accepted $((SECONDS - EXPIRY_SET_AT)) seconds after the expiry was set (expiry 20, cache 30, allowed 55)"
+  sleep 1
+done
+EXPIRY_SECONDS=$((SECONDS - EXPIRY_SET_AT))
+expect_unauthorized "step 7: the key past its short expiry at the sample"
+(( EXPIRY_SECONDS <= 55 )) || fail "step 7: the key was refused only after $EXPIRY_SECONDS seconds (expiry 20, cache 30, allowed 55)"
+echo "expiring key refused at the notes service $EXPIRY_SECONDS seconds after its expiry was set to 20 seconds ahead (allowed 55)"
+LAST_HOST_REFUSAL=$SECONDS
+pass "step 7: a key that expired on the running stack worked before, and was refused $EXPIRY_SECONDS seconds after its expiry was set to 20 seconds ahead (allowed 55)"
+
 # --- Step 8: the refusal limit (last: the host stays limited for a minute) --------------------------------------------------
 while (( SECONDS - LAST_HOST_REFUSAL < 61 )); do sleep 1; done  # the host's window holds no refusal of the earlier steps
 for i in $(seq 1 12); do
@@ -445,6 +509,21 @@ except urllib.error.HTTPError as error:
 expect_eq "step 8: B's key from another end-client address (the notes container, through the proxy)" "$INSIDE" "200"
 pass "step 8: ten wrong keys from one address are 401, the 11th and 12th are 429 with Retry-After; a valid key from another address is 200"
 
+# Auth-Core's own 429, called directly as a backend would (the sample's package counts first, so only a direct call reaches it).
+DIRECT_IP="$(printf '2001:db8:%x:%x::1' "$RANDOM" "$RANDOM")"  # a documentation address, a /64 partition of this run alone
+for i in $(seq 1 11); do
+  random_key "dflood-$i"
+  VERIFY_IP="$DIRECT_IP" verify_direct "dflood-$i"
+  if (( i <= 10 )); then
+    expect_status "step 8: direct verify of unknown key $i of 11" 200 '{"active":false}'
+  else
+    expect_status "step 8: direct verify of unknown key 11 of 11 (past the limit)" 429
+    [[ "$(val 'd["error"]')" == "too_many_requests" ]] || fail "step 8: the direct 429 does not say too_many_requests"
+    [[ "$(header retry-after)" =~ ^[1-9][0-9]*$ ]] || fail "step 8: the direct 429 has no Retry-After in seconds"
+  fi
+done
+pass "step 8: directly at Auth-Core, ten unknown keys from one client_ip are active:false and the 11th is 429 with Retry-After"
+
 # --- Step 9: the audit table -----------------------------------------------------------------------------------------------
 for check in \
   "api_key.created:$A_KID" "api_key.created:$B_KID" "api_key.revoked:$A_KID" "api_key.revoked:$Q_KID" \
@@ -469,6 +548,8 @@ pass "step 9: the audit table holds the four kinds for this run's keys, and no r
 while read -r service; do
   [[ -n "$service" ]] || continue
   "${compose[@]}" logs --no-color "$service" > "$tmp/service.log" 2>&1 || fail "step 10: could not read the log of $service"
+  # An empty log would pass the checks below vacuously: the two services that handled the keys must have logged something.
+  if [[ "$service" == "auth" || "$service" == "notes-api" ]]; then [[ -s "$tmp/service.log" ]] || fail "step 10: the log of $service is empty"; fi
   ! grep -F -q -f "$tmp/secrets.txt" "$tmp/service.log" || fail "step 10: the log of $service holds a secret part of a key"
   ! grep -F -q -f "$tmp/verifier.txt" "$tmp/service.log" || fail "step 10: the log of $service holds the verifier secret"
   if [[ "$service" != "notes-api" ]]; then  # uvicorn's access log records the URL of step 5, query string included (D42)
