@@ -8,10 +8,10 @@ const PENDING_CONNECT_KEY = 'notes-web.pending-connect';
 /** As long as the provider round trip may last: the state Auth-Core keeps for it lives 10 minutes. */
 const REAUTH_LIFETIME_MS = 10 * 60 * 1000;
 
-/** What a confirmation round trip is for (spec 0012): the screen it comes back to, and what that screen does with the ticket. */
-export type ReauthTarget = 'delete_account' | 'delete_company' | 'confirm' | 'connect';
+/** What a confirmation round trip is for (spec 0012, spec 0021): the screen it comes back to, and what that screen does with the ticket. */
+export type ReauthTarget = 'delete_account' | 'delete_company' | 'confirm' | 'confirm_keys' | 'connect';
 
-const FLAG = /^(delete_account|delete_company|confirm|connect):(\d{1,15})$/;
+const FLAG = /^(delete_account|delete_company|confirm_keys|confirm|connect):(\d{1,15})$/;
 const PENDING_CONNECT = /^([a-z]{1,20}):([a-z]{1,20}):(\d{1,15})$/;
 
 /** Opens a page outside the app (a provider's start): a function of its own, so that a spec can see the address without leaving. */

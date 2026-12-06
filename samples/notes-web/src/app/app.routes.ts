@@ -4,6 +4,7 @@ import { DEFAULT_RETURN_URL, authGuard } from './auth/auth.guard';
 import { CompleteSignupPage } from './pages/complete-signup';
 import { ForgotPage } from './pages/forgot';
 import { InvitePage } from './pages/invite';
+import { KeysPage } from './pages/keys';
 import { LoginPage } from './pages/login';
 import { NotesPage } from './pages/notes';
 import { ProviderFinishPage } from './pages/provider-finish';
@@ -37,6 +38,7 @@ export const routes: Routes = [
   { path: 'provider-finish', component: ProviderFinishPage, title: texts.providerFinish.title },
   { path: 'notes', component: NotesPage, canActivate: [authGuard], title: texts.notes.title },
   { path: 'team', component: TeamPage, canActivate: [authGuard], title: texts.team.title },
+  { path: 'keys', component: KeysPage, canActivate: [authGuard], title: texts.keys.title },
   { path: 'settings', component: SettingsPage, canActivate: [authGuard], title: texts.settings.title },
   { path: '**', redirectTo: toNotes },
 ];
