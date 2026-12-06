@@ -152,4 +152,29 @@ public sealed class ApiKeyLogTests : OrgKeyTestBase
         Assert.NotEmpty(holding);   // at Trace, ASP.NET Core's request lines carry the path: the residual risk of Decision 17
         Assert.All(holding, e => Assert.StartsWith("Microsoft.AspNetCore", e.Category, StringComparison.Ordinal));
     }
+
+    [Fact]
+    public async Task No_log_line_of_the_key_managers_flows_holds_a_key()   // spec 0021, criterion 16
+    {
+        var (_, _, session) = await AdminAsync();
+        var created = await CreatedAsync(session);
+        var id = created.GetProperty("id").GetString()!;
+        var key = created.GetProperty("key").GetString()!;
+        (await KeysAsync(HttpMethod.Get, KeysPath, session)).Dispose();
+        foreach (var (body, _) in OrgKeyCreateTests.RefusedBodies)
+        {
+            (await KeysRawAsync(HttpMethod.Post, KeysPath, session, body)).Dispose();
+        }
+
+        (await KeysAsync(HttpMethod.Delete, KeysPath + "/" + id, session)).Dispose();
+
+        Assert.Contains(Logs.Entries, e => e.Level <= LogLevel.Debug);   // the capture reached below Information
+        Assert.DoesNotContain(key[26..], Logs.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain(key, Logs.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain(Factory.VerifierSecret, Logs.Text, StringComparison.Ordinal);
+        foreach (var secret in SecretsOf(key))
+        {
+            Assert.DoesNotContain(secret, Logs.Text, StringComparison.Ordinal);
+        }
+    }
 }
