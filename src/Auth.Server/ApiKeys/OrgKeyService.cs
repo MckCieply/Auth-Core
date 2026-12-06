@@ -144,4 +144,52 @@ internal sealed class OrgKeyService(AuthDbContext db, CompanyGuard guard, Manife
         await transaction.CommitAsync(cancellationToken);
         return Outcome.Ok(new OrgKeyCreated(issued.Id, issued.Key, label, granted, ApiKeyFormat.Timestamp(createdAt), ApiKeyFormat.Timestamp(expiresAt)));
     }
+
+    /// <summary>
+    /// Under the company lock (spec 0021 → <c>DELETE /auth/org/keys/{id}</c>): the caller still holds <c>keys:manage</c>
+    /// (<c>permissions_changed</c>) and the company still exists (<c>not_found</c>); the key by its id and this company, locked for update
+    /// (none: <c>not_found</c>). A revoked key writes nothing; otherwise <c>RevokedAt</c> and <c>api_key.revoked</c> commit together. Any
+    /// key of the company, whoever made it and whatever it holds (Decision 6).
+    /// </summary>
+    public async Task<Outcome> RevokeAsync(TenantContext caller, string keyId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        ArgumentNullException.ThrowIfNull(keyId);
+
+        var companyId = caller.CompanyId;
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var entered = await guard.EnterAsync(Actor.Of(caller), companyId, PermissionCatalog.KeysManage, cancellationToken);
+        if (!entered.Succeeded)
+        {
+            return entered.Without;
+        }
+
+        var member = entered.Value!.Member!;
+        var key = await db.ApiKeys
+            .FromSql($"""SELECT * FROM "ApiKeys" WHERE "Id" = {keyId} AND "CompanyId" = {companyId} FOR UPDATE""")
+            .SingleOrDefaultAsync(cancellationToken);
+        if (key is null)
+        {
+            return Outcome.Fail(TenancyErrors.NotFound);
+        }
+
+        if (key.RevokedAt is not null)
+        {
+            return Outcome.Done;   // as revoke-key: nothing written for a revoked key
+        }
+
+        key.RevokedAt = clock.GetUtcNow();
+        audit.Stage(
+            new AuditEntry
+            {
+                Kind = AuditKinds.ApiKeyRevoked,
+                OrgId = companyId,
+                OrgName = member.CompanyName,
+                Details = new Dictionary<string, object?> { ["key_id"] = key.Id, ["via"] = ApiKey.ViaApi },
+            },
+            Actor.Of(member));
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return Outcome.Done;
+    }
 }

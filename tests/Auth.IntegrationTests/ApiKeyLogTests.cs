@@ -14,7 +14,7 @@ namespace Auth.IntegrationTests;
 /// included), across create, verify (active, refused, rate-limited, invalid verifier), revoke, the recorder and a key sent as a bearer,
 /// holds neither a key, nor its secret part, nor the verifier secret; the command's stderr holds no key.
 /// </summary>
-public sealed class ApiKeyLogTests : ApiKeyTestBase
+public sealed class ApiKeyLogTests : OrgKeyTestBase
 {
     private const string ValidationDispatcher = "OpenIddict.Validation.OpenIddictValidationDispatcher";
 
@@ -136,4 +136,20 @@ public sealed class ApiKeyLogTests : ApiKeyTestBase
         builder.Logging.AddProvider(logs);
         builder.Logging.AddFilter<CapturingLoggerProvider>((string?)null, LogLevel.Trace);
     };
+
+    [Fact]
+    public async Task A_key_pasted_into_the_revocation_path_is_logged_only_by_asp_net_core()   // spec 0021, criterion 13, Decision 17
+    {
+        var (_, _, session) = await AdminAsync();
+        var key = (await CreatedAsync(session)).GetProperty("key").GetString()!;
+
+        using (var response = await KeysAsync(HttpMethod.Delete, KeysPath + "/" + key, session))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        }
+
+        var holding = Logs.Entries.Where(e => e.Message.Contains(key[26..], StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(holding);   // at Trace, ASP.NET Core's request lines carry the path: the residual risk of Decision 17
+        Assert.All(holding, e => Assert.StartsWith("Microsoft.AspNetCore", e.Category, StringComparison.Ordinal));
+    }
 }

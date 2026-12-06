@@ -45,6 +45,13 @@ internal static class OrgKeyEndpoints
             .ProducesError(StatusCodes.Status409Conflict, ApiKeyErrors.KeyLimitReached)
             .ProducesGuarded();
 
+        keys.MapDelete("keys/{id}", RevokeAsync)
+            .WithDescription("Revokes an API key of the company, whoever made it; a revoked key answers `204` again and nothing is written. "
+                + "A backend refuses the key within 30 seconds. " + ActsOnTokenCompany)
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesError(StatusCodes.Status404NotFound, TenancyErrors.NotFound)
+            .ProducesGuarded();
+
         return app;
     }
 
@@ -114,5 +121,31 @@ internal static class OrgKeyEndpoints
 
         var created = await keys.CreateAsync(caller, body.Label, body.Permissions, lifetime, http.RequestAborted);
         return created.Succeeded ? ApiResults.Created(created.Value!) : ApiResults.Refused(created.Without);
+    }
+
+    /// <summary>
+    /// The revocation. An id that is not a key id (<see cref="ApiKeyFormat.IsId"/>; a whole key pasted in included) is
+    /// <c>404</c> before any read, and is never echoed or logged by this code.
+    /// </summary>
+    public static async Task<IResult> RevokeAsync(string id, HttpContext http, MembershipReader memberships, OrgKeyService keys)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        ArgumentNullException.ThrowIfNull(http);
+        ArgumentNullException.ThrowIfNull(memberships);
+        ArgumentNullException.ThrowIfNull(keys);
+
+        var access = await CompanyAccess.AuthorizeAsync(http, memberships, PermissionCatalog.KeysManage);
+        if (access.Caller is not { } caller)
+        {
+            return access.Failure!;
+        }
+
+        if (!ApiKeyFormat.IsId(id))
+        {
+            return ApiResults.NotFound();
+        }
+
+        var revoked = await keys.RevokeAsync(caller, id, http.RequestAborted);
+        return revoked.Succeeded ? ApiResults.NoContent() : ApiResults.Refused(revoked);
     }
 }

@@ -117,6 +117,22 @@ public sealed class HeldLock : IAsyncDisposable
         return new HeldLock(scope, db, transaction);
     }
 
+    /// <summary>The row lock of one API key (<c>FOR UPDATE</c>), as <c>revoke-key</c> and the revocation endpoint take it.</summary>
+    public static async Task<HeldLock> ApiKeyRowAsync(AuthAppFactory factory, string keyId)
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+
+        var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+        var transaction = await db.Database.BeginTransactionAsync(TestContext.Current.CancellationToken);
+        await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM "ApiKeys" WHERE "Id" = {keyId} FOR UPDATE""", TestContext.Current.CancellationToken);
+        return new HeldLock(scope, db, transaction);
+    }
+
+    /// <summary>Sets <c>RevokedAt</c> of one key in the transaction that holds the lock: what a concurrent revocation leaves, committed with the release.</summary>
+    public Task<int> RevokeApiKeyAsync(string keyId, DateTimeOffset at) =>
+        _db.ApiKeys.Where(k => k.Id == keyId).ExecuteUpdateAsync(s => s.SetProperty(k => k.RevokedAt, at), TestContext.Current.CancellationToken);
+
     /// <summary>Inserts one membership in the transaction that holds the lock: what a creation of a company leaves, committed with the release.</summary>
     public async Task InsertMembershipAsync(Guid userId, Guid companyId, Guid roleId)
     {
