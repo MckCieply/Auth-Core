@@ -1,9 +1,9 @@
 # Changelog
 
 All notable changes to Auth-Core. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are those of the tags
-(`v0.5.0` for the service and its image; `python-v0.2.0` for the Python package in `clients/python/`).
+(`v0.6.0` for the service and its image; `python-v0.2.0` for the Python package in `clients/python/`).
 
-## Unreleased
+## 0.6.0 - 2026-12-06
 
 Company admins manage their own company's API keys ([spec 0021](docs/superpowers/specs/0021-api-keys-self-service.md)): a member who
 holds the new built-in permission `keys:manage` lists, issues and revokes the company's keys over HTTP, and the notes sample has a

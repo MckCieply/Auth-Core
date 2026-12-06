@@ -1,4 +1,5 @@
 {
+  "0.6.0": "Les administrateurs d'une entreprise émettent, listent et révoquent eux-mêmes leurs clés API dans l'application, sans l'opérateur. Une clé n'a jamais plus d'autorisations que son créateur, et la créer exige une connexion ou une confirmation d'identité, toutes deux de moins de cinq minutes.",
   "0.5.0": "Clés API pour les programmes : un opérateur émet une clé pour une seule entreprise en ligne de commande d'administration, et le backend de l'application l'accepte sur les routes choisies, à côté des connexions des utilisateurs. Désactivée tant que l'application ne l'active pas dans son manifeste.",
   "0.4.0": "Connexion avec GitHub. Un utilisateur peut aussi ajouter des méthodes de connexion à son compte, les dissocier et changer son mot de passe.",
   "0.3.0": "Un compte peut appartenir à plusieurs entreprises, et passer de l'une à l'autre ne demande pas de nouvelle connexion. Un utilisateur peut créer une autre entreprise si l'application le permet, et accepter une invitation ne le retire pas des autres entreprises.",
