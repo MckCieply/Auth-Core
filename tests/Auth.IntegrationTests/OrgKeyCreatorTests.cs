@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Auth.IntegrationTests.Infrastructure;
+using Auth.Server.Api;
 using Auth.Server.Tenancy;
 using Microsoft.EntityFrameworkCore;
 
@@ -66,9 +67,21 @@ public sealed class OrgKeyCreatorTests(PostgresFixture postgres, KeyMaterialFixt
     {
         var (_, admin, maker, _, id, key) = await KeyOfAMemberAsync();
 
-        // The FK path (ON DELETE SET NULL): a company member cannot delete their own account through the endpoint, and the flow is covered by
-        // AccountDeletion*Tests.
-        await InDbAsync(db => db.Users.Where(u => u.Id == maker).ExecuteDeleteAsync(TestContext.Current.CancellationToken));
+        // The maker also holds a personal space, so the company's removal leaves the account; the account then deletes itself from that space.
+        await AddPersonalSpaceAsync(maker);
+        using (var removed = await TenancyApi.Send(Client, HttpMethod.Delete, "/auth/org/members/" + maker.ToString("D"), admin.AccessToken))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        }
+
+        var personal = await SessionApi.LoginAsync(Client, "maker@acme.test", UserPassword);
+        Assert.Equal("personal", AccessTokens.Text(personal.AccessToken, "org_kind"));
+        using (var deleted = await TenancyApi.Send(Client, HttpMethod.Delete, AccountDeletionEndpoint.Path, personal.AccessToken, new { password = UserPassword }))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        }
+
+        Assert.Equal(0, await InDbAsync(db => db.Users.CountAsync(u => u.Id == maker, TestContext.Current.CancellationToken)));
 
         await AssertStillActiveAsync(key);
         Assert.Null((await RowAsync(id)).CreatedBy);

@@ -129,7 +129,7 @@ function noticeOf(router: Router): string | null {
           }
         </ul>
         <!-- no form while the list is unknown, or while the new key is on show: a second creation would drop it -->
-        @if (list() !== null && !created()) {
+        @if (list() !== null && !created() && !full()) {
           <h2>{{ t.createTitle }}</h2>
         }
         @if (list() !== null && !created() && full()) {

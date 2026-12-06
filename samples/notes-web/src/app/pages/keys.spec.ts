@@ -197,12 +197,14 @@ describe('KeysPage (spec 0021)', () => {
     expect(boxes).toEqual(['notes:read', 'notes:write']);
     expect(opened.root.querySelector<HTMLInputElement>('[data-testid="key-days"]')!.value).toBe('14');
     expect(pageText(opened.fixture)).toContain('A key can do only what you can do.');
+    expect(pageText(opened.fixture)).toContain('Create a key');
   });
 
   it('a company at its bound sees the sentence instead of the form', async () => {
     const opened = await open(keeper, list([key({}), key({ id: 'bbbbbbbbbbbbbbbb' })], 90, 2));
     expect(has(opened.fixture, '[data-testid="key-form"]')).toBe(false);
     expect(pageText(opened.fixture)).toContain('This company has the most active keys it may have. Revoke one first.');
+    expect(pageText(opened.fixture)).not.toContain('Create a key');
   });
 
   it('with the window open, "Create" sends the label, the permissions and the days, and shows the key once', async () => {

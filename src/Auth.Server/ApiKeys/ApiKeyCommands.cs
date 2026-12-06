@@ -97,7 +97,7 @@ public sealed class ApiKeyCommands(AuthDbContext db, ManifestHolder holder, Audi
         ArgumentNullException.ThrowIfNull(keyId);
 
         // A whole key is not an id: it is refused like any unknown id and never echoed.
-        if (keyId.Length != ApiKeyFormat.IdLength)
+        if (!ApiKeyFormat.IsId(keyId))
         {
             return Outcome.Fail<Revocation>(TenancyErrors.NotFound);
         }
@@ -142,7 +142,7 @@ public sealed class ApiKeyCommands(AuthDbContext db, ManifestHolder holder, Audi
         var now = clock.GetUtcNow();
         var rows = await db.ApiKeys.AsNoTracking()
             .Where(k => k.CompanyId == company.Id)
-            .OrderByDescending(k => k.CreatedAt).ThenBy(k => k.Id)
+            .OrderByDescending(k => k.CreatedAt).ThenBy(k => EF.Functions.Collate(k.Id, "C"))
             .Select(k => new { k.Id, k.Label, k.Permissions, k.ExpiresAt, k.RevokedAt })
             .ToListAsync(cancellationToken);
         return Outcome.Ok<IReadOnlyList<KeyListing>>(

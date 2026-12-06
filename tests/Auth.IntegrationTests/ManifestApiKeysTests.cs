@@ -69,6 +69,19 @@ public sealed class ManifestApiKeysTests(PostgresFixture postgres, KeyMaterialFi
     }
 
     [Fact]
+    public void Keys_manage_in_a_default_role_is_refused_with_keys_off_and_accepted_with_keys_on()   // spec 0021, criterion 2
+    {
+        var yaml = Roles.Replace("user: [reports:read]", "user: [reports:read, keys:manage]", StringComparison.Ordinal);
+
+        Assert.Contains("default role 'user' holds 'keys:manage'", Refused(yaml), StringComparison.Ordinal);
+        Assert.Contains("default role 'user' holds 'keys:manage'", Refused(yaml + "\napi_keys:\n  enabled: false\n"), StringComparison.Ordinal);
+
+        var manifest = Parsed(yaml + "\napi_keys:\n  enabled: true\n");
+
+        Assert.Contains(PermissionCatalog.KeysManage, manifest.DefaultRoles.Single(r => r.Name == "user").Permissions);
+    }
+
+    [Fact]
     public void The_catalog_holds_keys_manage_only_with_keys_on()   // spec 0021, criterion 2
     {
         Assert.DoesNotContain(PermissionCatalog.KeysManage, Parsed(Roles).Catalog.Permissions);

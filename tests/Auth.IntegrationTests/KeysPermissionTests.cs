@@ -8,6 +8,8 @@ namespace Auth.IntegrationTests;
 /// <summary>Spec 0021 → The permission (criterion 2): <c>keys:manage</c> exists while keys are on, and only then.</summary>
 public sealed class KeysPermissionTests(PostgresFixture postgres, KeyMaterialFixture keys) : ApiKeyTestBase(postgres, keys)
 {
+    private static readonly string[] ReportsOnly = ["reports:read"];
+
     private static string[] Strings(JsonElement array) => [.. array.EnumerateArray().Select(e => e.GetString()!)];
 
     private static async Task<string[]> CatalogAsync(HttpClient client, string token) =>
@@ -84,5 +86,29 @@ public sealed class KeysPermissionTests(PostgresFixture postgres, KeyMaterialFix
 
         var again = await SessionApi.LoginAsync(Client, "keys@acme.test", UserPassword);   // this class's host: keys on
         Assert.Equal([PermissionCatalog.KeysManage, "reports:read"], await MePermissionsAsync(Client, again.AccessToken));
+    }
+
+    [Fact]
+    public async Task With_keys_off_a_role_replaced_without_it_loses_the_stored_name_for_good()   // spec 0021, "While keys are off"
+    {
+        var company = await CreateCompanyAsync();
+        var keysRole = await AddRoleAsync(company, "Keys", PermissionCatalog.KeysManage, "reports:read");
+        var member = await AddMemberAsync(company, "keys@acme.test", "user");
+        await SetMemberRoleAsync(member, keysRole);
+        await AddMemberAsync(company, "boss@acme.test", "admin");
+
+        await using (var off = new AuthAppFactory(Postgres, Keys, Factory.DatabaseName).WithClock(Clock))
+        {
+            using var client = SessionApi.CreateClient(off);
+            var admin = await SessionApi.LoginAsync(client, "boss@acme.test", UserPassword);
+
+            using var saved = await TenancyApi.Send(
+                client, HttpMethod.Put, "/auth/org/roles/" + keysRole.ToString("D"), admin.AccessToken,
+                new { name = "Keys", permissions = ReportsOnly });
+            Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        }
+
+        var again = await SessionApi.LoginAsync(Client, "keys@acme.test", UserPassword);   // this class's host: keys on
+        Assert.Equal(["reports:read"], await MePermissionsAsync(Client, again.AccessToken));
     }
 }

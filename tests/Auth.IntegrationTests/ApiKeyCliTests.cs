@@ -231,6 +231,20 @@ public sealed partial class ApiKeyCliTests : AuditTestBase
     }
 
     [Fact]
+    public async Task An_id_of_the_right_length_with_a_foreign_character_is_refused_like_an_unknown_id_and_not_echoed()
+    {
+        const string Malformed = "ABCD-efgh_1234!?";   // 16 characters, none of them in [a-z0-9]
+        Assert.Equal(ApiKeyFormat.IdLength, Malformed.Length);
+
+        var unknown = await OperatorCli.RunAsync(Factory, "revoke-key", "--key", ApiKeyFormat.NewKey().Id);
+        var malformed = await OperatorCli.RunAsync(Factory, "revoke-key", "--key", Malformed);
+
+        Assert.Equal((AdminCli.Refused, "error: not_found"), (malformed.Exit, malformed.Error.TrimEnd()));
+        Assert.Equal((unknown.Exit, unknown.Out, unknown.Error), (malformed.Exit, malformed.Out, malformed.Error));
+        Assert.DoesNotContain(Malformed, malformed.Out + malformed.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task List_keys_of_an_unknown_company_or_a_personal_space_is_not_found()   // criterion 7
     {
         var (_, personal) = await CreatePrivateAccountAsync("private@example.com");   // its personal space
