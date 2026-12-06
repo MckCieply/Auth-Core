@@ -28,6 +28,8 @@ public class AuthAppFactory : WebApplicationFactory<Program>
 {
     private readonly Dictionary<string, string?> _settings = new();
     private string? _environment;
+    // Spec 0022, C3: seed keys a test set or removed itself; every other seed key is decided when the host is built.
+    private readonly HashSet<string> _explicitSeedKeys = new(StringComparer.OrdinalIgnoreCase);
     private TimeProvider? _clock;
     private readonly List<Action<IServiceCollection>> _serviceOverrides = [];
     private readonly string _manifestDirectory;
@@ -103,6 +105,8 @@ public class AuthAppFactory : WebApplicationFactory<Program>
         _settings[MailSettingsLoader.SmtpPasswordKey] = "";
         _settings[DevUserSeeder.UnverifiedEmailKey] = "";
         _settings[DevUserSeeder.UnverifiedPasswordKey] = "";
+        _settings[DevSeedSettings.MemberEmailKey] = "";
+        _settings[DevSeedSettings.MemberPasswordKey] = "";
         // A second development company is a setting of its own (appsettings.Development.json names one): no test host sees it
         // unless the test sets it with WithSetting.
         _settings[DevUserSeeder.SecondOrgNameKey] = "";
@@ -279,6 +283,18 @@ public class AuthAppFactory : WebApplicationFactory<Program>
 
     public AuthAppFactory WithSetting(string key, string? value)
     {
+        if (key.StartsWith(DevSeedSettings.SectionName + ":", StringComparison.OrdinalIgnoreCase))
+        {
+            _explicitSeedKeys.Add(key);
+        }
+
+        // Configuration keys ignore case, _settings does not: drop an older spelling of the same key, so the test's own call is the
+        // one that stays (A_lower_case_key_is_still_refused sets "secondorgname" next to the constructor's "SecondOrgName").
+        foreach (var older in _settings.Keys.Where(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase)).ToList())
+        {
+            _settings.Remove(older);
+        }
+
         _settings[key] = value;
         return this;
     }
@@ -286,6 +302,18 @@ public class AuthAppFactory : WebApplicationFactory<Program>
     /// <summary>Leaves <paramref name="key"/> out of the configuration altogether (also undoing a default pin).</summary>
     public AuthAppFactory WithoutSetting(string key)
     {
+        if (key.StartsWith(DevSeedSettings.SectionName + ":", StringComparison.OrdinalIgnoreCase))
+        {
+            _explicitSeedKeys.Add(key);
+        }
+
+        // Configuration keys ignore case, _settings does not: drop an older spelling of the same key, so the test's own call is the
+        // one that stays (A_lower_case_key_is_still_refused sets "secondorgname" next to the constructor's "SecondOrgName").
+        foreach (var older in _settings.Keys.Where(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase)).ToList())
+        {
+            _settings.Remove(older);
+        }
+
         _settings.Remove(key);
         return this;
     }
@@ -340,8 +368,10 @@ public class AuthAppFactory : WebApplicationFactory<Program>
 
         // Every factory has a database of its own, hence a connection pool of its own that would stay open for
         // minutes after the test. Without this the suite runs out of server connections as it grows.
-        await using (var connection = new NpgsqlConnection(_settings["ConnectionStrings:Auth"]))
+        // A test that removed the connection string (a refusal before the database is read) leaves no pool to clear.
+        if (_settings.GetValueOrDefault("ConnectionStrings:Auth") is { } connectionString)
         {
+            await using var connection = new NpgsqlConnection(connectionString);
             NpgsqlConnection.ClearPool(connection);
         }
 
@@ -480,6 +510,44 @@ public class AuthAppFactory : WebApplicationFactory<Program>
                     || exception.Message.Contains("Failed to connect", StringComparison.OrdinalIgnoreCase)));
     }
 
+    /// <summary>
+    /// The settings the host gets (spec 0022, C3): a Development host gets <c>Enabled=true</c> unless the test set it; any other host gets
+    /// every seed key blank unless the test set it, so only a refusal test sets a seed value outside Development. <see cref="SeedEmail"/>
+    /// and <see cref="SeedPassword"/> keep reading the constructor's values.
+    /// </summary>
+    private Dictionary<string, string?> EffectiveSettings()
+    {
+        // A loop with the indexer, not the copy constructor: the ordinal _settings may hold two spellings of one key, and the
+        // constructor of an ignore-case dictionary throws ArgumentException on them. The indexer keeps one entry (the last one).
+        var effective = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, value) in _settings)
+        {
+            effective[key] = value;
+        }
+
+        var development = string.Equals(_environment ?? Environments.Development, Environments.Development, StringComparison.OrdinalIgnoreCase);
+        if (development)
+        {
+            if (!_explicitSeedKeys.Contains(DevSeedSettings.EnabledKey))
+            {
+                effective[DevSeedSettings.EnabledKey] = "true";
+            }
+
+            return effective;
+        }
+
+        foreach (var name in DevSeedSettings.Keys)
+        {
+            var key = DevSeedSettings.SectionName + ":" + name;
+            if (!_explicitSeedKeys.Contains(key))
+            {
+                effective[key] = "";
+            }
+        }
+
+        return effective;
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         EnsureDatabase();
@@ -489,7 +557,7 @@ public class AuthAppFactory : WebApplicationFactory<Program>
             builder.UseEnvironment(_environment);
         }
 
-        foreach (var (key, value) in _settings)
+        foreach (var (key, value) in EffectiveSettings())
         {
             builder.UseSetting(key, value);
         }

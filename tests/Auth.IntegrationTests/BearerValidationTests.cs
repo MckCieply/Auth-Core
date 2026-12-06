@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Auth.IntegrationTests.Infrastructure;
 using Auth.Server.Api;
+using Auth.Server.Seeding;
 using Microsoft.IdentityModel.Tokens;
 
 namespace Auth.IntegrationTests;
@@ -107,7 +108,10 @@ public sealed class BearerValidationTests(PostgresFixture postgres, KeyMaterialF
     [Fact]
     public async Task A_token_from_another_issuer_is_a_401()
     {
-        await using var other = new AuthAppFactory(Postgres, Keys).WithSetting("Auth:Tokens:Issuer", "http://evil.example/auth");
+        _ = Factory.CreateClient();   // the class host has started and seeded its database before the second host shares it
+        await using var other = new AuthAppFactory(Postgres, Keys, database: Factory.DatabaseName)
+            .WithSetting("Auth:Tokens:Issuer", "http://evil.example/auth")
+            .WithSetting(DevSeedSettings.EnabledKey, "false");   // G4 would refuse the seed with a foreign issuer
         using var otherClient = SessionApi.CreateClient(other);
         var foreign = await LoginApi.LoginToken(otherClient, other);
 

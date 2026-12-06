@@ -38,6 +38,10 @@ if (args is ["admin", .. var adminArguments])
 }
 
 var builder = WebApplication.CreateBuilder(args);
+// Spec 0022, C2: the seed's guards come first, so a host with a seed value outside Development stops with the seed's message even
+// without key files, a database or an issuer.
+var devSeed = DevSeedSettings.Load(builder.Configuration, builder.Environment);
+builder.Services.AddSingleton(devSeed);
 // No Server header (spec 0008). Only a live stack shows it: the test server never sends one.
 builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 

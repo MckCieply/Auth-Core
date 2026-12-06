@@ -10,7 +10,7 @@ namespace Auth.Server.Seeding;
 
 /// <summary>
 /// Creates the development users and their company at host startup so there is someone to log in as. It is a no-op
-/// outside the <c>Development</c> environment. The first user (<see cref="EmailKey"/>, <see cref="PasswordKey"/>) has a
+/// outside the <c>Development</c> environment and without <c>Auth:DevSeed:Enabled=true</c> (<see cref="DevSeedSettings"/>). The first user (<see cref="EmailKey"/>, <see cref="PasswordKey"/>) has a
 /// confirmed email and is the <c>admin</c> of the development company (<see cref="OrgNameKey"/>, created with the
 /// default roles of the active manifest). The optional second one (<see cref="UnverifiedEmailKey"/>,
 /// <see cref="UnverifiedPasswordKey"/>) has not confirmed its email: until self-service sign-up exists it is the only
@@ -37,7 +37,13 @@ public static partial class DevUserSeeder
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        if (!services.GetRequiredService<IHostEnvironment>().IsDevelopment())
+        var settings = services.GetRequiredService<DevSeedSettings>();
+        if (settings.WarnMissingOptIn)
+        {
+            LogOptInMissing(services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(DevUserSeeder)), DevSeedSettings.EnabledKey);
+        }
+
+        if (!settings.Enabled)   // G1: Development and the opt-in; DevSeedSettings is never enabled outside Development
         {
             return;
         }
@@ -205,4 +211,7 @@ public static partial class DevUserSeeder
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Seeded development company {Name}")]
     private static partial void LogSeededCompany(ILogger logger, string name);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The development seed is off: '{Key}' is not true. Set it to true to seed the development accounts.")]
+    private static partial void LogOptInMissing(ILogger logger, string key);
 }

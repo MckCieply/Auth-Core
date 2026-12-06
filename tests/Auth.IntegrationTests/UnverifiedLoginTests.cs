@@ -134,15 +134,16 @@ public sealed class UnverifiedLoginTests(PostgresFixture postgres, KeyMaterialFi
     }
 
     [Fact]
-    public async Task Production_host_does_not_seed_the_second_user()
+    public async Task Production_host_does_not_seed_the_second_user()   // spec 0022, G2: it refuses to start instead
     {
         await using var factory = new AuthAppFactory(Postgres, Keys)
             .WithEnvironment("Production")
             .WithSetting(DevUserSeeder.UnverifiedEmailKey, Email)
             .WithSetting(DevUserSeeder.UnverifiedPasswordKey, UserPassword);
 
-        using var scope = factory.Services.CreateScope();
-        Assert.Null(await scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>().FindByEmailAsync(Email));
+        var text = Assert.ThrowsAny<Exception>(() => factory.CreateClient()).ToString();
+        Assert.Contains("'Auth:DevSeed:UnverifiedEmail' is for the Development environment only", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(UserPassword, text, StringComparison.Ordinal);
     }
 
     [Fact]
