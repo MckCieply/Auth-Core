@@ -88,6 +88,7 @@ public abstract partial class ApiKeyTestBase : AuditTestBase
                 SecretHash = ApiKeyFormat.Hash(issued.Key),
                 CreatedAt = Clock.GetUtcNow().AddDays(-1),
                 ExpiresAt = expiresAt,
+                CreatedVia = ApiKey.ViaCli,
                 RevokedAt = revokedAt,
             });
             return await db.SaveChangesAsync(TestContext.Current.CancellationToken);

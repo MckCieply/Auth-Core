@@ -1,4 +1,3 @@
-using System.Globalization;
 using Auth.Infrastructure.Persistence;
 using Auth.Server.Audit;
 using Auth.Server.Requests;
@@ -53,7 +52,7 @@ public sealed class ApiKeyCommands(AuthDbContext db, ManifestHolder holder, Audi
             return Outcome.Fail<CreatedKey>(ApiKeyErrors.InvalidPermissions);
         }
 
-        if (!int.TryParse(days, NumberStyles.None, CultureInfo.InvariantCulture, out var lifetime) || lifetime < 1 || lifetime > manifest.ApiKeys.MaxLifetimeDays)
+        if (!ApiKeyLifetime.TryParse(days, manifest.ApiKeys.MaxLifetimeDays, out var lifetime))
         {
             return Outcome.Fail<CreatedKey>(ApiKeyErrors.InvalidLifetime);
         }
@@ -72,6 +71,7 @@ public sealed class ApiKeyCommands(AuthDbContext db, ManifestHolder holder, Audi
             SecretHash = ApiKeyFormat.Hash(issued.Key),
             CreatedAt = createdAt,
             ExpiresAt = expiresAt,
+            CreatedVia = ApiKey.ViaCli,
         });
         audit.Stage(
             new AuditEntry
@@ -170,19 +170,6 @@ public sealed class ApiKeyCommands(AuthDbContext db, ManifestHolder holder, Audi
         }
 
         var items = text.Split(',');
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var item in items)
-        {
-            if (item.Length == 0
-                || !seen.Add(item)
-                || item == PermissionCatalog.All
-                || PermissionCatalog.IsBuiltIn(item)
-                || !catalog.Accepts(item))
-            {
-                return null;
-            }
-        }
-
-        return items;
+        return ApiKeyPermissions.Accepts(items, catalog) ? items : null;
     }
 }

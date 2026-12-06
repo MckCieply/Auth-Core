@@ -50,6 +50,8 @@ public sealed partial class ApiKeyCliTests : AuditTestBase
         Assert.Equal("nightly import", row.Label);
         Assert.Equal(["reports:read", "reports:approve"], row.Permissions);
         Assert.Equal(ApiKeyFormat.Hash(key), row.SecretHash);
+        Assert.Equal(ApiKey.ViaCli, row.CreatedVia);   // spec 0021
+        Assert.Null(row.CreatedBy);
         Assert.Null(row.RevokedAt);
         Assert.Null(row.ExpiryRecordedAt);
         Assert.InRange(row.CreatedAt, before, DateTimeOffset.UtcNow);
@@ -157,12 +159,12 @@ public sealed partial class ApiKeyCliTests : AuditTestBase
             db.ApiKeys.Add(new ApiKey
             {
                 Id = old.Id, CompanyId = org, Label = "old", Permissions = old.Permissions, SecretHash = old.SecretHash,
-                CreatedAt = DateTimeOffset.UtcNow.AddDays(-10), ExpiresAt = old.ExpiresAt, RevokedAt = old.RevokedAt,
+                CreatedAt = DateTimeOffset.UtcNow.AddDays(-10), ExpiresAt = old.ExpiresAt, RevokedAt = old.RevokedAt, CreatedVia = ApiKey.ViaCli,
             });
             db.ApiKeys.Add(new ApiKey
             {
                 Id = expired.Id, CompanyId = org, Label = "expired", Permissions = expired.Permissions, SecretHash = expired.SecretHash,
-                CreatedAt = DateTimeOffset.UtcNow.AddDays(-5), ExpiresAt = expired.ExpiresAt,
+                CreatedAt = DateTimeOffset.UtcNow.AddDays(-5), ExpiresAt = expired.ExpiresAt, CreatedVia = ApiKey.ViaCli,
             });
             db.ApiKeys.Add(ApiKeyRows.Make(other));
             return await db.SaveChangesAsync(TestContext.Current.CancellationToken);
