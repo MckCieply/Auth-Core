@@ -1,5 +1,5 @@
 {
-  "0.6.0": "Los administradores de una empresa emiten, consultan y revocan ellos mismos sus claves de API desde una pantalla de la app, sin el operador. Ninguna clave tiene más permisos que el administrador que la crea, y crearla exige un inicio de sesión o una confirmación, ambos de los últimos cinco minutos.",
+  "0.6.0": "Si la app activa las claves de API, los administradores emiten, consultan y revocan ellos mismos las claves de su empresa desde una pantalla, sin el operador. Ninguna clave da más permisos que quien la crea, y crearla exige un inicio de sesión o una confirmación hechos en los últimos cinco minutos.",
   "0.5.0": "Claves de API para programas: un operador emite una clave para una empresa desde la línea de comandos de administración, y el backend de la app la acepta en las rutas que elija, junto al inicio de sesión de los usuarios. La función está desactivada hasta que la app la activa en su manifiesto.",
   "0.4.0": "Inicio de sesión con GitHub. Además, el usuario puede añadir métodos de inicio de sesión a su cuenta, desconectarlos y cambiar la contraseña.",
   "0.3.0": "Una cuenta puede pertenecer a varias empresas y cambiar de una a otra no exige un nuevo inicio de sesión. El usuario puede crear otra empresa si la app lo permite, y aceptar una invitación no lo saca de las demás empresas.",

@@ -31,13 +31,14 @@ project's text; a lesson about a product goes to that project's own lessons file
 - 2026-12-01 (auth-core-site): "Upgrade" of a server is "mise à jour"; "mise à niveau" sounds like a paid plan. Why: the reader of the French marked it.
 - 2026-12-01 (auth-core-site): "Best-effort" support is "sans délai garanti", not "dans la mesure du possible". Why: the reader did not know what is promised.
 - 2026-12-04 (auth-core-site): "One" that means exactly one is "une seule", and a qualifier such as "admin" stays ("d'administration"); a bare "une" reads as any. Why: the reviewer found both lost in a version summary.
-- 2026-12-06 (auth-core-site): A trailing "de moins de …" attaches to the nearest noun; add "toutes deux" (or "l'un comme l'autre") when it covers both. Why: the reviewer read a time limit as covering only the confirmation, twice.
+- 2026-12-06 (auth-core-site): A time limit after "X ou Y" attaches to the nearest noun, and "toutes deux" reads as both being required; a plural adjective ("récentes") covers either one. Why: two review rounds read the limit first as covering only the confirmation, then as requiring both.
+- 2026-12-06 (auth-core-site): "Admins" is clipped jargon; write "administrateurs". Why: the reviewer marked it as a must-fix next to the plain register of the neighbouring entries.
 
 ## es
 
 - 2026-12-01 (auth-core-site): "Best-effort" support is "sin plazo garantizado"; "mejor esfuerzo" in any form is a calque. Why: a reader who saw only the Spanish did not understand it.
 - 2026-12-01 (auth-core-site): The users of an app are "usuarios", not "gente" or "personas". Why: a reader who saw only the Spanish asked whether they differ.
-- 2026-12-06 (auth-core-site): "ambos" spreads a qualifier over two coordinated nouns. Why: the reviewer read a time limit as covering only "confirmación".
+- 2026-12-06 (auth-core-site): A limit after "X o Y" is best given as a plural participle ("hechos en …"); "ambos" after "o" reads as both being required. Why: two review rounds read the limit first as covering only "confirmación", then as requiring both.
 - 2026-12-06 (auth-core-site): "su" plus a role ("su administrador") reads as whoever holds that role in general; name the person by what they do ("el administrador que la crea"). Why: a must-fix that changed whose permissions limit a key.
 
 ## uk
