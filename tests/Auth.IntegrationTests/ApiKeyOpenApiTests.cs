@@ -14,7 +14,7 @@ public sealed class ApiKeyOpenApiTests(PostgresFixture postgres, KeyMaterialFixt
         var operations = document["paths"]!.AsObject().SelectMany(p => p.Value!.AsObject().Select(o => (Key: o.Key.ToUpperInvariant() + " " + p.Key, Operation: o.Value!.AsObject()))).ToList();
         var verify = Assert.Single(operations, o => o.Key == "POST " + ApiKeyPaths.Verify).Operation;
 
-        Assert.Equal(44, operations.Count);   // 43 of 0.4.0 + POST /auth/keys/verify
+        Assert.Equal(45, operations.Count);   // 43 of 0.4.0 + verify + GET /auth/org/keys (spec 0021)
         Assert.Equal(31, operations.Count(o => o.Operation["responses"]!["415"] is not null));   // 30 of 0.4.0 + verify
         Assert.NotNull(verify["requestBody"]);
         foreach (var status in new[] { "200", "400", "401", "415", "429", "503" })

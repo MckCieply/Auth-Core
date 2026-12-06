@@ -30,6 +30,7 @@ public static class TenancyServices
         services.AddScoped<OperatorCommands>();
         // Spec 0020: the key commands, shared by the CLI and the server's tests.
         services.AddScoped<Auth.Server.ApiKeys.ApiKeyCommands>();
+        services.AddScoped<Auth.Server.ApiKeys.OrgKeyService>();
         return services;
     }
 }
