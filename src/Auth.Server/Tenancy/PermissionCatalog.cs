@@ -19,13 +19,29 @@ public sealed partial class PermissionCatalog
 
     public static readonly IReadOnlyList<string> BuiltIn = [MembersManage, OrgDelete, OrgManage, RolesManage];
 
+    /// <summary>Spec 0021: who manages the company's API keys. A built-in only while API keys are on; otherwise it does not exist.</summary>
+    public const string KeysManage = "keys:manage";
+
+    /// <summary>The built-ins while API keys are on (spec 0021), sorted ordinally. <see cref="BuiltIn"/> is the list while they are off.</summary>
+    public static readonly IReadOnlyList<string> BuiltInWithKeys = [KeysManage, MembersManage, OrgDelete, OrgManage, RolesManage];
+
     private readonly HashSet<string> _members;
 
-    public PermissionCatalog(IEnumerable<string> declared)
+    /// <summary>
+    /// Whether <paramref name="permission"/> is one of the five names that guard Auth-Core's own company API, keys on or off: no key and no
+    /// personal space may hold one (spec 0020, spec 0021).
+    /// </summary>
+    public static bool IsBuiltIn(string permission) => BuiltInWithKeys.Contains(permission, StringComparer.Ordinal);
+
+    /// <param name="declared">The permissions the manifest lists.</param>
+    /// <param name="keysOn">The manifest's <c>api_keys.enabled</c>: on, <c>keys:manage</c> is a built-in; off, the name is dropped even
+    /// when <paramref name="declared"/> lists it, so a stored role holding it grants nothing and does not show it (spec 0021).</param>
+    public PermissionCatalog(IEnumerable<string> declared, bool keysOn = false)
     {
         ArgumentNullException.ThrowIfNull(declared);
 
-        _members = new HashSet<string>(declared.Concat(BuiltIn), StringComparer.Ordinal);
+        var builtIn = keysOn ? BuiltInWithKeys : BuiltIn;
+        _members = new HashSet<string>(declared.Where(p => keysOn || p != KeysManage).Concat(builtIn), StringComparer.Ordinal);
         Permissions = [.. _members.Order(StringComparer.Ordinal)];
         Listed = [All, .. Permissions];
     }

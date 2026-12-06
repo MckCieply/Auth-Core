@@ -176,7 +176,7 @@ public sealed class ApiKeyCommands(AuthDbContext db, ManifestHolder holder, Audi
             if (item.Length == 0
                 || !seen.Add(item)
                 || item == PermissionCatalog.All
-                || PermissionCatalog.BuiltIn.Contains(item, StringComparer.Ordinal)
+                || PermissionCatalog.IsBuiltIn(item)
                 || !catalog.Accepts(item))
             {
                 return null;
