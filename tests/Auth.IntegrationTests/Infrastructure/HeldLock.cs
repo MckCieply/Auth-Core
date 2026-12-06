@@ -14,6 +14,9 @@ public sealed class HeldLock : IAsyncDisposable
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(60);
 
+    /// <summary>How long a test waits for an answer once the lock is released: the answer takes milliseconds, so a longer wait is a hang.</summary>
+    public static readonly TimeSpan AnswerBound = TimeSpan.FromSeconds(30);
+
     private readonly IServiceScope _scope;
     private readonly AuthDbContext _db;
     private readonly IDbContextTransaction _transaction;
@@ -163,6 +166,22 @@ public sealed class HeldLock : IAsyncDisposable
     /// <summary>Deletes an account, with the rows that go with it by cascade, in the transaction that holds the lock.</summary>
     public Task<int> DeleteAccountAsync(Guid userId) =>
         _db.Users.Where(u => u.Id == userId).ExecuteDeleteAsync(TestContext.Current.CancellationToken);
+
+    /// <summary>
+    /// Deletes a company in the transaction that holds the lock: its memberships first (a membership's key to its role restricts), then
+    /// its roles, then the company; its keys go by cascade. A test company has no invitation.
+    /// </summary>
+    public async Task DeleteCompanyAsync(Guid companyId)
+    {
+        await _db.Memberships.Where(m => m.CompanyId == companyId).ExecuteDeleteAsync(TestContext.Current.CancellationToken);
+        await _db.CompanyRoles.Where(r => r.CompanyId == companyId).ExecuteDeleteAsync(TestContext.Current.CancellationToken);
+        await _db.Companies.Where(c => c.Id == companyId).ExecuteDeleteAsync(TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>Gives a role these permissions in the transaction that holds the lock.</summary>
+    public Task<int> SetRolePermissionsAsync(Guid roleId, params string[] permissions) =>
+        _db.CompanyRoles.Where(r => r.Id == roleId)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.Permissions, permissions), TestContext.Current.CancellationToken);
 
     /// <summary>
     /// Waits until exactly this many backends of the factory's database are waiting for a lock. <paramref name="pending"/> are the requests the
