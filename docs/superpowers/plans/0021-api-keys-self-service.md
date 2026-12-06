@@ -12,14 +12,16 @@
 - **Based on:** `f4dbfeb` (main, 0.5.0 plus the OpenAPI bearer fix under Unreleased)
 - **Acceptance map:** [0021-acceptance-map.md](0021-acceptance-map.md)
 - **Branch:** `feat/0021-api-keys-self-service`, one PR to `main`
-- **Spec/code mismatches found while planning (owner questions, the plan's assumption in brackets):**
-  - **Q1.** Criterion 1 says "every test of 0.5.0 stays green unchanged". Five 0.5.0 tests must change because the spec changes what they
+- **Spec/code mismatches found while planning (owner questions, both accepted by the owner; the spec was aligned in the same PR):**
+  - **Q1.** Criterion 1 said "every test of 0.5.0 stays green unchanged". Five 0.5.0 tests must change because the spec changes what they
     pin: `ApiKeyOpenApiTests` (44 operations become 47, 31 operations with `415` become 33), `ApiKeyFeatureOffTests` (the on description
     gains three operations, five schemas and one sentence, which the off comparison must remove), `ApiKeyTableTests` (two columns, one
     foreign key, one index), `ApiKeyCliTests` and `ApiKeyTestBase` (a row now needs `CreatedVia`). [Each is changed, not deleted, and the
-    change is named in Task 2, 3 or 7. Criterion 1's own pin, the keys-off answers and document, is unchanged.]
-  - **Q2.** Criterion 4 names `OpenApiHardeningTests` for "the on case's counts". The on case's counts live in `ApiKeyOpenApiTests`
-    (`OpenApiHardeningTests` builds the default keys-off factory). [The counts are pinned in `ApiKeyOpenApiTests`.]
+    change is named in Task 2, 3 or 7. Criterion 1's own pin, the keys-off answers and document, is unchanged.] Criterion 1 now names
+    the five and says none is deleted.
+  - **Q2.** Criterion 4 named `OpenApiHardeningTests` for "the on case's counts". The on case's counts live in `ApiKeyOpenApiTests`
+    (`OpenApiHardeningTests` builds the default keys-off factory). [The counts are pinned in `ApiKeyOpenApiTests`.] Criterion 4 now
+    names `ApiKeyOpenApiTests`.
 
 ## Goal
 

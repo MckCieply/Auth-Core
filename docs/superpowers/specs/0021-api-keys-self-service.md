@@ -311,7 +311,7 @@ with `ProducesGuarded()`: the list (`200`); the creation (`ReadsJson` of its req
 `confirmation_required` and `permission_not_held`, `404 not_found`, `409 key_limit_reached`; `ReadsRefreshCookie` for the session of this
 device); the revocation (`204`, `404 not_found`). The `429 too_many_requests` is covered as on every other endpoint, by
 the document's description; with keys on, that description's list of built-in permissions names `keys:manage` too. The
-counts pinned by `OpenApiHardeningTests` stay 0.5.0's for the off case, and the on case is pinned too (criterion 4).
+counts pinned by `OpenApiHardeningTests` (keys off) stay 0.5.0's; `ApiKeyOpenApiTests` pins the on case (criterion 4).
 
 ### Configuration and health
 
@@ -392,8 +392,9 @@ The switch and the permission
 1. With keys off, `GET`, `POST`, `PUT` and `DELETE` on `/auth/org/keys` and `/auth/org/keys/<16 chars>`, with and
    without a valid token, get exactly the status, headers and body of the same request to `/auth/org/no-such-path`; the
    OpenAPI document equals 0.5.0's; the catalog of `GET /auth/org/roles` and the `permissions` of `GET /auth/me` for a
-   `*` admin hold no `keys:manage`; every test of 0.5.0 stays green unchanged. Guard: integration
-   (`OrgKeysFeatureOffTests`).
+   `*` admin hold no `keys:manage`; every test of 0.5.0 stays and passes. A test of 0.5.0 changes only where this spec
+   changes what it pins, and none is deleted: `ApiKeyOpenApiTests`, `ApiKeyFeatureOffTests`, `ApiKeyTableTests`,
+   `ApiKeyCliTests` and `ApiKeyTestBase` (the plan names each change). Guard: integration (`OrgKeysFeatureOffTests`).
 2. With keys on (Decision 14), `keys:manage` is in the catalog, a `*` role grants it (in `GET /auth/me` and in a new
    access token), and a member holding `roles:manage` but not `keys:manage` gets `403 permission_not_held` when giving
    it to a role. A personal space never holds it (`GET /auth/me` of a personal space). With keys off, a stored role
@@ -407,8 +408,8 @@ The switch and the permission
    `Cache-Control: no-store` and `Pragma: no-cache`. A body over 8 KiB is `400 invalid_request` and another charset
    `415`. The migration leaves every row of 0.5.0 with `CreatedVia` `cli` and `CreatedBy` null, and the check
    constraint refuses any other `CreatedVia`. The OpenAPI document with keys on lists the three operations with the
-   answers of the OpenAPI section. Guard: integration (`OrgKeyContractTests`), `OpenApiHardeningTests` (the on case's
-   counts pinned).
+   answers of the OpenAPI section. Guard: integration (`OrgKeyContractTests`), `ApiKeyOpenApiTests` (keys on: the on
+   case's counts pinned).
 
 Listing
 
@@ -659,4 +660,4 @@ New residual risks (the list's introduction gains "82 to 85 are spec 0021's"):
   deleted by each path that deletes one (member removal, company deletion, account deletion).
 - **The sample's return screen:** the one-shot flag's targets (`delete_account`, `delete_company`, `confirm`,
   `connect`) gain `confirm_keys`, and a return whose purpose does not fit the target still sends nothing.
-- **`OpenApiHardeningTests`:** the on case's counts (criterion 4).
+- **`ApiKeyOpenApiTests`:** the on case's counts (criterion 4).
