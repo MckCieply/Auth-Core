@@ -389,3 +389,57 @@ Decisions D50 to D53 are the owner's (2026-12-04); D37 to D49 were taken in the 
   request lines off. Residual risk 84.
 - **Rejected:** a log floor or a redaction of the framework's request line in code.
 - **Undo:** not applicable; an operator who lowers the level accepts the request lines.
+
+## Integration through AI coding tools (sprint `sprint/ai-integration`), 2026-12-06
+
+The owner set the priority on 2026-12-06: a developer tells a coding agent "add Auth-Core sign-in" and it works on the first
+try. Phases 1 to 3 run without the owner on the branch `sprint/ai-integration`; every feature merges into that branch one
+after another, and the whole branch reaches `main` as one release after the owner's review.
+
+### D54. Phase order and scope of the sprint (owner decision, 2026-12-06)
+
+- **Chosen:** phase 1, AI-readable documentation (`llms.txt`, `llms-full.txt`, a Markdown copy of each page, a versioned
+  OpenAPI document at a stable address), error answers that link the fix, a one-command development stack with seeded test
+  accounts, and the refresh of spec 0014. Phase 2, the AI-agent kit of spec 0014. Phase 3, MCP authorization (issue #4),
+  steps 1 to 3 only.
+- **Rejected for this sprint:** a public evaluation benchmark, a TypeScript client with a Next.js sample, a development
+  MCP server for developers, and the device flow of #4. They come later, with the owner.
+- **Undo:** not applicable; the order only decides what ships first.
+
+### D55. Hooks: Claude Code tested for real, the other tools as marked skeletons (owner decision, 2026-12-06)
+
+- **Chosen:** the hooks for Claude Code are tested on this machine and must work. The hooks for Codex, Copilot and Cursor
+  follow those tools' published documentation and say plainly that they are not verified yet.
+- **Why:** none of the three tools is installed here, and testing them costs money the owner has not committed.
+- **Undo:** verify each tool later and remove its "not verified" mark.
+
+### D56. The MCP consent screen lives in the consumer app (owner decision, 2026-12-06)
+
+- **Chosen:** Auth-Core stays without its own pages. It sends the person to the consumer app, which signs them in, shows
+  the consent screen and calls an approval endpoint. The notes sample gets the screen, and the kit's skill generates it.
+- **Rejected:** a consent page served by Auth-Core (Auth-Core would gain its own UI, styling and translations).
+- **Undo:** hard once released: consumer apps would depend on the approval endpoint.
+
+### D57. MCP clients register themselves, the standard way (owner decision, 2026-12-06)
+
+- **Chosen:** a client registers itself as the current MCP authorization specification describes. The consent screen shows
+  the client's name and address. The operator can turn self-registration off in the manifest and can block a client.
+- **Undo:** turn self-registration off by default in a later release.
+
+### D58. One consent covers one company (owner decision, 2026-12-06)
+
+- **Chosen:** the person picks the company on the consent screen; a second company needs a second consent.
+- **Rejected:** one grant across all of the person's companies.
+- **Undo:** hard once released: tokens would start to carry several companies.
+
+### D59. An agent's permissions are the product permissions of the manifest, at most what the person holds (owner decision, 2026-12-06)
+
+- **Chosen:** the same rule as API keys in 0.6.0: product permissions of the catalog, and only those the person holds in
+  that company at the moment of consent.
+- **Rejected:** a separate list of agent scopes.
+- **Undo:** a later spec can add agent-only scopes on top.
+
+### D60. Paid headless evaluation runs are allowed in this sprint (owner decision, 2026-12-06)
+
+- **Chosen:** the kit's evaluation may run `claude -p` against fresh projects; the owner accepted the cost.
+- **Undo:** not applicable.
