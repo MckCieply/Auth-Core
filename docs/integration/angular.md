@@ -323,7 +323,7 @@ to your return screen ([`pages/provider-buttons.ts`](../../samples/notes-web/src
   no longer needs it, replaces its entry without the state (the sample's notes screen does for a `reauth` ticket). The sample keeps one
   thing in `sessionStorage`: the name of the provider the person chose (the fragment does not carry it), for the sentence of the link
   screen; and, only after a button that starts a round trip whose ticket comes back to the app ("Confirm with {provider}", "Connect"), a one-shot
-  flag (`notes-web.reauth`, `<target>:<the time it was set>`, the target being `delete_account`, `delete_company`, `confirm` or `connect`) that the
+  flag (`notes-web.reauth`, `<target>:<the time it was set>`, the target being `delete_account`, `delete_company`, `confirm`, `confirm_keys` or `connect`) that the
   return screen reads and clears: it hands a ticket on only when a flag of the fitting target is there and not older than 10 minutes (the life of
   the state of the round trip), and otherwise goes to the sign-in screen and sends nothing, so that a forged link `#ticket=...&purpose=reauth`
   cannot open the delete section, also after a confirmation that was abandoned. Never the ticket, the address or the kinds.
@@ -386,6 +386,39 @@ password, and one row per provider: "Connected" with "Disconnect", or "Connect")
   weak_password` with the rules; `403 password_not_set` redraws from a fresh `GET /auth/me`. The link screen gains `409 provider_in_use`.
 - **The return screen** handles `purpose=connect` (it sends the connect and opens `/settings` with the sentence) and a `reauth` return for the
   settings screen (it sends the confirmation and opens `/settings`), each only with the flag of its target.
+
+## API keys (spec 0021)
+
+With keys on (the manifest's `api_keys` block), a member who holds `keys:manage` can manage the company's API keys from your app. The
+sample's `/keys` ([`pages/keys.ts`](../../samples/notes-web/src/app/pages/keys.ts)) lists the keys with "Revoke", and has a form "Create a
+key".
+
+- **When to show the way in.** `GET /auth/me` says `org_kind` `organization` and its `permissions` hold `keys:manage`. With keys off the
+  permission does not exist, so no other call is needed.
+- **The three endpoints**, under the company API's prefix `/auth/org`, which the interceptor already gives the token (step 3):
+  `GET /auth/org/keys` (`{"keys":[...],"max_lifetime_days":n,"active_limit":n}`, each key with its `id`, `label`, `permissions`, `state`,
+  `created_at`, `expires_at`, `revoked_at`, `created_via` and `created_by`: `{"user_id","email"}` while the maker is a member of the
+  company, else `null`, as for the operator's keys, a removed member's and a deleted account's),
+  `POST /auth/org/keys` (`{"label","permissions","days"}`, answering `201` with the `key`) and `DELETE /auth/org/keys/{id}` (`204`, also
+  for a key that is already revoked).
+- **The window.** The creation needs the refresh cookie too (it goes along by itself, `Path=/auth`) and the confirmation window of the
+  settings screen: read `GET /auth/me` first, and when `confirmed_until` is `null` or past, open "Confirm it's you"
+  ([`pages/confirm-dialog.ts`](../../samples/notes-web/src/app/pages/confirm-dialog.ts)). After a password the creation goes on at once;
+  after "Confirm with {Provider}" the browser comes back to `/keys` with the window open, and the person clicks "Create" again. A `403
+  confirmation_required` opens the dialog too. Listing and revoking need no window.
+- **The key, once.** Show the `key` of the `201` with "Copy this key now. You will not see it again." Keep it in the component's memory
+  only: never in storage, a cookie, the URL, the router's navigation state or the history entry. "Done", leaving the screen or a reload
+  drops it. While the key is on show the sample hides the form, so a second creation cannot replace it before "Done"; if the browser
+  refuses the clipboard, the sample says to select the key and copy it by hand.
+- **The form.** Offer as checkboxes the product permissions the member holds (their `permissions` without the five built-in ones), and a
+  lifetime from 1 to `max_lifetime_days`. When the list holds `active_limit` active keys, show "This company has the most active keys it
+  may have. Revoke one first." instead of the form.
+- **The answers**, one sentence each, shown above the list: `400 invalid_label`, `400 invalid_permissions`, `400 invalid_lifetime`, `403
+  permission_not_held` (read `GET /auth/me` again), `409 key_limit_reached` (read the list again); `401 session_required` signs the person
+  out as on the settings screen; `403 permissions_changed`, `403 forbidden` and `404 not_found` as on the team screen; `429` with the wait.
+  When reading the list fails, the sample keeps the list it had and offers "Try again".
+- **The return screen** gains the target `confirm_keys`: a `reauth` return with its flag sends the confirmation and opens `/keys`, and
+  nothing else.
 
 ## The limits and an outage (spec 0008)
 

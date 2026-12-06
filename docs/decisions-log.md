@@ -66,6 +66,7 @@ undo once a release carries them.
 
 - **Rejected:** an HTTP endpoint for company admins (needs rule-1 checks and screens; optional in the issue).
 - **Undo:** add it in a later spec.
+- **Reversed by spec 0021 (0.6.0):** company admins issue keys over HTTP at `/auth/org/keys`; see D37.
 
 ### D10. An API key does not cover issue #3's machine identity — review in the morning
 
@@ -279,3 +280,112 @@ undo once a release carries them.
 - **Rejected:** renaming the option to `--id`.
 - **Why:** the spec names `--key`; the hint costs the operator who pasted the key one retry instead of a bare `not_found`.
 - **Undo:** remove the check in `AdminCli`.
+
+## Company admins manage their own keys (issue #11, spec 0021), 2026-12-04
+
+Decisions D50 to D53 are the owner's (2026-12-04); D37 to D49 were taken in the spec and reviewed with it.
+
+### D37. The endpoints live in the company API, under `/auth/org/keys`
+
+- **Chosen:** the same access check, company lock and answers as invitations, members and roles. Reverses D9.
+- **Rejected:** a separate `/auth/keys` tree (access rules of its own, beside the verification path whose caller is a backend).
+- **Undo:** move the three handlers; the service does not depend on the prefix.
+
+### D38. The grant rule reads the database under the company lock and answers `permission_not_held`
+
+- **Chosen:** the permissions `CompanyGuard.EnterAsync` reads after the lock, so a demotion committed before the lock is seen.
+- **Rejected:** the token's `permissions` claim (up to 10 minutes stale); a new code with the same meaning.
+- **Undo:** none needed; a stricter read only refuses more.
+
+### D39. The field refusals reuse the codes of `create-key`
+
+- **Chosen:** `invalid_label`, `invalid_permissions`, `invalid_lifetime`, so a refusal means the same from the CLI and the API.
+- **Rejected:** `invalid_request` for all three (the screen could not name the field).
+- **Undo:** none; the codes are part of the contract from 0.6.0.
+
+### D40. `keys:manage` is in the catalog only while keys are on
+
+- **Chosen:** off, every answer stays as in 0.5.0 (the catalog, tokens, `GET /auth/me`), and a frontend learns that keys are on from the
+  caller's permissions.
+- **Rejected:** always in the catalog (every `*` admin of a product without keys would gain a permission for unmapped screens).
+- **Undo:** make `PermissionCatalog` ignore the switch.
+
+### D41. The name `keys:manage` is reserved while keys are off
+
+- **Chosen:** while keys are off, a manifest that lists that name under `permissions` is invalid, so a later switch-on cannot turn a
+  product's own permission into key management. While keys are on, listing it changes nothing.
+- **Risk:** a 0.5.0 manifest that declares that exact name becomes invalid on upgrade; the changelog says so.
+- **Undo:** drop the check in `ManifestParser`; then a product's own `keys:manage` would gain key management at switch-on.
+
+### D42. Revoking needs only `keys:manage`
+
+- **Chosen:** no confirmation window and no grant rule: taking access away grants nothing, and a leaked key must be stoppable at once.
+- **Residual:** script in a key manager's page can revoke the company's keys (noisy, audited, undone by issuing new keys).
+- **Undo:** add the window check to the revocation.
+
+### D43. At most 100 active keys made by members per company; the list shows the active keys and the newest 100 others
+
+- **Chosen:** constants, not settings. The CLI is not bound.
+- **Rejected:** no bound; a setting.
+- **Undo:** raise the constants in `OrgKeyService`.
+
+### D44. The list shows the permissions verification grants now
+
+- **Chosen:** the stored names the catalog still holds, so the screen never promises a permission the key no longer has; `list-keys`
+  keeps the stored names.
+- **Undo:** list the stored names.
+
+### D45. `created_by` names only a current member; `created_via` tells the operator's keys from members'
+
+- **Chosen:** the address is read from the current membership; the audit row keeps the actor's id.
+- **Rejected:** copying the creator's address into the key row (a personal address kept after the account's deletion).
+- **Undo:** none needed.
+
+### D46. Verification, the key and the package do not change
+
+- **Chosen:** a key made over HTTP is the same key; ADR 0005 holds as is.
+- **Undo:** not applicable.
+
+### D47. The window is checked again after the company lock
+
+- **Chosen:** with the clock read there, as the connect and the unlink of spec 0012 do, so a window that closes while the request waits
+  does not let it through.
+- **Undo:** none needed.
+
+### D48. No mail when a key is created or revoked
+
+- **Chosen:** the audit row names the member, and the list shows every key with who made it. Residual risk 82.
+- **Rejected for now:** a mail to every key manager (a new mail kind with its own limits and texts).
+- **Undo:** a later spec can add the mail.
+
+### D49. The per-IP `general` policy is enough
+
+- **Chosen:** creation is bounded by the window, the grant rule and the active-key bound; the list by D43. `RatePolicies.Classify` stays.
+- **Undo:** add a policy for the three paths.
+
+### D50. `keys:manage`, a new built-in permission, guards the three endpoints (owner decision, 2026-12-04)
+
+- **Chosen:** the product's `*` admins manage keys at once, and an admin can give it to a narrower role without letting it rename the
+  company. Tokens of `*` roles gain a permission while keys are on.
+- **Rejected:** `org:manage` (whoever may rename the company could issue keys, and nobody else could).
+- **Undo:** hard once released: roles that were given `keys:manage` would lose it.
+
+### D51. A key stays when its maker leaves the company or loses the permission (owner decision, 2026-12-04)
+
+- **Chosen:** a key is the company's program; the list says "A former member" made it, and the admin decides. Residual risk 83.
+- **Rejected:** automatic revocation (removing a member or changing a role would stop their keys within 30 seconds, with no warning).
+- **Undo:** a later spec can add a "revoke this member's keys" action at removal.
+
+### D52. Creating a key needs the confirmation window of spec 0012 (owner decision, 2026-12-04)
+
+- **Chosen:** a key outlives the session that made it, so the window limits a script in the page to five minutes after a sign-in or a
+  confirmation. Listing and revoking need no window.
+- **Rejected:** the permission only; a confirmation at every key.
+- **Undo:** remove the window check from the creation.
+
+### D53. The no-log promise for a key pasted into the revocation path holds under the shipped log configuration (owner decision, 2026-12-04)
+
+- **Chosen:** Auth-Core's code never logs it; `appsettings.json` keeps `Microsoft.AspNetCore` at `Warning`, which turns ASP.NET Core's
+  request lines off. Residual risk 84.
+- **Rejected:** a log floor or a redaction of the framework's request line in code.
+- **Undo:** not applicable; an operator who lowers the level accepts the request lines.

@@ -1,7 +1,8 @@
 # The development manifest: what the product declares to Auth-Core (spec 0005 -> Manifest).
 #
 # permissions    the permissions the product's code checks. Four more are built in and always in the catalog:
-#                members:manage, roles:manage, org:manage and org:delete (they guard the company API itself).
+#                members:manage, roles:manage, org:manage and org:delete (they guard the company API itself); a fifth,
+#                keys:manage, is in it while api_keys is on (spec 0021). With api_keys off, listing keys:manage here is invalid.
 # default_roles  the roles every new company starts with a copy of. After that its roles are its own.
 #                "*" stands for every permission of the catalog. At least one default role must hold
 #                members:manage or "*", so that the first admin of a company can manage it.
@@ -11,7 +12,8 @@
 #                "invite-only" (the default when the key is absent) means companies are made by the operator.
 # private        the block of spec 0010. "signup: self-service" lets a private person sign up alone, into a hidden one-person space
 #                nobody else can join; it needs the same completion address. "permissions" is what the private role grants:
-#                permissions of the catalog, never the four built-in ones or "*". Without the block private sign-up is off.
+#                permissions of the catalog, never a built-in one (members:manage, roles:manage, org:manage, org:delete, and keys:manage while
+#                api_keys is on) or "*". Without the block private sign-up is off.
 # org_creation   "self-service" lets a signed-in account create another company of its own (spec 0016) and be its first admin; it needs
 #                no address. "off" (the default when the key is absent) means companies are made by the operator or by sign-up.
 #                Off in production unless the product's manifest says so.
@@ -20,9 +22,10 @@
 #                and /auth/health says "Degraded". Off here, so that the development stack needs no keys; the line to turn them on:
 # providers: [google, microsoft, github]
 # api_keys       API keys of programs (spec 0020): "enabled: true" lets the operator issue keys (create-key) that a product's backend
-#                checks at POST /auth/keys/verify. It needs the verifier secret (Auth:ApiKeys:VerifierSecret;
+#                checks at POST /auth/keys/verify, and lets the company's members who hold keys:manage issue, list and revoke them
+#                at /auth/org/keys (spec 0021). It needs the verifier secret (Auth:ApiKeys:VerifierSecret;
 #                AUTH_API_KEYS_VERIFIER_SECRET): without it /auth/health says "Degraded" and no key works. max_lifetime_days
-#                bounds create-key's --days (1 to 365, 90 when absent). Without the block keys are off.
+#                bounds a key's lifetime in days, from the CLI or the API (1 to 365, 90 when absent). Without the block keys are off.
 #
 # A broken file never stops the service: the last valid manifest stays active and /auth/health says "Degraded".
 permissions: [documents:read, documents:write, documents:approve]

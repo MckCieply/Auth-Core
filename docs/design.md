@@ -385,7 +385,7 @@ registrations against a fake provider (`tests/Auth.FakeOidc`); what remains is i
 *Spec 0012:* GitHub is the third provider (an OAuth App: the code flow with PKCE, `GET /user` and `/user/emails` read and the token revoked
 at once, the decimal `id` as the identity, the primary verified address only). A settings screen manages one's own logins: a five-minute
 confirmation window bound to the session of the device (the refresh cookie names it), connect and disconnect (never the last way in; a
-disconnect signs the other devices out and renews this one), the password changed against the current one, and three notice mails without a
+disconnect signs the other devices out and renews this one; since spec 0021 the window also covers creating an API key), the password changed against the current one, and three notice mails without a
 link. `DELETE /auth/org` takes a provider confirmation. With it the phase's milestone is complete for the three providers.
 
 *As built (spec 0015, the first of three slices, 0015 to 0017, for "multiple orgs per user with org switching"; 0015 to 0017 are built):* one account belongs to several companies (and at most one personal space) and moves between them without signing in again.

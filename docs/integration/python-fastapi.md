@@ -44,7 +44,7 @@ default_roles:
 ```
 
 - `permissions` are the strings your code passes to `require_permission`. Name them `resource:action`.
-- `members:manage`, `roles:manage`, `org:manage` and `org:delete` are built in: they guard Auth-Core's company API, so you do
+- `members:manage`, `roles:manage`, `org:manage` and `org:delete` (and, while `api_keys` is on, `keys:manage`) are built in: they guard Auth-Core's company API, so you do
   not list them, but a role may hold them. `"*"` stands for every permission of the catalog (so the admin holds `org:delete`,
   which lets them delete the whole company).
 - At least one default role must hold `members:manage` or `"*"`, so that the first admin of a company can manage it.
@@ -54,7 +54,7 @@ default_roles:
   `invite-only`, means the operator makes the companies.
 - `private` is optional (spec 0010). `private: {signup: self-service, permissions: [notes:read, notes:write]}` lets a private person sign up alone,
   into a hidden space of their own, and gives the private role of every such space the listed permissions. They must be in the catalog;
-  `members:manage`, `roles:manage`, `org:manage`, `org:delete` and `*` are refused, and so is any other key in the block (the manifest is then
+  `members:manage`, `roles:manage`, `org:manage`, `org:delete`, `keys:manage` (while `api_keys` is on) and `*` are refused, and so is any other key in the block (the manifest is then
   invalid: the last valid one stays active and `/auth/health` says `Degraded`). The permissions are read from the active manifest at every login
   and refresh, so a change reaches every private account at its next refresh; a manifest that drops the block leaves the private accounts
   signing in with `permissions: []`. It needs the same completion address as `signup`.

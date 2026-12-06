@@ -5,6 +5,31 @@ All notable changes to Auth-Core. The format follows [Keep a Changelog](https://
 
 ## Unreleased
 
+Company admins manage their own company's API keys ([spec 0021](docs/superpowers/specs/0021-api-keys-self-service.md)): a member who
+holds the new built-in permission `keys:manage` lists, issues and revokes the company's keys over HTTP, and the notes sample has a
+screen for it. With API keys off the service answers as 0.5.0, but for the OpenAPI fix below.
+
+### Added
+
+- `GET /auth/org/keys`, `POST /auth/org/keys` (`{"label","permissions","days"}`; `201` with the key, once, `Cache-Control: no-store`)
+  and `DELETE /auth/org/keys/{id}` (`204`), mapped only while keys are on. The creation needs the confirmation window of spec 0012 and
+  the refresh cookie; a member gives a key only product permissions they hold; members make at most 100 active keys per company
+  (`409 key_limit_reached`). [`docs/operations/api-keys.md`](docs/operations/api-keys.md), "Company admins manage their own keys".
+- The built-in permission `keys:manage`, in the catalog only while keys are on.
+- The list names who made each key: `created_via` (`cli` or `api`) and `created_by` (the maker while they are a member of the company,
+  else `null`). `api_key.created` and `api_key.revoked` of a member carry `"via": "api"` and the member as actor.
+- The notes sample's "API keys" screen (`/keys`), which shows a new key once and keeps it in memory only; `15-keys.spec.ts`; step 3b
+  of `scripts/e2e-api-keys.sh`.
+
+### Changed
+
+- While keys are on, the tokens and `GET /auth/me` of a role that holds `"*"` carry `keys:manage`. A role that lists its permissions one
+  by one needs it added to manage keys.
+- The name `keys:manage` is reserved: while keys are off, a manifest that lists it under `permissions` is invalid (the last valid
+  manifest stays active and `/auth/health` says `Degraded`). A 0.5.0 manifest that declares a product permission of that name stops
+  loading on upgrade: rename it before you upgrade.
+- A migration adds `CreatedVia` (`cli` for the existing keys) and `CreatedBy` (set to null when the account is deleted) to the key table.
+
 ### Fixed
 
 - The OpenAPI description named no scheme in the security requirement of the guarded operations (`[{}]`); they now name `Bearer`.
