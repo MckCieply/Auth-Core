@@ -18,4 +18,12 @@ public sealed record OrgKeyList(IReadOnlyList<OrgKeyItem> Keys, int MaxLifetimeD
 public sealed record OrgKeyRequest(string Label, IReadOnlyList<string> Permissions, int Days);
 
 /// <summary>The answer of <c>POST /auth/org/keys</c>: the whole key, this once.</summary>
-public sealed record OrgKeyCreated(string Id, string Key, string Label, IReadOnlyList<string> Permissions, string CreatedAt, string ExpiresAt);
+public sealed record OrgKeyCreated(string Id, string Key, string Label, IReadOnlyList<string> Permissions, string CreatedAt, string ExpiresAt)
+{
+    /// <summary>The whole key never reaches a log or a failed assertion through the generated text.</summary>
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Id = ").Append(Id);
+        return true;
+    }
+}

@@ -1,5 +1,10 @@
+using Auth.Infrastructure.Persistence;
+using Auth.Server.Account;
 using Auth.Server.Api;
+using Auth.Server.Email;
+using Auth.Server.Requests;
 using Auth.Server.Tenancy;
+using OpenIddict.Abstractions;
 
 namespace Auth.Server.ApiKeys;
 
@@ -24,6 +29,22 @@ internal static class OrgKeyEndpoints
             .Produces<OrgKeyList>()
             .ProducesGuarded();
 
+        keys.MapPost("keys", CreateAsync)
+            .WithDescription("Creates an API key of the company and answers it whole, this once. Needs the confirmation window of this "
+                + "device's session (`POST /auth/account/confirm`). A key holds only product permissions, each one the caller holds. "
+                + ActsOnTokenCompany)
+            .ReadsJson<OrgKeyRequest>()
+            .ReadsRefreshCookie(SettingsRoutes.RefreshCookieRead)
+            .Produces<OrgKeyCreated>(StatusCodes.Status201Created)
+            .ProducesError(
+                StatusCodes.Status400BadRequest,
+                TenancyErrors.InvalidRequest, ApiKeyErrors.InvalidLabel, ApiKeyErrors.InvalidPermissions, ApiKeyErrors.InvalidLifetime)
+            .ProducesError(StatusCodes.Status401Unauthorized, TenancyErrors.SessionRequired)
+            .ProducesError(StatusCodes.Status403Forbidden, TenancyErrors.ConfirmationRequired, TenancyErrors.PermissionNotHeld)
+            .ProducesError(StatusCodes.Status404NotFound, TenancyErrors.NotFound)
+            .ProducesError(StatusCodes.Status409Conflict, ApiKeyErrors.KeyLimitReached)
+            .ProducesGuarded();
+
         return app;
     }
 
@@ -37,5 +58,61 @@ internal static class OrgKeyEndpoints
         return access.Caller is { } caller
             ? ApiResults.Ok(await keys.ListAsync(caller.CompanyId, http.RequestAborted))
             : access.Failure!;
+    }
+
+    public static async Task<IResult> CreateAsync(
+        HttpContext http, MembershipReader memberships, AuthDbContext db, IOpenIddictTokenManager tokens, ManifestHolder holder,
+        OrgKeyService keys, TimeProvider clock)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        ArgumentNullException.ThrowIfNull(memberships);
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(tokens);
+        ArgumentNullException.ThrowIfNull(holder);
+        ArgumentNullException.ThrowIfNull(keys);
+        ArgumentNullException.ThrowIfNull(clock);
+
+        var access = await CompanyAccess.AuthorizeAsync(http, memberships, PermissionCatalog.KeysManage);
+        if (access.Caller is null)
+        {
+            return access.Failure!;
+        }
+
+        if (await OrgKeyBodyReader.ReadAsync(http.Request, http.RequestAborted) is not { } body)
+        {
+            return ApiResults.InvalidRequest();
+        }
+
+        var manifest = holder.Current;
+        if (!NameInput.IsValid(body.Label))
+        {
+            return ApiResults.Error(ApiKeyErrors.InvalidLabel);
+        }
+
+        if (!ApiKeyPermissions.Accepts(body.Permissions, manifest.Catalog))
+        {
+            return ApiResults.Error(ApiKeyErrors.InvalidPermissions);
+        }
+
+        if (!ApiKeyLifetime.TryParse(body.Days, manifest.ApiKeys.MaxLifetimeDays, out var lifetime))
+        {
+            return ApiResults.Error(ApiKeyErrors.InvalidLifetime);
+        }
+
+        // Spec 0012's window, of the session of this device (its refresh cookie). A membership gone since the check above is the token no
+        // longer matching the database.
+        var read = await SettingsCallers.ReadAsync(http, db, tokens, memberships, clock, http.RequestAborted);
+        if (read.Caller is not { } caller)
+        {
+            return read.Code == TenancyErrors.NoMembership ? ApiResults.Error(TenancyErrors.PermissionsChanged) : read.Refusal!;
+        }
+
+        if (!caller.Session.IsConfirmedAt(StorableTime.Now(clock)))
+        {
+            return ApiResults.Error(TenancyErrors.ConfirmationRequired);
+        }
+
+        var created = await keys.CreateAsync(caller, body.Label, body.Permissions, lifetime, http.RequestAborted);
+        return created.Succeeded ? ApiResults.Created(created.Value!) : ApiResults.Refused(created.Without);
     }
 }

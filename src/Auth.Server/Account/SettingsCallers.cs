@@ -16,8 +16,8 @@ namespace Auth.Server.Account;
 internal sealed record SettingsCaller(
     Guid UserId, string Email, string NormalizedEmail, string? PasswordHash, TenantContext Tenant, DeviceSession Session);
 
-/// <summary>The caller, or the answer that refuses them.</summary>
-internal readonly record struct SettingsRead(SettingsCaller? Caller, IResult? Refusal);
+/// <summary>The caller, or the answer that refuses them and its code.</summary>
+internal readonly record struct SettingsRead(SettingsCaller? Caller, IResult? Refusal, string? Code = null);
 
 /// <summary>
 /// Step 2 of the four settings endpoints, in one place: the session of this device (<c>401 session_required</c>, after the access token's own
@@ -142,11 +142,7 @@ internal static class SettingsCallers
         // A token with only one of the claims, or one that does not read, is refused as the refresh does; a token with neither is one of before
         // spec 0015, and the caller's company stands for it.
         // After this check the caller's company is the session's, so the renewal's claims come from it.
-        var named = session.Company;
-        if (named.Present
-            && (named.Space is not { } space
-                || space.CompanyId != tenant.CompanyId
-                || space.JoinedMicros != SessionCompany.MicrosOf(tenant.JoinedAt)))
+        if (!IsOfSession(tenant, session.Company))
         {
             return Refused(TenancyErrors.SessionRequired);
         }
@@ -154,5 +150,15 @@ internal static class SettingsCallers
         return new SettingsRead(new SettingsCaller(userId, email, normalized, account.PasswordHash, tenant, session), null);
     }
 
-    private static SettingsRead Refused(string code) => new(null, ApiResults.Error(code));
+    /// <summary>
+    /// Whether the membership is the one the session names (spec 0015): a token with neither claim is one of before it, and any
+    /// membership stands for it; otherwise both claims must be there, the company the tenant's and the join the membership's own.
+    /// </summary>
+    public static bool IsOfSession(TenantContext tenant, TokenCompany named) =>
+        !named.Present
+        || (named.Space is { } space
+            && space.CompanyId == tenant.CompanyId
+            && space.JoinedMicros == SessionCompany.MicrosOf(tenant.JoinedAt));
+
+    private static SettingsRead Refused(string code) => new(null, ApiResults.Error(code), code);
 }

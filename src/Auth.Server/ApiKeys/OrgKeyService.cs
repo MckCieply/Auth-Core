@@ -1,4 +1,7 @@
 using Auth.Infrastructure.Persistence;
+using Auth.Server.Account;
+using Auth.Server.Audit;
+using Auth.Server.Sessions;
 using Auth.Server.Tenancy;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,7 +11,7 @@ namespace Auth.Server.ApiKeys;
 /// The company's keys as its key manager sees and changes them (spec 0021 → Company API). A key's rights never depend on who made it
 /// (Decision 15); the maker is shown while they are a member.
 /// </summary>
-internal sealed class OrgKeyService(AuthDbContext db, ManifestHolder holder, TimeProvider clock)
+internal sealed class OrgKeyService(AuthDbContext db, CompanyGuard guard, ManifestHolder holder, TimeProvider clock, AuditLog audit)
 {
     /// <summary>The most active keys a company may hold, whoever made them.</summary>
     public const int ActiveLimit = 100;
@@ -56,5 +59,89 @@ internal sealed class OrgKeyService(AuthDbContext db, ManifestHolder holder, Tim
                 k.CreatedBy is { } maker && makers.TryGetValue(maker, out var email) ? new OrgKeyMaker(maker, email) : null))],
             manifest.ApiKeys.MaxLifetimeDays,
             ActiveLimit);
+    }
+
+    /// <summary>
+    /// Under the company lock (spec 0021 → Creating a key): the caller still holds <c>keys:manage</c> (<c>permissions_changed</c>), the
+    /// company still exists (<c>not_found</c>), the session of this device still exists and its window is still open (<c>session_required</c>,
+    /// <c>confirmation_required</c>), the caller holds every permission asked for (<c>permission_not_held</c>), and the company has fewer than
+    /// <see cref="ActiveLimit"/> active keys (<c>key_limit_reached</c>); then the row and <c>api_key.created</c> in one transaction. A refusal
+    /// writes nothing.
+    /// </summary>
+    public async Task<Outcome<OrgKeyCreated>> CreateAsync(
+        SettingsCaller caller, string label, IReadOnlyList<string> permissions, int lifetime, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        ArgumentNullException.ThrowIfNull(label);
+        ArgumentNullException.ThrowIfNull(permissions);
+
+        var companyId = caller.Tenant.CompanyId;
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var entered = await guard.EnterAsync(Actor.Of(caller.Tenant), companyId, PermissionCatalog.KeysManage, cancellationToken);
+        if (!entered.Succeeded)
+        {
+            return Outcome.Fail<OrgKeyCreated>(entered.Error!);
+        }
+
+        var member = entered.Value!.Member!;
+        var clockNow = clock.GetUtcNow();   // one instant for the window, the bound and the key
+        var now = clockNow.AddTicks(-(clockNow.Ticks % TimeSpan.TicksPerMicrosecond));
+        var session = await DeviceSessions.ReadAsync(db, caller.Session.TokenId, caller.UserId, now, cancellationToken, caller.Session.Company);
+        if (session is null || !SettingsCallers.IsOfSession(member, caller.Session.Company))
+        {
+            return Outcome.Fail<OrgKeyCreated>(TenancyErrors.SessionRequired);
+        }
+
+        if (!session.IsConfirmedAt(now))
+        {
+            return Outcome.Fail<OrgKeyCreated>(TenancyErrors.ConfirmationRequired);
+        }
+
+        if (!permissions.All(member.Holds))
+        {
+            return Outcome.Fail<OrgKeyCreated>(TenancyErrors.PermissionNotHeld);
+        }
+
+        if (await db.ApiKeys.CountAsync(k => k.CompanyId == companyId && k.RevokedAt == null && k.ExpiresAt > clockNow, cancellationToken) >= ActiveLimit)
+        {
+            return Outcome.Fail<OrgKeyCreated>(ApiKeyErrors.KeyLimitReached);
+        }
+
+        // To the second, so that the answered expiry is the stored one (as create-key).
+        var createdAt = new DateTimeOffset(clockNow.Ticks - (clockNow.Ticks % TimeSpan.TicksPerSecond), TimeSpan.Zero);
+        var expiresAt = createdAt.AddDays(lifetime);
+        string[] granted = [.. permissions];
+        var issued = ApiKeyFormat.NewKey();
+        db.ApiKeys.Add(new ApiKey
+        {
+            Id = issued.Id,
+            CompanyId = companyId,
+            Label = label,
+            Permissions = granted,
+            SecretHash = ApiKeyFormat.Hash(issued.Key),
+            CreatedAt = createdAt,
+            ExpiresAt = expiresAt,
+            CreatedBy = member.UserId,
+            CreatedVia = ApiKey.ViaApi,
+        });
+        audit.Stage(
+            new AuditEntry
+            {
+                Kind = AuditKinds.ApiKeyCreated,
+                OrgId = companyId,
+                OrgName = member.CompanyName,
+                Details = new Dictionary<string, object?>
+                {
+                    ["key_id"] = issued.Id,
+                    ["label"] = label,
+                    ["permissions"] = granted,
+                    ["expires_at"] = ApiKeyFormat.Timestamp(expiresAt),
+                    ["via"] = ApiKey.ViaApi,
+                },
+            },
+            Actor.Of(member));
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return Outcome.Ok(new OrgKeyCreated(issued.Id, issued.Key, label, granted, ApiKeyFormat.Timestamp(createdAt), ApiKeyFormat.Timestamp(expiresAt)));
     }
 }

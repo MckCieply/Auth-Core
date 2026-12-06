@@ -12,4 +12,7 @@ public static class ApiKeyErrors
     public const string InvalidLifetime = "invalid_lifetime";
     public const string ApiKeysUnavailable = "api_keys_unavailable";
     public const string InvalidVerifier = "invalid_verifier";
+
+    /// <summary>Spec 0021: the company holds <see cref="OrgKeyService.ActiveLimit"/> active keys.</summary>
+    public const string KeyLimitReached = "key_limit_reached";
 }
