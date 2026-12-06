@@ -39,9 +39,10 @@ public sealed partial class ApiKeyCliTests : AuditTestBase
     public async Task Create_key_prints_three_lines_and_stores_only_the_hash()   // criterion 3
     {
         var org = await CreateCompanyAsync("Acme");
-        var before = DateTimeOffset.UtcNow.AddSeconds(-1);
+        var start = DateTimeOffset.UtcNow;
 
         var (id, key, expires) = await CreateKeyAsync(org);
+        var end = DateTimeOffset.UtcNow;
 
         Assert.True(ApiKeyFormat.TryParse(key, out var parsed));
         Assert.Equal(id, parsed);
@@ -54,10 +55,20 @@ public sealed partial class ApiKeyCliTests : AuditTestBase
         Assert.Null(row.CreatedBy);
         Assert.Null(row.RevokedAt);
         Assert.Null(row.ExpiryRecordedAt);
-        Assert.InRange(row.CreatedAt, before, DateTimeOffset.UtcNow);
+        // A container's wall clock can step back during the test, and the CLI truncates to the second: a window of 2 s on both sides.
+        var earliest = start.AddSeconds(-2);
+        var latest = end.AddSeconds(2);
+        Assert.InRange(row.CreatedAt, earliest, latest);
         Assert.Equal(row.CreatedAt.AddDays(30), row.ExpiresAt);
         Assert.Equal(ApiKeyFormat.Timestamp(row.ExpiresAt), expires);
         Assert.Equal(0, row.CreatedAt.Millisecond);
+        // Parsed independently of ApiKeyFormat.Timestamp, so a formatter that printed a shifted time would still fail here.
+        var printed = DateTimeOffset.ParseExact(
+            expires,
+            "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
+        Assert.InRange(printed, earliest.AddDays(30), latest.AddDays(30));
 
         var created = await SingleAsync(AuditKinds.ApiKeyCreated);
         Assert.Equal(org, created.OrgId);
