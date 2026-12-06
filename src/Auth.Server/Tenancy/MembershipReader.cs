@@ -101,7 +101,7 @@ public sealed class MembershipReader(AuthDbContext db, ManifestHolder manifest)
         var current = manifest.Current;
         var personal = row.Kind == CompanyKind.Personal;
         var stored = personal
-            ? current.PrivatePermissions.Where(p => p != PermissionCatalog.All && !PermissionCatalog.BuiltIn.Contains(p, StringComparer.Ordinal))
+            ? current.PrivatePermissions.Where(p => p != PermissionCatalog.All && !PermissionCatalog.IsBuiltIn(p))
             : row.Permissions;
         return new TenantContext(
             userId,

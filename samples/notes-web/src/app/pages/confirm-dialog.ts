@@ -4,7 +4,7 @@ import { ProviderName } from '../account-api';
 import { AuthService } from '../auth/auth.service';
 import { texts } from '../texts';
 import { acceptablePassword } from './password-input';
-import { ProviderButtons } from './provider-buttons';
+import { ProviderButtons, ReauthTarget } from './provider-buttons';
 
 /**
  * Spec 0012 -> Confirming a connect or a disconnect: "Confirm it's you". The password and "Confirm" for an account with a password; one
@@ -24,7 +24,7 @@ import { ProviderButtons } from './provider-buttons';
           <button type="submit" data-testid="confirm-submit" [disabled]="busy()">{{ t.confirm }}</button>
         </form>
       } @else if (usable().length > 0) {
-        <app-provider-buttons [providers]="usable()" action="confirm" [reauth]="true" target="confirm" [separator]="false" />
+        <app-provider-buttons [providers]="usable()" action="confirm" [reauth]="true" [target]="target()" [separator]="false" />
       } @else {
         <p data-testid="confirm-none">{{ t.noMethod }}</p>
         <button type="button" data-testid="send-link" (click)="sendLink.emit()">{{ t.sendLink }}</button>
@@ -44,6 +44,8 @@ export class ConfirmDialog {
 
   /** The providers the app offers now: a login of another one cannot confirm here. */
   readonly providers = input.required<readonly ProviderName[]>();
+  /** The screen a provider confirmation comes back to (spec 0021: the keys screen passes `confirm_keys`). */
+  readonly target = input<ReauthTarget>('confirm');
   readonly confirmed = output<void>();
   readonly cancelled = output<void>();
   readonly sendLink = output<void>();

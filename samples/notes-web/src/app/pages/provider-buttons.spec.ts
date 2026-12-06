@@ -166,7 +166,7 @@ describe('ProviderButtons (spec 0011)', () => {
   });
 
   it('a confirmation for the settings screen arms its target; each target is read back once (spec 0012)', () => {
-    for (const target of ['delete_account', 'delete_company', 'confirm', 'connect'] as const) {
+    for (const target of ['delete_account', 'delete_company', 'confirm', 'confirm_keys', 'connect'] as const) {
       armReauth(target);
       expect(sessionStorage.getItem('notes-web.reauth')).toMatch(new RegExp(`^${target}:\\d+$`));
       expect(takeReauth()).toBe(target);

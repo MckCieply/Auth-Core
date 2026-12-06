@@ -1,3 +1,5 @@
+using Auth.Server.ApiKeys;
+
 namespace Auth.Server.Tenancy;
 
 /// <summary>The error codes of spec 0005 → Contract, and the status each one is answered with.</summary>
@@ -57,6 +59,8 @@ public static class TenancyErrors
             or NoEmail or NoAccount or AddressMismatch or PasswordRequired or ReauthRequired or ReauthFailed or EmailNotVerified or NoMembership
             or ConfirmationRequired or PasswordNotSet or OrgCreationDisabled or CompanyMember
             => StatusCodes.Status403Forbidden,
+        ApiKeyErrors.InvalidLabel or ApiKeyErrors.InvalidPermissions or ApiKeyErrors.InvalidLifetime => StatusCodes.Status400BadRequest,
+        ApiKeyErrors.KeyLimitReached => StatusCodes.Status409Conflict,
         NotFound => StatusCodes.Status404NotFound,
         UnsupportedMediaType => StatusCodes.Status415UnsupportedMediaType,
         AlreadyInOrg or AlreadyMember or InvitePending or LastManager or CannotChangeSelf or RoleInUse or RoleNameTaken or AlreadyRegistered

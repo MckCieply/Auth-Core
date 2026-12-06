@@ -39,9 +39,10 @@ public sealed partial class ApiKeyCliTests : AuditTestBase
     public async Task Create_key_prints_three_lines_and_stores_only_the_hash()   // criterion 3
     {
         var org = await CreateCompanyAsync("Acme");
-        var before = DateTimeOffset.UtcNow.AddSeconds(-1);
+        var start = DateTimeOffset.UtcNow;
 
         var (id, key, expires) = await CreateKeyAsync(org);
+        var end = DateTimeOffset.UtcNow;
 
         Assert.True(ApiKeyFormat.TryParse(key, out var parsed));
         Assert.Equal(id, parsed);
@@ -50,12 +51,24 @@ public sealed partial class ApiKeyCliTests : AuditTestBase
         Assert.Equal("nightly import", row.Label);
         Assert.Equal(["reports:read", "reports:approve"], row.Permissions);
         Assert.Equal(ApiKeyFormat.Hash(key), row.SecretHash);
+        Assert.Equal(ApiKey.ViaCli, row.CreatedVia);   // spec 0021
+        Assert.Null(row.CreatedBy);
         Assert.Null(row.RevokedAt);
         Assert.Null(row.ExpiryRecordedAt);
-        Assert.InRange(row.CreatedAt, before, DateTimeOffset.UtcNow);
+        // A container's wall clock can step back during the test, and the CLI truncates to the second: a window of 2 s on both sides.
+        var earliest = start.AddSeconds(-2);
+        var latest = end.AddSeconds(2);
+        Assert.InRange(row.CreatedAt, earliest, latest);
         Assert.Equal(row.CreatedAt.AddDays(30), row.ExpiresAt);
         Assert.Equal(ApiKeyFormat.Timestamp(row.ExpiresAt), expires);
         Assert.Equal(0, row.CreatedAt.Millisecond);
+        // Parsed independently of ApiKeyFormat.Timestamp, so a formatter that printed a shifted time would still fail here.
+        var printed = DateTimeOffset.ParseExact(
+            expires,
+            "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
+        Assert.InRange(printed, earliest.AddDays(30), latest.AddDays(30));
 
         var created = await SingleAsync(AuditKinds.ApiKeyCreated);
         Assert.Equal(org, created.OrgId);
@@ -157,12 +170,12 @@ public sealed partial class ApiKeyCliTests : AuditTestBase
             db.ApiKeys.Add(new ApiKey
             {
                 Id = old.Id, CompanyId = org, Label = "old", Permissions = old.Permissions, SecretHash = old.SecretHash,
-                CreatedAt = DateTimeOffset.UtcNow.AddDays(-10), ExpiresAt = old.ExpiresAt, RevokedAt = old.RevokedAt,
+                CreatedAt = DateTimeOffset.UtcNow.AddDays(-10), ExpiresAt = old.ExpiresAt, RevokedAt = old.RevokedAt, CreatedVia = ApiKey.ViaCli,
             });
             db.ApiKeys.Add(new ApiKey
             {
                 Id = expired.Id, CompanyId = org, Label = "expired", Permissions = expired.Permissions, SecretHash = expired.SecretHash,
-                CreatedAt = DateTimeOffset.UtcNow.AddDays(-5), ExpiresAt = expired.ExpiresAt,
+                CreatedAt = DateTimeOffset.UtcNow.AddDays(-5), ExpiresAt = expired.ExpiresAt, CreatedVia = ApiKey.ViaCli,
             });
             db.ApiKeys.Add(ApiKeyRows.Make(other));
             return await db.SaveChangesAsync(TestContext.Current.CancellationToken);
@@ -215,6 +228,20 @@ public sealed partial class ApiKeyCliTests : AuditTestBase
             (whole.Exit, whole.Error.ReplaceLineEndings("\n").TrimEnd()));
         Assert.DoesNotContain(key[26..], whole.Out + whole.Error, StringComparison.Ordinal);
         Assert.Empty(await AuditAsync(AuditKinds.ApiKeyRevoked));
+    }
+
+    [Fact]
+    public async Task An_id_of_the_right_length_with_a_foreign_character_is_refused_like_an_unknown_id_and_not_echoed()
+    {
+        const string Malformed = "ABCD-efgh_1234!?";   // 16 characters, none of them in [a-z0-9]
+        Assert.Equal(ApiKeyFormat.IdLength, Malformed.Length);
+
+        var unknown = await OperatorCli.RunAsync(Factory, "revoke-key", "--key", ApiKeyFormat.NewKey().Id);
+        var malformed = await OperatorCli.RunAsync(Factory, "revoke-key", "--key", Malformed);
+
+        Assert.Equal((AdminCli.Refused, "error: not_found"), (malformed.Exit, malformed.Error.TrimEnd()));
+        Assert.Equal((unknown.Exit, unknown.Out, unknown.Error), (malformed.Exit, malformed.Out, malformed.Error));
+        Assert.DoesNotContain(Malformed, malformed.Out + malformed.Error, StringComparison.Ordinal);
     }
 
     [Fact]

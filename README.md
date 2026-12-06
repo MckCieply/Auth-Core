@@ -4,7 +4,7 @@ Self-hosted sign-in, companies and roles for B2B products with a backend in any 
 
 [![Latest release](https://img.shields.io/github/v/release/MckCieply/Auth-Core?sort=semver&filter=v*&label=release)](https://github.com/MckCieply/Auth-Core/releases/latest) · [Site](https://mckcieply.github.io/Auth-Core/)
 
-> **Version 0.5.0.** Image `ghcr.io/mckcieply/auth-core:0.5.0` (public, `linux/amd64`). See the [releases](https://github.com/MckCieply/Auth-Core/releases) and the [changelog](CHANGELOG.md).
+> **Version 0.6.0.** Image `ghcr.io/mckcieply/auth-core:0.6.0` (public, `linux/amd64`). See the [releases](https://github.com/MckCieply/Auth-Core/releases) and the [changelog](CHANGELOG.md).
 
 **Price:** EUR 490 a year per product, net of VAT, flat, for any number of users. It covers production use and best-effort email support. Security fixes are released to everyone. Development, testing, evaluation and some non-commercial uses are free ([License](#license)). The source is public, and each version becomes Apache 2.0 three years after release.
 
@@ -14,7 +14,7 @@ Self-hosted sign-in, companies and roles for B2B products with a backend in any 
 - **Your own screens.** Auth-Core is headless: a REST API with no pages. Sign-in, password reset and invitation screens are pages of your product, in its own look, and not a redirect to someone else's hosted page.
 - **Works with any backend.** Access tokens are standard RS256 JWTs (10 minutes) that carry the user, the company, the roles and the permissions. Any language checks them offline, with any JWT library that reads a JWKS, against the public keys at `/auth/.well-known/jwks.json`. FastAPI and Angular have ready-made guides below. Auth-Core is not in the path of a person's API calls; only an API key (below) is checked with Auth-Core, at most once every 30 seconds per key.
 - **Companies built in.** Users belong to companies (a private person to a hidden one-person space of their own), with members, roles, invitations and a permission catalog that your product declares. Sign-in, sessions, password reset, email verification and invitations come as one container and a database, the same in every product.
-- **API keys for programs.** A company's script, job or MCP client calls your backend with a long-lived key that the operator issues from the CLI, for one company, with chosen permissions and an expiry. Your backend asks Auth-Core about a key and reuses the answer for at most 30 seconds, so a revoked key stops within 30 seconds. Off unless your manifest turns it on ([operator page](docs/operations/api-keys.md)).
+- **API keys for programs.** A company's script, job or MCP client calls your backend with a long-lived key that the operator issues from the CLI, or the company's own admins issue from a screen of your product, for one company, with chosen permissions and an expiry. Your backend asks Auth-Core about a key and reuses the answer for at most 30 seconds, so a revoked key stops within 30 seconds. Off unless your manifest turns it on ([operator page](docs/operations/api-keys.md)).
 - **Safe defaults.** The refresh token is an `HttpOnly; Secure; SameSite=Strict; Path=/auth` cookie that rotates on every use, with reuse detection; the access token lives in the frontend's memory only. Lockout with growing cooldowns, per-IP rate limits, security headers and an audit log are on from the start.
 - **Your data, your server.** No external identity provider is needed and there are no per-user fees; sign-in with Google, Microsoft and GitHub is optional. It runs on a small x86-64 Linux VPS with Docker. The repository has a production compose file, a deployment guide, backup and key-rotation runbooks and a STRIDE threat model.
 
@@ -31,11 +31,11 @@ Browser ──> app.example.com (your reverse proxy: HTTPS, HSTS)
 - Upgrades: read the changelog, back up, set the new version in `.env`, pull and start. The service migrates its database at start, and people stay signed in. A rollback is a restore of the backup. See [`docs/deployment/vps.md`](docs/deployment/vps.md), "Upgrading to a new version".
 - A nightly backup and a restore that you have tried: [`docs/operations/backup.md`](docs/operations/backup.md).
 - Key rotation when a key may have leaked, or on a plan; it signs everyone out: [`docs/operations/key-rotation.md`](docs/operations/key-rotation.md).
-- [`docs/operations/api-keys.md`](docs/operations/api-keys.md): API keys for programs: turning them on, issuing, handing over, listing and revoking a key, and finding a leaked one.
+- [`docs/operations/api-keys.md`](docs/operations/api-keys.md): API keys for programs: turning them on, issuing, handing over, listing and revoking a key, finding a leaked one, and what company admins manage themselves.
 
 ## Status
 
-- Version 0.5.0. Auth-Core runs in production in Toviq. One author.
+- Version 0.6.0. Auth-Core runs in production in Toviq. One author.
 - There has been no external audit yet. What the design defends against, and the risks that are accepted, are in the [threat model](docs/security/threat-model.md) (STRIDE for each element).
 - The features have end-to-end suites that run against a real stack; see [Develop it](#develop-it) for the scripts.
 - Runbooks: [deployment and upgrading](docs/deployment/vps.md), [backup](docs/operations/backup.md), [key rotation](docs/operations/key-rotation.md).

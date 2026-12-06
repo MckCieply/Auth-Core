@@ -177,8 +177,13 @@ public class AuthDbContext(DbContextOptions<AuthDbContext> options)
             key.Property(k => k.Id).HasMaxLength(16).ValueGeneratedNever();
             key.Property(k => k.Label).HasMaxLength(100);
             key.HasOne<Company>().WithMany().HasForeignKey(k => k.CompanyId).OnDelete(DeleteBehavior.Cascade);
+            key.Property(k => k.CreatedVia).HasMaxLength(8);
+            key.ToTable(t => t.HasCheckConstraint("CK_ApiKeys_CreatedVia", "\"CreatedVia\" IN ('cli', 'api')"));
+            key.HasOne<ApplicationUser>().WithMany().HasForeignKey(k => k.CreatedBy).OnDelete(DeleteBehavior.SetNull);
             // list-keys selects by company.
             key.HasIndex(k => k.CompanyId);
+            // The creator of a key, for the account-deletion foreign key (spec 0021).
+            key.HasIndex(k => k.CreatedBy);
             // The expiry recorder selects the keys whose expiry is not recorded yet.
             key.HasIndex(k => k.ExpiresAt).HasFilter("\"RevokedAt\" IS NULL AND \"ExpiryRecordedAt\" IS NULL");
         });

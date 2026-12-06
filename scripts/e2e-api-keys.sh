@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Real-network end-to-end check of spec 0020 (API keys for programs) on the stack of scripts/e2e-notes.sh: Auth-Core,
+# Real-network end-to-end check of spec 0020 (API keys for programs) and spec 0021 (company admins manage their own keys) on
+# the stack of scripts/e2e-notes.sh: Auth-Core,
 # PostgreSQL, Mailpit, the notes service, Caddy and the fake OpenID provider. The notes routes are called through the proxy
 # (http://localhost:8088/api), as a program would; POST /auth/keys/verify is also called directly on Auth-Core's own port
 # (http://localhost:8080), as a product backend would on the internal network.
@@ -13,6 +14,12 @@
 #      "revoked <id>", a second time "already revoked <id>"; list-keys shows it revoked; the key is a 401 at the notes
 #      service within 35 seconds of the revoke command returning (the documented 30 seconds of cache plus 5 of margin;
 #      the seconds are measured and printed).
+#  3b. Spec 0021: SEED signs in again (so the confirmation window of spec 0012 is open) and keeps the session cookie;
+#      through the proxy SEED lists A's keys (200) and creates a key with notes:read for 7 days (201, no-store), which
+#      reads A's notes (200); the key itself is 401 on GET, POST and DELETE /auth/org/keys; list-keys shows it active;
+#      SEED revokes it with DELETE /auth/org/keys/<id> (204) and the sample refuses it within 35 seconds (the seconds are
+#      measured and printed) and 31 seconds after the revocation; api_key.created and api_key.revoked of the key say
+#      via api with SEED as actor. Steps 9 and 10 cover its secret part.
 #   4. A second key of A works; the same key with a changed secret, an unknown key and a malformed string are each the
 #      sample's 401; at POST /auth/keys/verify they and the revoked key get the same answer (status, headers but Date,
 #      body {"active":false}); without the verifier header, and with a wrong one, the answer is 401 invalid_verifier.
@@ -50,7 +57,7 @@
 # (parsed, never sourced). The operator commands run as `docker compose run --rm -T --no-deps auth admin ...`: with --rm
 # no stopped container keeps the printed key in its log. Needs: curl, python3 (standard library only), docker compose,
 # and host ports 8088, 8080, 8025 and 8099 free. Env: BASE_URL (default http://localhost:8088), AUTH_URL (default
-# http://localhost:8080). Takes about six minutes after the images are built (up to 35 seconds for the revocation delay, up to
+# http://localhost:8080). Takes about six minutes after the images are built (up to 35 seconds for each of the two revocation delays, up to
 # 55 for the short expiry, up to two minutes for the expiry recorder, up to a minute before the limit step). Exits non-zero on the first failure; prints
 # "PASS <step>" per step; never prints a key, a secret part, the verifier secret, a password or a token.
 set -euo pipefail
@@ -168,15 +175,19 @@ expect_unauthorized() { # a 401 of the package: an empty body and WWW-Authentica
 
 expect_eq() { [[ "$2" == "$3" ]] || fail "$1: got '$2', expected '$3'"; }
 
-# login <name> <email-env> <password-env>: logs in, keeps the bearer header in $tmp/<name>.auth
+# login <name> <email-env> <password-env>: logs in, keeps the bearer header in $tmp/<name>.auth and the session cookie (auth_rt, of
+# Path=/auth) as a header file in $tmp/<name>.cookie
 login() {
   json_body "$tmp/$1.login" "{'email': os.environ['$2'], 'password': os.environ['$3']}"
   call POST /auth/login "$tmp/$1.login"
   expect_status "login of $1" 200
-  local access
+  local access pair
   access="$(val 'd["access_token"]')" || fail "the response for $1 holds no access_token"
   [[ -n "$access" ]] || fail "the access_token for $1 is empty"
   printf 'Authorization: Bearer %s\n' "$access" > "$tmp/$1.auth"
+  pair="$({ grep -i '^set-cookie:[[:space:]]*auth_rt=[^;]' "$tmp/hdr" || true; } | head -n1 | tr -d '\r' | cut -d: -f2- | sed 's/^ *//' | cut -d';' -f1)"
+  [[ -n "$pair" ]] || fail "the login of $1 set no auth_rt cookie"
+  printf 'Cookie: %s\n' "$pair" > "$tmp/$1.cookie"
 }
 
 # sql <statement>: runs it in Auth-Core's database; prints the rows only (unaligned, space-separated), CR stripped
@@ -336,6 +347,82 @@ printf '%s\n' "$CLI_OUT" > "$tmp/list.txt"
 expect_eq "step 3: the state list-keys shows for A's key" "$(awk -F'\t' -v id="$A_KID" '$1 == id { print $5 }' "$tmp/list.txt")" "revoked"
 ! grep -F -q -f "$tmp/secrets.txt" "$tmp/list.txt" || fail "step 3: list-keys printed a secret part"
 pass "step 3: the Goal sequence: A's key reads A's notes only, B's note is a 404, writing is 403, the people-only routes and Auth-Core's API are 401; revoked (and again: already revoked), listed as revoked, and refused at the sample $REVOKE_SECONDS seconds after the revocation (bound 30)"
+
+# --- Step 3b: spec 0021, the company admin manages A's keys over HTTP ----------------------------------------------------
+# A fresh sign-in: its session's confirmation window (spec 0012, five minutes) is open for the creation, whatever steps 1 to 3 took.
+login seed E2E_SEED_EMAIL E2E_SEED_PASSWORD
+BODY="$(jwt_payload "$tmp/seed.auth")"
+SEED_SUB="$(val 'd["sub"]')"
+uuid_or_fail "step 3b: SEED's user id" "$SEED_SUB"
+expect_eq "step 3b: SEED's company" "$(val 'd["org_id"]')" "$A"
+call GET /auth/org/keys "" "$tmp/seed.auth"
+expect_status "step 3b: SEED lists A's keys" 200
+[[ "$(val 'isinstance(d["keys"], list) and isinstance(d["max_lifetime_days"], int) and isinstance(d["active_limit"], int)')" == "True" ]] \
+  || fail "step 3b: the list is not {keys, max_lifetime_days, active_limit}"
+export E2E_HTTP_LABEL="e2e http $run"
+json_body "$tmp/org-key.json" "{'label': os.environ['E2E_HTTP_LABEL'], 'permissions': ['notes:read'], 'days': 7}"
+call POST /auth/org/keys "$tmp/org-key.json" "$tmp/seed.auth" "$tmp/seed.cookie"
+expect_status "step 3b: SEED creates a key" 201
+[[ "$(header cache-control)" == *no-store* ]] || fail "step 3b: the 201 of the creation is not Cache-Control: no-store"
+H_KID="$(val 'd["id"]')"
+[[ "$H_KID" =~ ^[a-z0-9]{16}$ ]] || fail "step 3b: the created key's id is not 16 characters of a-z and 0-9"
+export E2E_H_KID="$H_KID" E2E_SEED_SUB="$SEED_SUB"
+[[ "$(val 'd["label"] == os.environ["E2E_HTTP_LABEL"] and d["permissions"] == ["notes:read"]')" == "True" ]] \
+  || fail "step 3b: the 201 body does not carry the label and the permissions asked for"
+[[ "$(val 'd["key"].startswith("authcore_" + os.environ["E2E_H_KID"] + "_") and len(d["key"]) == 69')" == "True" ]] \
+  || fail "step 3b: the created key does not name its id or is not of the documented length"
+python3 -c 'import json,sys; sys.stdout.write(json.load(sys.stdin)["key"])' <<< "$BODY" | tr -d '\r' > "$tmp/h.raw"
+BODY=""
+# the list as the screen reads it: the key is there, active, made over the API by SEED, with the label and about 7 days of life
+call GET /auth/org/keys "" "$tmp/seed.auth"
+expect_status "step 3b: SEED lists A's keys again" 200
+H_ENTRY='next(k for k in d["keys"] if k["id"] == os.environ["E2E_H_KID"])'
+[[ "$(val "$H_ENTRY"'["state"] == "active" and '"$H_ENTRY"'["created_via"] == "api" and '"$H_ENTRY"'["created_by"]["user_id"] == os.environ["E2E_SEED_SUB"] and '"$H_ENTRY"'["permissions"] == ["notes:read"] and '"$H_ENTRY"'["label"] == os.environ["E2E_HTTP_LABEL"]')" == "True" ]] \
+  || fail "step 3b: the list does not show the new key as active, made over the API by SEED, with its label and notes:read"
+[[ "$(val 'True if 6.5 <= (__import__("datetime").datetime.fromisoformat(next(k for k in d["keys"] if k["id"] == os.environ["E2E_H_KID"])["expires_at"].replace("Z", "+00:00")[:19] + "+00:00") - __import__("datetime").datetime.now(__import__("datetime").timezone.utc)).total_seconds() / 86400 <= 7.5 else False')" == "True" ]] \
+  || fail "step 3b: the new key's expiry is not about 7 days ahead"
+key_files h "$tmp/secrets.txt"
+call GET /api/notes "" "$tmp/h.key"
+expect_status "step 3b: the key made over HTTP lists A's notes" 200
+[[ "$(val 'any(n["id"] == os.environ["E2E_A_NOTE"] for n in d)')" == "True" ]] || fail "step 3b: the key's list does not hold A's note"
+call GET /auth/org/keys "" "$tmp/h.key"
+expect_status "step 3b: the key itself lists keys" 401
+call POST /auth/org/keys "$tmp/org-key.json" "$tmp/h.key"
+expect_status "step 3b: the key itself creates a key" 401
+call DELETE "/auth/org/keys/$H_KID" "" "$tmp/h.key"
+expect_status "step 3b: the key itself revokes itself" 401
+cli list-keys --org "$A"
+expect_eq "step 3b: list-keys exit code" "$CLI_EXIT" "0"
+printf '%s\n' "$CLI_OUT" > "$tmp/list.txt"
+expect_eq "step 3b: the state list-keys shows for the key made over HTTP" \
+  "$(awk -F'\t' -v id="$H_KID" '$1 == id { print $5 }' "$tmp/list.txt")" "active"
+! grep -F -q -f "$tmp/secrets.txt" "$tmp/list.txt" || fail "step 3b: list-keys printed a secret part"
+call DELETE "/auth/org/keys/$H_KID" "" "$tmp/seed.auth"
+expect_status "step 3b: SEED revokes the key" 204
+[[ -z "$BODY" ]] || fail "step 3b: the 204 of the revocation has a body"
+call GET /auth/org/keys "" "$tmp/seed.auth"
+expect_status "step 3b: SEED lists A's keys after the revocation" 200
+[[ "$(val "$H_ENTRY"'["state"] == "revoked"')" == "True" ]] || fail "step 3b: the list does not show the revoked key as revoked"
+H_REVOKED_AT=$SECONDS  # the sample may reuse its old answer for 30 seconds from here
+while :; do
+  call GET /api/notes "" "$tmp/h.key"
+  [[ "$HTTP_CODE" == "401" ]] && break
+  [[ "$HTTP_CODE" == "200" ]] || fail "step 3b: the revoked key got HTTP $HTTP_CODE, expected 200 (still cached) or 401"
+  (( SECONDS - H_REVOKED_AT <= 35 )) || fail "step 3b: the revoked key is still accepted $((SECONDS - H_REVOKED_AT)) seconds after the revocation (documented: 30, allowed: 35)"
+  sleep 1
+done
+H_REVOKE_SECONDS=$((SECONDS - H_REVOKED_AT))
+expect_unauthorized "step 3b: the key revoked over HTTP at the sample"
+# The spec's own wording: 31 seconds after the revocation the sample answers 401 (and stays at it).
+(( SECONDS - H_REVOKED_AT >= 31 )) || sleep $((31 - (SECONDS - H_REVOKED_AT)))
+call GET /api/notes "" "$tmp/h.key"
+expect_unauthorized "step 3b: the key revoked over HTTP, 31 seconds after the revocation"
+echo "key revoked over HTTP refused at the notes service $H_REVOKE_SECONDS seconds after the revocation (bound 30, allowed 35)"
+for kind in api_key.created api_key.revoked; do
+  expect_eq "step 3b: $kind rows of the key made over HTTP, with via api and SEED as actor" \
+    "$(sql "SELECT count(*) FROM audit_events WHERE kind = '$kind' AND details->>'key_id' = '$H_KID' AND details->>'via' = 'api' AND actor_user_id = '$SEED_SUB'")" "1"
+done
+pass "step 3b: SEED listed A's keys, created a key (201, no-store) that reads A's notes; the key itself is 401 on GET, POST and DELETE /auth/org/keys; list-keys shows it active; SEED revoked it (204) and the sample refused it $H_REVOKE_SECONDS seconds later (bound 30) and at 31 seconds; the audit rows say via api with SEED as actor"
 
 # --- Step 4: refusals that look the same ---------------------------------------------------------------------------------
 create_key a2 "$A" "e2e second reader $run" "notes:read" 7

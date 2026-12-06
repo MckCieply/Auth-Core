@@ -32,14 +32,14 @@ You need three files and nothing else from the repository: the compose file, the
 sudo mkdir -p /srv/auth-core && cd /srv/auth-core
 sudo chown "$USER" /srv/auth-core
 mkdir -p deploy/postgres-init
-curl -fsSL https://raw.githubusercontent.com/MckCieply/Auth-Core/v0.5.0/deploy/docker-compose.prod.yml -o deploy/docker-compose.prod.yml
-curl -fsSL https://raw.githubusercontent.com/MckCieply/Auth-Core/v0.5.0/deploy/postgres-init/10-auth-app-role.sh -o deploy/postgres-init/10-auth-app-role.sh
+curl -fsSL https://raw.githubusercontent.com/MckCieply/Auth-Core/v0.6.0/deploy/docker-compose.prod.yml -o deploy/docker-compose.prod.yml
+curl -fsSL https://raw.githubusercontent.com/MckCieply/Auth-Core/v0.6.0/deploy/postgres-init/10-auth-app-role.sh -o deploy/postgres-init/10-auth-app-role.sh
 chmod 644 deploy/postgres-init/10-auth-app-role.sh
-curl -fsSL https://raw.githubusercontent.com/MckCieply/Auth-Core/v0.5.0/deploy/.env.prod.example -o .env
+curl -fsSL https://raw.githubusercontent.com/MckCieply/Auth-Core/v0.6.0/deploy/.env.prod.example -o .env
 chmod 600 .env
 ```
 
-(Or clone the repository at the tag and use its `deploy/` directory.) The image `ghcr.io/mckcieply/auth-core:0.5.0` is public; `docker compose` pulls it.
+(Or clone the repository at the tag and use its `deploy/` directory.) The image `ghcr.io/mckcieply/auth-core:0.6.0` is public; `docker compose` pulls it.
 
 ## 2. The keys
 
@@ -54,7 +54,7 @@ write it in your calendar and rotate before it.
 Copy your product's `auth.yaml` to `/etc/auth-core/auth.yaml` and make it readable by the container's user (uid `1654`), for example `sudo chmod 0644 /etc/auth-core/auth.yaml`:
 a file that cannot be read does not stop the service, see "`Degraded`" in step 5. At least one default role must hold `members:manage` or `"*"`, so that the first admin of a
 company can manage it. (`deploy/auth.yaml` in the repository is a development example; it also says `signup: self-service` and, since spec 0010, `private.signup: self-service`; either one turns sign-up on and makes `/auth/health` say `Degraded` unless `AUTH_FRONTEND_SIGNUP_URL` is set, so do not copy those lines without the address; to keep sign-up off, write `signup: invite-only` (or drop the line) and `private.signup: off` (or drop the `private` block).) The built-in permissions are `members:manage`, `roles:manage`,
-`org:manage` and `org:delete`; a role with `"*"` holds all of them, **including the right to delete the company**.
+`org:manage` and `org:delete`, and a fifth, `keys:manage`, while `api_keys` is on; a role with `"*"` holds all of them, **including the right to delete the company**.
 The optional key `signup: self-service` (the default is `invite-only`, and a manifest without the key behaves as in `0.1.0`) lets a visitor start a company of
 their own: see "Self-service sign-up" in step 7.
 
@@ -69,7 +69,7 @@ Edit `.env`. Every variable is explained in the file; these you must set:
 | --- | --- |
 | `POSTGRES_PASSWORD` | a long random value, letters and digits only (`openssl rand -hex 32`): the password of the superuser, which only you use (backups, restores). Empty in the example: compose refuses to start until you fill it |
 | `AUTH_DB_APP_PASSWORD` | a second long random value, letters and digits only, at least 16 (`openssl rand -hex 32` again): the password of the database role Auth-Core connects as (`AUTH_DB_APP_USER`, `auth_app`; leave it). Empty in the example too |
-| `AUTH_CORE_VERSION` | `0.5.0` |
+| `AUTH_CORE_VERSION` | `0.6.0` |
 | `AUTH_ISSUER` | `https://app.example.com/auth`: the origin your users see plus `/auth`. Your backend's package must be given the same value |
 | `AUTH_AUDIENCE` | the audience your backend checks, for example `my-product-api` |
 | `AUTH_KEYS_DIR`, `AUTH_MANIFEST` | the two paths above |

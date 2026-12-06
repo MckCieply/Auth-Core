@@ -107,4 +107,10 @@ describe('routes', () => {
     await harness.navigateByUrl('/team');
     expect(TestBed.inject(Router).url).toBe('/login?returnUrl=%2Fteam');
   });
+
+  it('an anonymous person who asks for /keys lands on /login?returnUrl=%2Fkeys', async () => {
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/keys');
+    expect(TestBed.inject(Router).url).toBe('/login?returnUrl=%2Fkeys');
+  });
 });

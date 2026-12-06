@@ -475,9 +475,10 @@ Keys never manage keys (brief rule; issue #11, requirement 8)
 The creator leaves (Decision 15)
 
 15. After the creator is removed from the company, after their role loses `notes:read`, and after their account is
-    deleted, the key still verifies as active with its permissions; the list shows `created_by` `null` with
-    `created_via` `api`; `CreatedBy` is null after the account deletion; a key manager who is not the creator revokes the
-    key (`204`). Guard: integration (`OrgKeyCreatorTests`).
+    deleted, the key still verifies as active with its permissions; the list shows `created_via` `api`, and
+    `created_by` names the creator while they are still a member (after the role change) and is `null` after the
+    removal and after the account deletion (Decision 15); `CreatedBy` is null after the account deletion; a key manager
+    who is not the creator revokes the key (`204`). Guard: integration (`OrgKeyCreatorTests`).
 
 Audit and logs (issue #11, requirement 7)
 

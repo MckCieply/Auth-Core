@@ -15,6 +15,8 @@
 # api_keys       API keys of programs (spec 0020): the operator issues a key for one company with the CLI (create-key), and
 #                GET/POST /api/notes and GET /api/notes/{id} take it; DELETE /api/me and DELETE /api/org stay people only.
 #                Needs the verifier secret on both sides (AUTH_API_KEYS_VERIFIER_SECRET in .env). Keys live 90 days at most.
+#                A company's admin issues, lists and revokes its keys too, on the web sample's /keys (spec 0021): "*" holds
+#                the built-in keys:manage while keys are on.
 permissions: [notes:read, notes:write]
 signup: self-service
 org_creation: self-service

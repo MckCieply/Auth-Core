@@ -40,6 +40,7 @@ async function open(fragment: string | null, removal: 'works' | 'false' | 'rejec
         { path: 'provider-finish', component: Landing },
         { path: 'settings', component: Landing },
         { path: 'team', component: Landing },
+        { path: 'keys', component: Landing },
       ]),
       provideHttpClient(
         withInterceptors([
@@ -391,5 +392,47 @@ describe('ProviderReturnPage: the targets of the settings screen (spec 0012)', (
     opened.ctrl.expectNone('/auth/account/confirm');
     expect(opened.router.url).toBe('/settings');
     expect(Landing.state).toEqual({ reauthTicket: TICKET });
+  });
+
+  it('reauth with the confirm_keys flag: POST /auth/account/confirm with the ticket, then /keys with nothing handed on (spec 0021)', async () => {
+    armReauth('confirm_keys');
+    const opened = await open(`ticket=${TICKET}&purpose=reauth`);
+    const request = opened.ctrl.expectOne('/auth/account/confirm');
+    expect(request.request.body).toEqual({ provider_ticket: TICKET });
+    request.flush(null, status(204));
+    await settled(opened);
+    opened.ctrl.match('/auth/me').forEach((r) => r.flush(providerMe));
+    await settled(opened);
+    expect(opened.router.url).toBe('/keys');
+    expect(Landing.state).toBeUndefined();
+    opened.ctrl.expectNone((r) => r.url.startsWith('/auth/org/keys'));
+    opened.ctrl.expectNone((r) => r.url !== '/auth/me');
+    expectNoTicketAnywhere(opened);
+    expect(history.length).toBe(opened.entries);
+  });
+
+  it('a refused confirmation of the keys screen: /keys with its sentence only', async () => {
+    armReauth('confirm_keys');
+    const opened = await open(`ticket=${TICKET}&purpose=reauth`);
+    opened.ctrl.expectOne('/auth/account/confirm').flush({ error: 'reauth_failed' }, status(400));
+    await settled(opened);
+    expect(opened.router.url).toBe('/keys');
+    expect(Object.keys(Landing.state ?? {})).toEqual(['notice']);
+    expectNoTicketAnywhere(opened);
+  });
+
+  it('an error fragment of a confirmation of the keys screen: /keys with its sentence', async () => {
+    armReauth('confirm_keys');
+    const opened = await open('purpose=reauth&error=cancelled');
+    expect(opened.router.url).toBe('/keys');
+    expect(Landing.state).toEqual({ notice: 'Sign-in was cancelled.' });
+  });
+
+  it.each(['connect', 'sign_in', 'invite'])('the confirm_keys flag with purpose=%s sends nothing', async (purpose) => {
+    armReauth('confirm_keys');
+    const opened = await open(`ticket=${TICKET}&purpose=${purpose}`);
+    opened.ctrl.expectNone('/auth/account/confirm');
+    opened.ctrl.expectNone('/auth/providers/connect');
+    expect(opened.router.url).not.toBe('/keys');
   });
 });

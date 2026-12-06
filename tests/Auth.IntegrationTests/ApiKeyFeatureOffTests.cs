@@ -83,6 +83,18 @@ public sealed class ApiKeyFeatureOffTests : AuditTestBase
         var schemas = reduced["components"]!["schemas"]!.AsObject();
         schemas.Remove("KeyVerificationRequest");
         schemas.Remove("KeyVerificationResponse");
+
+        // Spec 0021: the key manager's three operations, their shapes and the sentence that names keys:manage exist only while keys are on.
+        reduced["paths"]!.AsObject().Remove(OrgKeyEndpoints.KeysPath);
+        reduced["paths"]!.AsObject().Remove(OrgKeyEndpoints.KeysPath + "/{id}");
+        foreach (var name in schemas.Select(s => s.Key).Where(k => k.StartsWith("OrgKey", StringComparison.Ordinal)).ToList())
+        {
+            schemas.Remove(name);
+        }
+
+        var info = reduced["info"]!.AsObject();
+        info["description"] = info["description"]!.GetValue<string>()
+            .Replace(OpenApiSetup.GuardSentenceWithKeys, OpenApiSetup.GuardSentence, StringComparison.Ordinal);
         if (reduced["tags"] is JsonArray tags)
         {
             foreach (var tag in tags.Where(t => t!["name"]!.GetValue<string>() == "API keys").ToList())
@@ -92,7 +104,7 @@ public sealed class ApiKeyFeatureOffTests : AuditTestBase
         }
 
         Assert.True(JsonNode.DeepEquals(off, reduced), "off:\n" + offText + "\n\non, without verify:\n" + reduced.ToJsonString());
-        foreach (var part in new[] { "keys/verify", OpenApiSetup.VerifierScheme, ApiKeyPaths.VerifierHeader, "KeyVerification", "api_keys" })
+        foreach (var part in new[] { "keys/verify", OpenApiSetup.VerifierScheme, ApiKeyPaths.VerifierHeader, "KeyVerification", "api_keys", "keys:manage", "OrgKey", "org/keys" })
         {
             Assert.DoesNotContain(part, offText, StringComparison.Ordinal);
         }

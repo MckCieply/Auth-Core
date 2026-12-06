@@ -1,4 +1,5 @@
 {
+  "0.6.0": "In an app with API keys turned on, company admins issue, list and revoke their company's keys themselves, from a screen, without the operator. A key never carries more than the admin who makes it holds, and making one needs a sign-in or a confirmation from the last five minutes.",
   "0.5.0": "API keys for programs: an operator issues a key for one company from the admin command line, and the app's backend accepts it on the routes it chooses, next to the sign-ins of people. The feature is off until the app turns it on in its manifest.",
   "0.4.0": "Sign-in with GitHub. A user can also add sign-in methods to the account, disconnect them and change the password.",
   "0.3.0": "One account can belong to several companies, and switching between them needs no new sign-in. A user can create another company if the app allows it, and accepting an invitation does not remove the user from the other companies.",

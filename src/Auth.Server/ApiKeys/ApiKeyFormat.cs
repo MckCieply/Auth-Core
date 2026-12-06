@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -25,6 +26,8 @@ public static class ApiKeyFormat
     /// <summary>An id no key can have (16 underscores): a malformed key is looked up by it, so it costs what an unknown id costs.</summary>
     public const string ImpossibleId = "________________";
 
+    private static readonly SearchValues<char> IdChars = SearchValues.Create(IdAlphabet);
+
     private const int SeparatorIndex = 25;   // Prefix.Length + IdLength
 
     private static readonly byte[] Dummy = SHA256.HashData("auth-core api key: no key has this hash"u8);
@@ -37,6 +40,13 @@ public static class ApiKeyFormat
         var id = RandomNumberGenerator.GetString(IdAlphabet, IdLength);
         var secret = RandomNumberGenerator.GetString(SecretAlphabet, SecretLength);
         return new IssuedKey(id, Prefix + id + "_" + secret);
+    }
+
+    /// <summary>Whether <paramref name="id"/> has the shape of a key id: <see cref="IdLength"/> characters of <see cref="IdAlphabet"/>.</summary>
+    public static bool IsId(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        return id.Length == IdLength && id.AsSpan().IndexOfAnyExcept(IdChars) < 0;
     }
 
     /// <summary>Whether <paramref name="text"/> is exactly a key; its id when it is. Nothing is trimmed.</summary>

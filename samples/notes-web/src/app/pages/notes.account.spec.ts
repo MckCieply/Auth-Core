@@ -56,4 +56,20 @@ describe('NotesPage: the account bar (spec 0010)', () => {
     const { fixture } = await open({ ...adminMe, permissions: [...adminMe.permissions, 'org:delete'] });
     expect(has(fixture, 'a[href="/team"][data-testid="team-link"]')).toBe(true);
   });
+
+  it('a company member who holds keys:manage sees "API keys" (spec 0021)', async () => {
+    const { fixture } = await open({ ...adminMe, permissions: [...adminMe.permissions, 'keys:manage'] });
+    expect(has(fixture, 'a[href="/keys"][data-testid="keys-link"]')).toBe(true);
+    expect(pageText(fixture)).toContain('API keys');
+  });
+
+  it('a company member without keys:manage sees no "API keys"', async () => {
+    const { fixture } = await open({ ...adminMe, permissions: [...adminMe.permissions, 'members:manage'] });
+    expect(has(fixture, '[data-testid="keys-link"]')).toBe(false);
+  });
+
+  it('a personal space sees no "API keys", even with the permission listed', async () => {
+    const { fixture } = await open({ ...privateMe, permissions: [...privateMe.permissions, 'keys:manage'] });
+    expect(has(fixture, '[data-testid="keys-link"]')).toBe(false);
+  });
 });

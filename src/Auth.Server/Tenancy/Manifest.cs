@@ -87,7 +87,7 @@ public sealed class Manifest
         Providers = providers ?? [];
         OrgCreation = orgCreation;
         ApiKeys = apiKeys is { Enabled: true } ? apiKeys : ApiKeysOption.Off;
-        Catalog = new PermissionCatalog(permissions);
+        Catalog = new PermissionCatalog(permissions, ApiKeys.Enabled);
     }
 
     /// <summary>With no valid manifest ever stored: the built-in permissions and one default role, <c>admin</c>, holding everything.</summary>

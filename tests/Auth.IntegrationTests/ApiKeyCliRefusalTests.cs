@@ -79,6 +79,7 @@ public sealed class ApiKeyCliRefusalTests : AuditTestBase
     [InlineData("roles:manage")]
     [InlineData("org:manage")]
     [InlineData("org:delete")]
+    [InlineData("keys:manage")]
     [InlineData(" reports:read")]
     public async Task A_bad_permission_list_is_invalid_permissions(string permissions)
     {
@@ -96,6 +97,8 @@ public sealed class ApiKeyCliRefusalTests : AuditTestBase
     [InlineData("ten")]
     [InlineData("")]
     [InlineData(" 5")]
+    [InlineData("99999999999999999999")]
+    [InlineData("3000000000")]
     public async Task A_lifetime_outside_one_to_the_maximum_is_invalid_lifetime(string days)
     {
         var org = (await CreateCompanyAsync()).ToString("D");

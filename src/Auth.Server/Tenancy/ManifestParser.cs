@@ -183,7 +183,15 @@ public static class ManifestParser
         }
 
         permissions = [.. permissions.Distinct(StringComparer.Ordinal)];
-        var catalog = new PermissionCatalog(permissions);
+
+        // Spec 0021: keys:manage is a built-in of API keys; listed while they are off, it would be a permission nobody can use.
+        var keysOn = document.ApiKeys is { Enabled: "true" };
+        if (!keysOn && permissions.Contains(PermissionCatalog.KeysManage, StringComparer.Ordinal))
+        {
+            return Fail("permission 'keys:manage' is reserved for API keys: list it only with api_keys.enabled: true");
+        }
+
+        var catalog = new PermissionCatalog(permissions, keysOn);
 
         var roles = document.DefaultRoles ?? [];
         if (roles.Count is 0 or > MaxDefaultRoles)
@@ -249,7 +257,7 @@ public static class ManifestParser
             return Fail($"private.permissions must hold at most {MaxPermissions} permissions");
         }
 
-        if (privateListed.FirstOrDefault(p => p == PermissionCatalog.All || PermissionCatalog.BuiltIn.Contains(p, StringComparer.Ordinal)) is { } managing)
+        if (privateListed.FirstOrDefault(p => p == PermissionCatalog.All || PermissionCatalog.IsBuiltIn(p)) is { } managing)
         {
             return Fail($"private.permissions may not hold '{managing}': a private account manages no company");
         }
@@ -272,10 +280,10 @@ public static class ManifestParser
         List<string> providers = [.. providersListed.Distinct(StringComparer.Ordinal)];
 
         // Spec 0020: the shape of the block was checked on the events (ApiKeysShapeError); only `true` turns keys on.
-        var apiKeys = document.ApiKeys is { Enabled: "true" } block
+        var apiKeys = keysOn
             ? new ApiKeysOption(
                 true,
-                block.MaxLifetimeDays is { } days ? int.Parse(days, CultureInfo.InvariantCulture) : ApiKeysOption.DefaultMaxLifetimeDays)
+                document.ApiKeys?.MaxLifetimeDays is { } days ? int.Parse(days, CultureInfo.InvariantCulture) : ApiKeysOption.DefaultMaxLifetimeDays)
             : null;
         return new ManifestParseResult(
             new Manifest(permissions, defaults, signup, privateSignup, privatePermissions, providers, orgCreation, apiKeys), null);

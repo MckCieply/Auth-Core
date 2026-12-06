@@ -6,6 +6,12 @@ namespace Auth.Infrastructure.Persistence;
 /// </summary>
 public sealed class ApiKey
 {
+    /// <summary>A key made by the operator's <c>create-key</c> (spec 0020).</summary>
+    public const string ViaCli = "cli";
+
+    /// <summary>A key made by a company's key manager through <c>POST /auth/org/keys</c> (spec 0021).</summary>
+    public const string ViaApi = "api";
+
     /// <summary>The key id: 16 characters of <c>a-z0-9</c>, not secret.</summary>
     public required string Id { get; init; }
 
@@ -22,6 +28,13 @@ public sealed class ApiKey
     public required DateTimeOffset CreatedAt { get; init; }
 
     public required DateTimeOffset ExpiresAt { get; init; }
+
+    /// <summary>The member who made the key through the API (spec 0021); <see langword="null"/> for the operator, and after the account's
+    /// deletion. Display only: a key's rights never depend on its maker (Decision 15).</summary>
+    public Guid? CreatedBy { get; init; }
+
+    /// <summary><see cref="ViaCli"/> or <see cref="ViaApi"/>.</summary>
+    public required string CreatedVia { get; init; }
 
     public DateTimeOffset? RevokedAt { get; set; }
 

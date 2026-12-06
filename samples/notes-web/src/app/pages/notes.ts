@@ -59,6 +59,9 @@ function isNote(value: unknown): value is Note {
               @if (canOpenTeam()) {
                 <a routerLink="/team" data-testid="team-link">{{ t.team }}</a>
               }
+              @if (canManageKeys()) {
+                <a routerLink="/keys" data-testid="keys-link">{{ t.keys }}</a>
+              }
             }
           </p>
         }
@@ -160,6 +163,8 @@ export class NotesPage implements OnInit {
   /** Spec 0012: "Delete company" is on the team screen too. */
   private readonly canDeleteCompany = computed(() => this.me()?.permissions.includes('org:delete') ?? false);
   protected readonly canOpenTeam = computed(() => this.canManageMembers() || this.canDeleteCompany());
+  /** Spec 0021: a company member who holds keys:manage gets the way to the keys screen. With keys off the permission does not exist. */
+  protected readonly canManageKeys = computed(() => this.me()?.permissions.includes('keys:manage') ?? false);
   protected readonly form = inject(NonNullableFormBuilder).group({
     text: ['', [Validators.required, Validators.maxLength(MAX_NOTE_CHARACTERS)]],
   });

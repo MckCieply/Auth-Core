@@ -153,10 +153,11 @@ app.MapTenancyApi();
 app.MapSignupApi();
 app.MapProviderApi();
 app.MapSettingsApi();
-// Spec 0020: mapped only while the feature is on, so that off it is an unmapped path in every respect (the manifest is read once, above).
+// Spec 0020 and spec 0021: mapped only while the feature is on, so that off it is an unmapped path in every respect (the manifest is read once, above).
 if (app.Services.GetRequiredService<ApiKeyFeature>().Enabled)
 {
     app.MapApiKeyApi();
+    app.MapOrgKeyApi();
 }
 if (testingSettings.WindowEndpoint)
 {

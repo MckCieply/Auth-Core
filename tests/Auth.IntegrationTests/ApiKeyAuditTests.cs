@@ -11,7 +11,7 @@ namespace Auth.IntegrationTests;
 /// Spec 0020 → Audit events (criterion 20): the four kinds, each written with the fields of the spec, and no key, secret part, hash or
 /// verifier secret in any column of any row.
 /// </summary>
-public sealed class ApiKeyAuditTests(PostgresFixture postgres, KeyMaterialFixture keys) : ApiKeyTestBase(postgres, keys)
+public sealed class ApiKeyAuditTests(PostgresFixture postgres, KeyMaterialFixture keys) : OrgKeyTestBase(postgres, keys)
 {
     [Fact]
     public void The_four_kinds_are_in_the_catalog()
@@ -90,5 +90,27 @@ public sealed class ApiKeyAuditTests(PostgresFixture postgres, KeyMaterialFixtur
         }
 
         await AssertNoSecretsAsync([.. secrets]);
+    }
+
+    [Fact]
+    public async Task The_flows_of_the_key_manager_leave_no_secret_in_any_row()   // spec 0021, criterion 16
+    {
+        var (_, _, session) = await AdminAsync();
+        var created = await CreatedAsync(session);
+        var id = created.GetProperty("id").GetString()!;
+        var key = created.GetProperty("key").GetString()!;
+        (await KeysAsync(HttpMethod.Get, KeysPath, session)).Dispose();
+        foreach (var (body, _) in OrgKeyCreateTests.RefusedBodies)
+        {
+            (await KeysRawAsync(HttpMethod.Post, KeysPath, session, body)).Dispose();
+        }
+
+        (await KeysAsync(HttpMethod.Delete, KeysPath + "/" + key, session)).Dispose();   // the whole key in the path: 404
+        (await KeysAsync(HttpMethod.Delete, KeysPath + "/" + id, session)).Dispose();
+        (await KeysAsync(HttpMethod.Delete, KeysPath + "/" + id, session)).Dispose();
+
+        Assert.Single(await AuditAsync(AuditKinds.ApiKeyCreated));
+        Assert.Single(await AuditAsync(AuditKinds.ApiKeyRevoked));
+        await AssertNoSecretsAsync([.. SecretsOf(key), Factory.VerifierSecret]);
     }
 }

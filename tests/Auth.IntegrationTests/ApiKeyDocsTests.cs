@@ -108,6 +108,10 @@ public sealed class ApiKeyDocsTests
     [InlineData("docs/superpowers/specs/0020-api-keys-for-programs.md")]
     [InlineData("docs/superpowers/plans/0020-api-keys-for-programs.md")]
     [InlineData("docs/superpowers/plans/0020-acceptance-map.md")]
+    [InlineData("docs/superpowers/specs/0021-api-keys-self-service.md")]
+    [InlineData("docs/superpowers/plans/0021-api-keys-self-service.md")]
+    [InlineData("docs/superpowers/plans/0021-acceptance-map.md")]
+    [InlineData("docs/integration/angular.md")]
     public void No_document_of_the_feature_holds_a_whole_key(string relative)   // spec 0020 → The key
     {
         var text = Read(relative).Replace(KeyPattern, "", StringComparison.Ordinal);   // the regex itself may be quoted

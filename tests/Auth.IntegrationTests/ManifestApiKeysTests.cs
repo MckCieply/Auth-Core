@@ -49,6 +49,48 @@ public sealed class ManifestApiKeysTests(PostgresFixture postgres, KeyMaterialFi
         Assert.Equal(90, option.MaxLifetimeDays);
     }
 
+    [Fact]
+    public void Keys_manage_under_permissions_is_refused_with_keys_off()   // spec 0021, criterion 2
+    {
+        var yaml = Roles.Replace("permissions: [reports:read]", "permissions: [reports:read, keys:manage]", StringComparison.Ordinal);
+
+        Assert.Contains("keys:manage", Refused(yaml), StringComparison.Ordinal);
+        Assert.Contains("keys:manage", Refused(yaml + "\napi_keys:\n  enabled: false\n"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Keys_manage_under_permissions_is_accepted_with_keys_on()   // spec 0021, criterion 2
+    {
+        var yaml = Roles.Replace("permissions: [reports:read]", "permissions: [reports:read, keys:manage]", StringComparison.Ordinal);
+
+        var manifest = Parsed(yaml + "\napi_keys:\n  enabled: true\n");
+
+        Assert.Equal(1, manifest.Catalog.Permissions.Count(p => p == PermissionCatalog.KeysManage));
+    }
+
+    [Fact]
+    public void Keys_manage_in_a_default_role_is_refused_with_keys_off_and_accepted_with_keys_on()   // spec 0021, criterion 2
+    {
+        var yaml = Roles.Replace("user: [reports:read]", "user: [reports:read, keys:manage]", StringComparison.Ordinal);
+
+        Assert.Contains("default role 'user' holds 'keys:manage'", Refused(yaml), StringComparison.Ordinal);
+        Assert.Contains("default role 'user' holds 'keys:manage'", Refused(yaml + "\napi_keys:\n  enabled: false\n"), StringComparison.Ordinal);
+
+        var manifest = Parsed(yaml + "\napi_keys:\n  enabled: true\n");
+
+        Assert.Contains(PermissionCatalog.KeysManage, manifest.DefaultRoles.Single(r => r.Name == "user").Permissions);
+    }
+
+    [Fact]
+    public void The_catalog_holds_keys_manage_only_with_keys_on()   // spec 0021, criterion 2
+    {
+        Assert.DoesNotContain(PermissionCatalog.KeysManage, Parsed(Roles).Catalog.Permissions);
+        Assert.Contains(PermissionCatalog.KeysManage, Parsed(Roles + "\napi_keys:\n  enabled: true\n").Catalog.Permissions);
+        Assert.Contains("keys:manage", Refused(Roles + "\nprivate:\n  permissions: [keys:manage]\n"), StringComparison.Ordinal);
+        // with keys on the catalog accepts the name, so only the built-in check keeps it from a personal space
+        Assert.Contains("keys:manage", Refused(Roles + "\napi_keys:\n  enabled: true\nprivate:\n  permissions: [keys:manage]\n"), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("1", 1)]
     [InlineData("30", 30)]

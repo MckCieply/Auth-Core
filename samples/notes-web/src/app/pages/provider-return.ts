@@ -41,7 +41,7 @@ export class ProviderReturnPage implements OnInit {
   private readonly ticket = this.fragment.get('ticket') ?? '';
   private asking = false;
   // What "Try again" repeats after a rate limit: the ticket is still good.
-  private action: 'exchange' | 'confirm' | 'connect' = 'exchange';
+  private action: 'exchange' | 'confirm' | 'confirm_keys' | 'connect' = 'exchange';
   // Kept for show(): the message after "Try again" depends on it too.
   private purpose: string | null = null;
 
@@ -68,10 +68,10 @@ export class ProviderReturnPage implements OnInit {
     if (error !== null) {
       // An own member only: the fragment is the visitor's text, and `constructor` or `__proto__` must not reach Object.prototype.
       const message = Object.hasOwn(this.t.errors, error) ? this.t.errors[error] : this.t.errors['provider_error'];
-      if ((armed === 'connect' && purpose === 'connect') || (armed === 'confirm' && purpose === 'reauth')) {
+      if ((armed === 'connect' && purpose === 'connect') || ((armed === 'confirm' || armed === 'confirm_keys') && purpose === 'reauth')) {
         // The settings screen started this round trip: the sentence goes there, and a connect that waited for it is over.
         takePendingConnect();
-        await this.go('/settings', { notice: message });
+        await this.go(armed === 'confirm_keys' ? '/keys' : '/settings', { notice: message });
       } else {
         this.message.set(message);
       }
@@ -86,6 +86,8 @@ export class ProviderReturnPage implements OnInit {
         await this.go('/team', { reauthTicket: this.ticket });
       } else if (armed === 'confirm') {
         await this.confirm();
+      } else if (armed === 'confirm_keys') {
+        await this.confirmKeys();
       } else {
         await this.go('/login');
       }
@@ -111,7 +113,9 @@ export class ProviderReturnPage implements OnInit {
 
   /** "Try again" after a rate limit: the same action with the same ticket. */
   protected async retry(): Promise<void> {
-    if (this.action === 'confirm') {
+    if (this.action === 'confirm_keys') {
+      await this.confirmKeys();
+    } else if (this.action === 'confirm') {
       await this.confirm();
     } else if (this.action === 'connect') {
       await this.connect();
@@ -172,6 +176,31 @@ export class ProviderReturnPage implements OnInit {
       await this.go('/settings', pending === null || again === null ? undefined : { notice: again(providerTitle(pending.provider)) });
     } else if (result.failure.kind !== 'session_required') {
       await this.go('/settings', { notice: await this.sentenceOf(result.failure) });
+    }
+  }
+
+  /**
+   * Spec 0021: the confirmation of the keys screen. Then /keys with the window open, where the person clicks "Create" again: nothing of the
+   * form and no ticket is handed on, and nothing else is sent.
+   */
+  private async confirmKeys(): Promise<void> {
+    if (this.asking) {
+      return;
+    }
+    this.asking = true;
+    this.limited.set(false);
+    try {
+      const result = await this.auth.confirmWithTicket(this.ticket);
+      if (!result.ok && result.failure.kind === 'too_many_requests') {
+        this.action = 'confirm_keys';
+        this.limited.set(true);
+      } else if (result.ok) {
+        await this.go('/keys');
+      } else if (result.failure.kind !== 'session_required') {
+        await this.go('/keys', { notice: await this.sentenceOf(result.failure) });
+      }
+    } finally {
+      this.asking = false;
     }
   }
 

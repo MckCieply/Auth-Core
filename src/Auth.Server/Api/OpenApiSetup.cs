@@ -55,8 +55,17 @@ public static class OpenApiSetup
         return app;
     }
 
+    /// <summary>The last sentence of the description while API keys are off (0.5.0's), and while they are on (spec 0021).</summary>
+    internal const string GuardSentence =
+        "The company API is guarded by the built-in permissions `members:manage`, `roles:manage`, `org:manage` and `org:delete`.";
+
+    internal const string GuardSentenceWithKeys =
+        "The company API is guarded by the built-in permissions `members:manage`, `roles:manage`, `org:manage`, `org:delete` and "
+        + "`keys:manage`.";
+
     private static Task DescribeDocumentAsync(OpenApiDocument document, OpenApiDocumentTransformerContext context, CancellationToken cancellationToken)
     {
+        var keysOn = context.ApplicationServices.GetRequiredService<ApiKeys.ApiKeyFeature>().Enabled;
         document.Info = new OpenApiInfo
         {
             Title = "Auth-Core",
@@ -64,8 +73,7 @@ public static class OpenApiSetup
             Description = "Accounts, sessions, companies, members, roles and invitations. Errors are `{\"error\":\"<code>\"}`; "
                 + "every response of the account and company endpoints is marked `Cache-Control: no-store`, and every response carries the "
                 + "security headers. A request over the per-address limit is answered `429 too_many_requests` with `Retry-After`, on every "
-                + "endpoint. The company API is guarded by the built-in permissions `members:manage`, `roles:manage`, `org:manage` and "
-                + "`org:delete`.",
+                + "endpoint. " + (keysOn ? GuardSentenceWithKeys : GuardSentence),
         };
 
         // No server: the framework would name the one of the request, from its Host header (AllowedHosts is `*`), and a
@@ -85,7 +93,7 @@ public static class OpenApiSetup
                 + "database, not from the token.",
         };
 
-        if (context.ApplicationServices.GetRequiredService<ApiKeys.ApiKeyFeature>().Enabled)
+        if (keysOn)
         {
             document.Components.SecuritySchemes[VerifierScheme] = new OpenApiSecurityScheme
             {

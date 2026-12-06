@@ -54,6 +54,22 @@ public sealed class PermissionCatalogTests
     }
 
     [Fact]
+    public void Keys_manage_is_dropped_from_the_declared_names_unless_keys_are_on()   // spec 0021, criterion 2
+    {
+        var off = new PermissionCatalog(["keys:manage"]);
+
+        Assert.DoesNotContain(PermissionCatalog.KeysManage, off.Permissions);
+        Assert.DoesNotContain(PermissionCatalog.KeysManage, off.Listed);
+        Assert.False(off.Accepts(PermissionCatalog.KeysManage));
+
+        var on = new PermissionCatalog(["keys:manage"], keysOn: true);
+
+        Assert.Equal(1, on.Permissions.Count(p => p == PermissionCatalog.KeysManage));
+        Assert.Equal(1, on.Listed.Count(p => p == PermissionCatalog.KeysManage));
+        Assert.True(on.Accepts(PermissionCatalog.KeysManage));
+    }
+
+    [Fact]
     public void Listed_has_star_first_then_every_permission()
     {
         Assert.Equal("*", Catalog.Listed[0]);
