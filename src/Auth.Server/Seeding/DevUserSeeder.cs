@@ -56,7 +56,8 @@ public static partial class DevUserSeeder
 
         var first = await SeedOneAsync(users, logger, configuration[EmailKey], configuration[PasswordKey], emailConfirmed: true, ct);
         var second = await SeedOneAsync(users, logger, configuration[UnverifiedEmailKey], configuration[UnverifiedPasswordKey], emailConfirmed: false, ct);
-        if (first is null && second is null)
+        var member = await SeedOneAsync(users, logger, configuration[DevSeedSettings.MemberEmailKey], configuration[DevSeedSettings.MemberPasswordKey], emailConfirmed: true, ct);
+        if (first is null && second is null && member is null)
         {
             return;
         }
@@ -101,6 +102,13 @@ public static partial class DevUserSeeder
             }
 
             await EnsureMemberAsync(db, clock, second, companyId, plain, ct);
+        }
+
+        // The member (spec 0022, C2): a verified user with the plain role of the Development company, by the second company's rule.
+        if (member is not null)
+        {
+            var memberRole = await EnsurePlainRoleAsync(db, manifest, companyId, ct);
+            await EnsureMemberAsync(db, clock, member, companyId, memberRole, ct);
         }
 
         // A second company, when one is named and is not the first: the first user is a member of it with no right to manage.

@@ -16,7 +16,9 @@ What it checks in each document:
      `Class.Method` has a method of that name declared in it (`void Name(` or `Task Name(`); a span that starts with a dot and is a
      test method name (`.Some_method`) is checked against the class named last on the same line;
   5. every setting or variable that looks like one: `AUTH_...` and `POSTGRES_...` are in deploy/.env.prod.example or
-     deploy/docker-compose.prod.yml, and `Auth:Section:Key` ends in a name that appears in a .cs file under src/;
+     deploy/docker-compose.prod.yml, and `Auth:Section:Key` ends in a name that appears in a .cs file under src/.
+     `AUTH_DEV_SEED_...` names are development only: exempt here, and the production files must not hold them
+     (spec 0022);
   6. no emoji or pictograph.
 
 Every file and path is looked up in the list of files that git knows (tracked and untracked, `git ls-files -co --exclude-standard`),
@@ -48,19 +50,34 @@ BARE_NAMES = {"Caddyfile", "Dockerfile"}
 TEST_CLASS = re.compile(r"^([A-Z]\w*Tests)(?:\.(\w+))?$")
 TEST_METHOD = re.compile(r"^\.([A-Z][A-Za-z0-9]*_\w+)$")
 VARIABLE = re.compile(r"^(AUTH|POSTGRES)_[A-Z0-9_]+$")
+DEV_SEED_VARIABLE = re.compile(r"^AUTH_DEV_SEED_[A-Z0-9_]+$")
 SETTING = re.compile(r"^Auth(:[A-Za-z0-9]+)+$")
 SKIPPED_SPAN = re.compile(r"[\s*<>{}=$()|,:\\]")
 EMOJI = re.compile("[\U00002600-\U000027BF" "\U00002B00-\U00002BFF" "\U0001F000-\U0001FAFF]")
 
 
+PRODUCTION_FILES = ("deploy/.env.prod.example", "deploy/docker-compose.prod.yml")
+
+
+def check_config(texts):
+    """The production files must not name an AUTH_DEV_SEED_* variable (spec 0022, G5). `texts` maps a file name to its text."""
+    return [
+        f"{name}: names {variable}, a development-only variable"
+        for name, text in sorted(texts.items())
+        if name in PRODUCTION_FILES
+        for variable in sorted(set(re.findall(r"AUTH_DEV_SEED_[A-Z0-9_]+", text)))
+    ]
+
+
 class Repo:
     """What the checks look things up in: the files git knows, the test sources, the configuration and the server sources."""
 
-    def __init__(self, files, sources, config_text, server_text):
+    def __init__(self, files, sources, config_text, server_text, config_texts=None):
         self.files = set(files)
         self.test_sources = {name: text for name, text in sources.items() if name.startswith("tests/") and name.endswith(".cs")}
         self.config_text = config_text
         self.server_text = server_text
+        self.config_texts = config_texts or {}
 
     def has(self, relative):
         """A file of the repository, or a directory that holds one: the exact spelling, case included."""
@@ -96,6 +113,8 @@ def check_text(repo, name, text):
         last_class = None
         for span in re.findall(r"`([^`\n]+)`", line):
             span = span.strip()
+            if DEV_SEED_VARIABLE.match(span):
+                continue
             if VARIABLE.match(span):
                 if span not in repo.config_text:
                     problems.append(f"{name}:{number}: the variable {span} is in neither deploy/.env.prod.example nor deploy/docker-compose.prod.yml")
@@ -146,7 +165,8 @@ def load_repo(root):
     sources = {name: read(name) for name in files if name.startswith("tests/") and name.endswith(".cs")}
     config_text = "\n".join(read(name) for name in CONFIG_FILES if name in files)
     server_text = "\n".join(read(name) for name in files if name.startswith("src/") and name.endswith(".cs"))
-    return Repo(files, sources, config_text, server_text)
+    config_texts = {name: read(name) for name in CONFIG_FILES if name in files}
+    return Repo(files, sources, config_text, server_text, config_texts)
 
 
 def self_test():
@@ -196,6 +216,13 @@ def self_test():
         got = check_text(repo, "docs/x.md", text)
         if len(got) != expected:
             failures.append(f"self-test {rule}: expected {expected} problem(s), got {len(got)}: {got}")
+    # spec 0022: AUTH_DEV_SEED_* names are development only: exempt from rule 5, refused in the production files
+    if check_text(repo, "docs/x.md", "`AUTH_DEV_SEED_MEMBER_EMAIL`"):
+        failures.append("self-test dev seed exemption: an AUTH_DEV_SEED_* name in a document must not need the production files")
+    if len(check_config({"deploy/.env.prod.example": "AUTH_DEV_SEED_EMAIL=x\n"})) != 1:
+        failures.append("self-test dev seed in production: AUTH_DEV_SEED_EMAIL in deploy/.env.prod.example must be one problem")
+    if check_config({"deploy/.env.prod.example": "AUTH_PORT=8080\n", "deploy/docker-compose.prod.yml": "image: x\n"}):
+        failures.append("self-test dev seed in production: clean production files must give no problem")
     return failures
 
 
@@ -213,6 +240,7 @@ def main(arguments):
             problems.append(f"{document}: the document does not exist")
             continue
         problems.extend(check_text(repo, pathlib.PurePath(document).as_posix(), path.read_text(encoding="utf-8")))
+    problems.extend(check_config(repo.config_texts))
     print("\n".join(problems) or "all links, paths, files and tests resolve")
     return 1 if problems else 0
 

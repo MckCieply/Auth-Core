@@ -372,4 +372,47 @@ public sealed class DevCompanySeedTests(PostgresFixture postgres, KeyMaterialFix
 
         Assert.Equal(0, await InDbAsync(factory, db => db.Companies.CountAsync(TestContext.Current.CancellationToken)));
     }
+
+    private const string MemberEmail = "member@example.com";
+    private const string MemberPassword = "Dev-Member-Passw0rd";
+
+    private static AuthAppFactory WithEverySeedUser(AuthAppFactory factory) => WithSecondUser(factory)
+        .WithSetting(DevSeedSettings.MemberEmailKey, MemberEmail)
+        .WithSetting(DevSeedSettings.MemberPasswordKey, MemberPassword)
+        .WithSetting(DevUserSeeder.SecondOrgNameKey, "Beta");
+
+    [Fact]
+    public async Task The_opt_in_seeds_the_admin_the_member_the_unverified_user_and_the_second_company_once()   // spec 0022, criterion 16
+    {
+        var database = UniqueDatabase();
+        await using var first = WithEverySeedUser(Factory(database));
+        _ = first.CreateClient();
+        await using var again = WithEverySeedUser(Factory(database));   // a restart changes nothing
+        _ = again.CreateClient();
+
+        Assert.Equal(("Development", "user"), await MembershipOfAsync(again, MemberEmail));   // the plain role of the company
+        Assert.Equal(3, await InDbAsync(again, db => db.Users.CountAsync(TestContext.Current.CancellationToken)));
+        Assert.Equal(2, await InDbAsync(again, db => db.Companies.CountAsync(TestContext.Current.CancellationToken)));
+        Assert.Equal(4, await InDbAsync(again, db => db.Memberships.CountAsync(TestContext.Current.CancellationToken)));   // admin twice, unverified, member
+
+        using var scope = again.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var member = await users.FindByEmailAsync(MemberEmail);
+        Assert.NotNull(member);
+        Assert.True(member.EmailConfirmed);
+        Assert.True(await users.CheckPasswordAsync(member, MemberPassword));
+    }
+
+    [Fact]
+    public async Task A_member_alone_still_gets_the_development_company()
+    {
+        await using var host = Factory(UniqueDatabase())
+            .WithSetting(DevUserSeeder.EmailKey, "")
+            .WithSetting(DevUserSeeder.PasswordKey, "")
+            .WithSetting(DevSeedSettings.MemberEmailKey, MemberEmail)
+            .WithSetting(DevSeedSettings.MemberPasswordKey, MemberPassword);
+        _ = host.CreateClient();
+
+        Assert.Equal(("Development", "user"), await MembershipOfAsync(host, MemberEmail));
+    }
 }
