@@ -10,7 +10,8 @@ namespace Auth.Server.Seeding;
 
 /// <summary>
 /// Creates the development users and their company at host startup so there is someone to log in as. It is a no-op
-/// outside the <c>Development</c> environment and without <c>Auth:DevSeed:Enabled=true</c> (<see cref="DevSeedSettings"/>). The first user (<see cref="EmailKey"/>, <see cref="PasswordKey"/>) has a
+/// outside the <c>Development</c> environment and without <c>Auth:DevSeed:Enabled=true</c>
+/// (<see cref="DevSeedSettings"/>). The first user (<see cref="EmailKey"/>, <see cref="PasswordKey"/>) has a
 /// confirmed email and is the <c>admin</c> of the development company (<see cref="OrgNameKey"/>, created with the
 /// default roles of the active manifest). The optional second one (<see cref="UnverifiedEmailKey"/>,
 /// <see cref="UnverifiedPasswordKey"/>) has not confirmed its email: until self-service sign-up exists it is the only

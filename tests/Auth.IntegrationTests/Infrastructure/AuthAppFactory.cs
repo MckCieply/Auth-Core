@@ -27,9 +27,9 @@ namespace Auth.IntegrationTests.Infrastructure;
 public class AuthAppFactory : WebApplicationFactory<Program>
 {
     private readonly Dictionary<string, string?> _settings = new();
-    private string? _environment;
     // Spec 0022, C3: seed keys a test set or removed itself; every other seed key is decided when the host is built.
     private readonly HashSet<string> _explicitSeedKeys = new(StringComparer.OrdinalIgnoreCase);
+    private string? _environment;
     private TimeProvider? _clock;
     private readonly List<Action<IServiceCollection>> _serviceOverrides = [];
     private readonly string _manifestDirectory;
@@ -281,20 +281,28 @@ public class AuthAppFactory : WebApplicationFactory<Program>
         return this;
     }
 
-    public AuthAppFactory WithSetting(string key, string? value)
+    /// <summary>
+    /// Called by <see cref="WithSetting"/> and <see cref="WithoutSetting"/> before they change <c>_settings</c>: remembers a seed key the
+    /// test touched (spec 0022, C3) and drops an older spelling of the key, so the test's own call is the one that stays.
+    /// </summary>
+    private void Track(string key)
     {
         if (key.StartsWith(DevSeedSettings.SectionName + ":", StringComparison.OrdinalIgnoreCase))
         {
             _explicitSeedKeys.Add(key);
         }
 
-        // Configuration keys ignore case, _settings does not: drop an older spelling of the same key, so the test's own call is the
-        // one that stays (A_lower_case_key_is_still_refused sets "secondorgname" next to the constructor's "SecondOrgName").
+        // Configuration keys ignore case, _settings does not (A_lower_case_key_is_still_refused sets "secondorgname" next to the
+        // constructor's "SecondOrgName").
         foreach (var older in _settings.Keys.Where(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase)).ToList())
         {
             _settings.Remove(older);
         }
+    }
 
+    public AuthAppFactory WithSetting(string key, string? value)
+    {
+        Track(key);
         _settings[key] = value;
         return this;
     }
@@ -302,18 +310,7 @@ public class AuthAppFactory : WebApplicationFactory<Program>
     /// <summary>Leaves <paramref name="key"/> out of the configuration altogether (also undoing a default pin).</summary>
     public AuthAppFactory WithoutSetting(string key)
     {
-        if (key.StartsWith(DevSeedSettings.SectionName + ":", StringComparison.OrdinalIgnoreCase))
-        {
-            _explicitSeedKeys.Add(key);
-        }
-
-        // Configuration keys ignore case, _settings does not: drop an older spelling of the same key, so the test's own call is the
-        // one that stays (A_lower_case_key_is_still_refused sets "secondorgname" next to the constructor's "SecondOrgName").
-        foreach (var older in _settings.Keys.Where(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase)).ToList())
-        {
-            _settings.Remove(older);
-        }
-
+        Track(key);
         _settings.Remove(key);
         return this;
     }
@@ -368,7 +365,8 @@ public class AuthAppFactory : WebApplicationFactory<Program>
 
         // Every factory has a database of its own, hence a connection pool of its own that would stay open for
         // minutes after the test. Without this the suite runs out of server connections as it grows.
-        // A test that removed the connection string (a refusal before the database is read) leaves no pool to clear.
+        // A test that removed the connection string (a refusal before the database is read) leaves no pool to clear. The skip is
+        // silent: a host that connected without a connection string cannot exist, so nothing is hidden by it.
         if (_settings.GetValueOrDefault("ConnectionStrings:Auth") is { } connectionString)
         {
             await using var connection = new NpgsqlConnection(connectionString);

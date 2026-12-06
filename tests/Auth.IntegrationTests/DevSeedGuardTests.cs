@@ -90,7 +90,9 @@ public sealed class DevSeedGuardTests(PostgresFixture postgres, KeyMaterialFixtu
     }
 
     [Fact]
-    public async Task A_lower_case_key_is_still_refused()   // Review Focus 2: configuration keys ignore case
+    // Review Focus 2: configuration keys ignore case. The env-var spelling Auth__DevSeed__X reaches the same configuration path as
+    // Auth:DevSeed:X, so this test stands for it too.
+    public async Task A_lower_case_key_is_still_refused()
     {
         await using var host = new AuthAppFactory(postgres, keys)
             .WithEnvironment("Production")
@@ -179,6 +181,10 @@ public sealed class DevSeedGuardTests(PostgresFixture postgres, KeyMaterialFixtu
         Assert.True(DevSeedSettings.IssuerIsLocal("http://127.1.2.3/auth"));            // all of 127.0.0.0/8
         Assert.False(DevSeedSettings.IssuerIsLocal("http://localhost.example.com/auth"));
         Assert.False(DevSeedSettings.IssuerIsLocal("http://example.com/localhost"));
+        Assert.False(DevSeedSettings.IssuerIsLocal("http://localhost@evil.example/auth"));   // userinfo, the host is evil.example
+        Assert.False(DevSeedSettings.IssuerIsLocal("http://127.0.0.1.nip.io/auth"));
+        Assert.False(DevSeedSettings.IssuerIsLocal("http://localhost./auth"));
+        Assert.True(DevSeedSettings.IssuerIsLocal("http://[::ffff:127.0.0.1]/auth"));
         Assert.True(DevSeedSettings.IssuerIsLocal("not a uri"));                      // left to AddAuthOpenIddict, which refuses it
     }
 }
