@@ -1130,9 +1130,9 @@ manifest's answers (the company picker, the key screens).
 - **The smoke test** (`references/smoke-test.md`): one test module in the backend's own suite, named
   `test_auth_core_smoke.py` for Python, skipped unless `AUTH_CORE_SMOKE_URL` is set, with a skip reason that names it. It
   signs in with `POST /auth/login` `{"email","password"}` from `AUTH_DEV_SEED_EMAIL` and `AUTH_DEV_SEED_PASSWORD`, calls
-  one protected endpoint of the product with the access token and expects an answer that is not `401`, and calls it
+  one protected endpoint of the product with the access token and expects an answer below `400` or `403`, and calls it
   without the token and expects `401`. With `AUTH_CORE_SMOKE_KEY` set too, it calls one key route with the key and
-  expects an answer that is not `401`. The test never holds a credential in its text.
+  expects an answer below `400` or `403`. The test never holds a credential in its text.
 
 **It never:** puts the access token anywhere but memory; adds the token to requests for another origin; turns on CORS
 with credentials for `/auth`; writes a secret value; takes a company id from anywhere but the token; lets a key reach a
