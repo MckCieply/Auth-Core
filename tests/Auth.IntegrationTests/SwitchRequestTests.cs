@@ -285,7 +285,7 @@ public sealed class SwitchRequestTests : TenancyTestBase
                 {
                     var raw = await response.Content.ReadAsStringAsync();
                     Assert.True(response.StatusCode == HttpStatusCode.Unauthorized, $"{name}: expected 401, got {(int)response.StatusCode}: {raw}");
-                    Assert.Equal("""{"error":"invalid_grant"}""", raw);
+                    Assert.Equal(ErrorJson.Of("invalid_grant"), raw);
                     Assert.False(response.Headers.Contains("Set-Cookie"), name);
                     Assert.Equal(refresh.Content.Headers.ContentType, response.Content.Headers.ContentType);
                     Assert.Equal(LoginApi.HeaderNames(refresh), LoginApi.HeaderNames(response));

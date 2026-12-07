@@ -1,3 +1,4 @@
+using Auth.IntegrationTests.Infrastructure;
 using Auth.Server.Sessions;
 using Microsoft.AspNetCore.Http;
 using OpenIddict.Abstractions;
@@ -39,7 +40,7 @@ public sealed class SessionResponseHandlerTests
         var written = await RunAsync("/auth/refresh", "server_error");
 
         Assert.Equal(503, written.Status);
-        Assert.Equal("""{"error":"temporarily_unavailable"}""", written.Body);
+        Assert.Equal(ErrorJson.Of("temporarily_unavailable"), written.Body);
         Assert.Equal("5", written.RetryAfter);
         Assert.Equal("", written.SetCookie);
         Assert.True(written.Handled);
@@ -54,7 +55,7 @@ public sealed class SessionResponseHandlerTests
         var written = await RunAsync("/auth/refresh", error);
 
         Assert.Equal(401, written.Status);
-        Assert.Equal("""{"error":"invalid_grant"}""", written.Body);
+        Assert.Equal(ErrorJson.Of("invalid_grant"), written.Body);
         Assert.Equal("", written.RetryAfter);
     }
 

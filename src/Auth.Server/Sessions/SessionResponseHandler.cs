@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Auth.Server.Api;
 using Auth.Server.Login;
+using Auth.Server.Tokens;
 using Microsoft.AspNetCore;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
@@ -98,6 +99,11 @@ public sealed class SessionResponseHandler : IOpenIddictServerHandler<OpenIddict
         response.Headers.CacheControl = "no-store";
         response.Headers.Pragma = "no-cache";
         response.ContentType = "application/json;charset=UTF-8";
+
+        if (ErrorCatalog.TryGetDocsUrl(body.Error, out var url))
+        {
+            body[DocsUrlResponseHandler.Parameter] = url;   // this writer ends the request, so the docs_url handler never sees it
+        }
 
         await JsonSerializer.SerializeAsync(response.Body, body, cancellationToken: context.CancellationToken);
         context.HandleRequest();

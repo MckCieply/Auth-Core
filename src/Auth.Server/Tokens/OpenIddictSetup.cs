@@ -107,6 +107,9 @@ public static class OpenIddictSetup
                 // ...and cut the token response down to {status, access_token}.
                 options.AddEventHandler(LoginResponseShaper.Descriptor);
 
+                // ...and add docs_url to the error answers of these nine paths (spec 0022, B1).
+                options.AddEventHandler(DocsUrlResponseHandler.Descriptor);
+
                 // Every sign-in gets a refresh token, and it travels in the auth_rt cookie, never in a body. The
                 // authorization that comes with it must not leak into the access token's claim set.
                 options.AddEventHandler(RefreshTokenIssuanceHandler.Descriptor)

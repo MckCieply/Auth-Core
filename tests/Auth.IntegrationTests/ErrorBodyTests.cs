@@ -3,7 +3,12 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json.Nodes;
 using Auth.IntegrationTests.Infrastructure;
+using Auth.Server.Account;
 using Auth.Server.Api;
+using Auth.Server.Providers;
+using Auth.Server.Sessions;
+using Auth.Server.Signup;
+using Auth.Server.Tokens;
 using Auth.Server.Tenancy;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -11,6 +16,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using OpenIddict.Abstractions;
+using OpenIddict.Server;
 
 namespace Auth.IntegrationTests;
 
@@ -231,6 +238,172 @@ public sealed class ErrorBodyTests(PostgresFixture postgres, KeyMaterialFixture 
         await AssertBodyAsync(response, 401, "invalid_verifier");
         AssertNoStore(response);
     }
+
+    // Token paths, spec 0022 criterion 8. 0.6.0 reference, observed before the change (OpenIddict's writer, indented):
+    // 400 {"error":"invalid_request","error_description":"..."} on the login, the refresh GET and the switch GET; the refresh and the switch
+    // without a cookie answered exactly {"error":"invalid_grant"}.
+    private static (string, JsonNode?) Description(string text) => ("error_description", JsonValue.Create(text));
+
+    [Fact]
+    public async Task Login_without_a_password_is_invalid_request()
+    {
+        using var response = await Client.PostAsync("/auth/login", new StringContent("""{"email":"a@example.com"}""", Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
+
+        await AssertBodyAsync(response, 400, "invalid_request", Description("The request body must be a JSON object with non-empty string properties 'email' and 'password'."));
+    }
+
+    [Fact]
+    public async Task Login_with_a_form_body_is_invalid_request()
+    {
+        using var response = await Client.PostAsync("/auth/login", new FormUrlEncodedContent([new("grant_type", "client_credentials")]), TestContext.Current.CancellationToken);
+
+        await AssertBodyAsync(response, 400, "invalid_request", Description("The request body must be 'application/json'."));
+    }
+
+    [Fact]
+    public async Task Login_with_an_unknown_client_id_ignores_it()
+    {
+        using var response = await Client.PostAsync(
+            "/auth/login", new StringContent("""{"email":"a@example.com","password":"x","client_id":"nobody"}""", Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
+
+        await AssertBodyAsync(response, 401, "invalid_credentials");
+    }
+
+    [Fact]
+    public async Task Refresh_without_a_cookie_is_invalid_grant()
+    {
+        using var response = await SessionApi.Refresh(Client, null);
+
+        Assert.Equal(401, (int)response.StatusCode);
+        Assert.Equal(ErrorJson.Of("invalid_grant"), await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Refresh_with_a_get_is_invalid_request()
+    {
+        using var response = await Client.GetAsync("/auth/refresh", TestContext.Current.CancellationToken);
+
+        await AssertBodyAsync(response, 400, "invalid_request", Description("The refresh endpoint only accepts POST requests."));
+    }
+
+    [Fact]
+    public async Task Switch_without_a_cookie_is_invalid_grant()
+    {
+        using var response = await SessionApi.Switch(Client, null, """{"org_id":"00000000-0000-0000-0000-000000000001"}""");
+
+        Assert.Equal(401, (int)response.StatusCode);
+        Assert.Equal(ErrorJson.Of("invalid_grant"), await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Switch_with_a_get_is_invalid_request()
+    {
+        using var response = await Client.GetAsync("/auth/switch", TestContext.Current.CancellationToken);
+
+        await AssertBodyAsync(response, 400, "invalid_request", Description("The switch endpoint only accepts POST requests."));
+    }
+
+    // Observed on 0.6.0 (HTTP writers, changed in Task 4): signup completion 403 signup_disabled, exchange 400 invalid_request,
+    // link 400 invalid_request, finish 403 signup_disabled. Unlink and password answer an empty 401 without a session (no body).
+    [Theory]
+    [InlineData(SignupCompleteEndpoint.Path, 403, "signup_disabled")]
+    [InlineData(ProviderPaths.Exchange, 400, "invalid_request")]
+    [InlineData(ProviderPaths.Link, 400, "invalid_request")]
+    [InlineData(ProviderPaths.Finish, 403, "signup_disabled")]
+    public async Task Token_paths_without_a_ticket(string path, int status, string code)
+    {
+        using var response = await Client.PostAsync(path, new StringContent("{}", Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
+
+        await AssertBodyAsync(response, status, code);
+    }
+
+    [Theory]
+    [InlineData(SettingsRequestHandler.UnlinkPath)]
+    [InlineData(SettingsRequestHandler.PasswordPath)]
+    public async Task Settings_token_paths_without_a_session_are_an_empty_401(string path)
+    {
+        using var response = await Client.PostAsync(path, new StringContent("{}", Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(401, (int)response.StatusCode);
+        Assert.Equal("", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+}
+
+/// <summary>
+/// The OpenIddict handler driven directly, because an error of OpenIddict on the unlink, password, link, finish, exchange and completion paths
+/// cannot be provoked from outside (their endpoints write their own answers).
+/// </summary>
+public sealed class DocsUrlResponseHandlerTests
+{
+    private static async Task<OpenIddictResponse> RunAsync(string path, OpenIddictResponse response)
+    {
+        var http = new DefaultHttpContext();
+        http.Request.Path = path;
+        var transaction = new OpenIddictServerTransaction();
+        transaction.Properties[typeof(HttpRequest).FullName!] = new WeakReference<HttpRequest>(http.Request);
+        var context = new OpenIddictServerEvents.ApplyTokenResponseContext(transaction) { Response = response };
+
+        await new DocsUrlResponseHandler().HandleAsync(context);
+        return context.Response;
+    }
+
+    public static TheoryData<string> NinePaths() =>
+        [
+            "/auth/login", "/auth/refresh", SessionPaths.Switch, SignupCompleteEndpoint.Path,
+            ProviderPaths.Exchange, ProviderPaths.Link, ProviderPaths.Finish,
+            SettingsRequestHandler.UnlinkPath, SettingsRequestHandler.PasswordPath,
+        ];
+
+    [Theory]
+    [MemberData(nameof(NinePaths))]
+    public async Task An_error_on_a_documented_path_gets_docs_url_and_nothing_else_changes(string path)
+    {
+        var response = await RunAsync(path, new OpenIddictResponse { Error = "invalid_request", ErrorDescription = "d" });
+
+        Assert.Equal(ErrorCatalog.DocsUrl("invalid_request"), (string?)response["docs_url"]);
+        Assert.Equal("invalid_request", response.Error);
+        Assert.Equal("d", response.ErrorDescription);
+        Assert.Equal(3, response.GetParameters().ToArray().Length);
+    }
+
+    [Theory]
+    [MemberData(nameof(NinePaths))]
+    public async Task A_success_on_a_documented_path_is_untouched(string path)
+    {
+        var response = await RunAsync(path, new OpenIddictResponse { AccessToken = "t" });
+
+        Assert.Null((string?)response["docs_url"]);
+        Assert.Single(response.GetParameters());
+    }
+
+    [Theory]
+    [InlineData("server_error")]
+    [InlineData("invalid_client")]
+    [InlineData("unsupported_grant_type")]
+    [InlineData("made_up")]
+    public async Task A_code_outside_the_catalog_gets_no_field(string code)
+    {
+        var response = await RunAsync("/auth/login", new OpenIddictResponse { Error = code });
+
+        Assert.Null((string?)response["docs_url"]);
+    }
+
+    [Theory]
+    [InlineData("/connect/token")]
+    [InlineData("/auth/loginx")]
+    [InlineData("/auth/me")]
+    public async Task Another_path_keeps_the_answer_of_openiddict(string path)
+    {
+        var response = await RunAsync(path, new OpenIddictResponse { Error = "invalid_request" });
+
+        Assert.Null((string?)response["docs_url"]);
+    }
+
+    [Theory]
+    [InlineData("/AUTH/Login/")]
+    [InlineData("/auth/switch/")]
+    public void The_path_check_matches_the_way_openiddict_matches_a_token_endpoint(string path) =>
+        Assert.True(DocsUrlResponseHandler.IsDocumentedTokenPath(path));
 }
 
 /// <summary>The verification endpoint with a secret that is too short (spec 0020, criterion 2): a host the first class cannot be.</summary>
