@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
-import { DETECTORS, findSecrets, isPlaceholder, isClearReference, hasSecretShape, isSettingsFile, isTestFile } from '../../skills/auth-core-setup/scripts/hooks/secrets.mjs';
+import { DETECTORS, findSecrets, findSecretsInLines, isPlaceholder, isClearReference, hasSecretShape, isSettingsFile, isTestFile } from '../../skills/auth-core-setup/scripts/hooks/secrets.mjs';
 import { REPO, secretShaped } from './support/testkit.mjs';
 
 const detectors = (text, path) => findSecrets(text, path).map((f) => f.detector);
@@ -194,6 +194,8 @@ test('10 MiB in each hostile shape is scanned in under 2.5 seconds', () => {
     '='.repeat(5 * mib) + ' '.repeat(5 * mib),
     '://'.repeat(3 * mib),
     '<${{%'.repeat(2 * mib),
+    '-----BEGIN '.repeat(Math.ceil(10 * mib / 11)),
+    ';Pwd='.repeat(2 * mib),
     'x_password: "' + 'd'.repeat(10 * mib),
     '\n'.repeat(10 * mib),
     '\r\n'.repeat(5 * mib),
@@ -203,5 +205,103 @@ test('10 MiB in each hostile shape is scanned in under 2.5 seconds', () => {
     findSecrets(text, '.env');
     const ms = Date.now() - started;
     assert.ok(ms < 2500, `took ${ms} ms`);
+  }
+});
+
+test('a reference first on a settings line does not hide a secret later on it (I1)', () => {
+  const hex = secretShaped('hex64');
+  const value = secretShaped('password');
+  assert.deepEqual(detectors(`docker run -e DB_PASSWORD=$DB_PASSWORD -e API_SECRET=${hex}\n`, 'run.sh'), ['assigned secret']);
+  assert.deepEqual(detectors('docker run -e DB_PASSWORD=${DB_PASSWORD} -e API_SECRET=' + value + '\n', 'run.sh'), ['assigned secret']);
+  assert.deepEqual(detectors(`environment: {A_PASSWORD: change-me, B_SECRET: ${hex}}\n`, 'compose.yml'), ['assigned secret']);
+  assert.deepEqual(detectors(`A_PASSWORD=${value} FOO=bar\n`, 'run.sh'), ['assigned secret']);
+  assert.deepEqual(detectors('docker run -e DB_PASSWORD=$DB_PASSWORD -e API_SECRET=${API_SECRET}\n', 'run.sh'), []);
+});
+
+test('a space and # earlier in a code line does not hide an assignment after it (I2)', () => {
+  assert.deepEqual(detectors(`note = "see #1"; API_SECRET = "${secretShaped('hex64')}"\n`, 'app/main.py'), ['assigned secret']);
+  assert.deepEqual(detectors(`const a = "x #y", apiKey = "${secretShaped('base64x48')}";\n`, 'app/main.ts'), ['assigned secret']);
+  assert.deepEqual(detectors(`A_PASSWORD=short # ${secretShaped('password')}\n`, '.env.example'), []);
+  assert.deepEqual(detectors(`A_PASSWORD=short#${secretShaped('password')}\n`, '.env.example'), ['assigned secret']);
+});
+
+test('the PGP private key header is a private key (M1)', () => {
+  assert.deepEqual(detectors('-----BEGIN ' + 'PGP ' + 'PRIVATE KEY BLOCK-----\n', 'notes.md'), ['private key']);
+});
+
+test('digits and separators are a placeholder only up to 10 characters (M2)', () => {
+  assert.deepEqual(detectors('A_PASSWORD=1234567890\n', '.env.example'), []);
+  assert.deepEqual(detectors('A_PASSWORD=2027-03-01\n', '.env.example'), []);
+  assert.deepEqual(detectors('A_PASSWORD=1234567890123456\n', '.env.example'), ['assigned secret']);
+  assert.deepEqual(detectors('A_PASSWORD=4821-9930-1175\n', '.env.example'), ['assigned secret']);
+});
+
+test('a ";" that only ends the value needs the shape of a secret (M4)', () => {
+  const value = secretShaped('password');
+  assert.deepEqual(detectors('String password=config.value;\n', 'app/Db.java'), []);
+  assert.deepEqual(detectors(`x = foo(a,Pwd=${value};\n`, 'app/db.py'), ['password in a connection string']);
+  assert.deepEqual(detectors(`dbPassword=${value};x\n`, 'app/db.py'), []);
+});
+
+test('an escaped quote does not close a quoted value (M5)', () => {
+  assert.deepEqual(detectors(`password: "ab\\"${secretShaped('password')}zz"\n`, 'compose.yml'), ['assigned secret']);
+});
+
+test('findSecretsInLines keeps the given numbers and drops CR and NUL (M7)', () => {
+  const value = secretShaped('password');
+  const entries = [[7, 'A_PASS' + String.fromCharCode(0) + 'WORD=' + value + '\r'], [9, 'B_PASSWORD=change-me\r'], [12, `C_PASSWORD=${value}`]];
+  assert.deepEqual(findSecretsInLines(entries, '.env.example'), [
+    { line: 7, detector: 'assigned secret', name: 'A_PASSWORD' }, { line: 12, detector: 'assigned secret', name: 'C_PASSWORD' }]);
+});
+
+test('URL password: the user part holds no slash, the last @ ends the userinfo, a nested scheme, ? and # end the span', () => {
+  const value = secretShaped('password');
+  assert.deepEqual(detectors(`see https://example.com/a/b:${value}@c.example\n`, 'notes.md'), []);
+  assert.deepEqual(detectors(`u = postgres://app:pass@${value}@db/app\n`, 'app/db.py'), ['password in a URL']);
+  assert.deepEqual(detectors(`r = https://x.example/r/http://user:${value}@db/app\n`, 'app/db.py'), ['password in a URL']);
+  assert.deepEqual(detectors(`r = https://host.example?u=a:${value}@b.example\n`, 'notes.md'), []);
+  assert.deepEqual(detectors(`r = https://host.example#u=a:${value}@b.example\n`, 'notes.md'), []);
+});
+
+test('Microsoft and Google secrets have a minimum length and a prefix of three characters', () => {
+  const microsoft = (count) => 'aB3' + '4Q' + '~' + 'x'.repeat(count);
+  assert.deepEqual(detectors(`x ${microsoft(31)} y\n`, 'notes.md'), ['Microsoft client secret']);
+  assert.deepEqual(detectors(`x ${microsoft(34)} y\n`, 'notes.md'), ['Microsoft client secret']);
+  assert.deepEqual(detectors(`x ${microsoft(30)} y\n`, 'notes.md'), []);
+  assert.deepEqual(detectors(`x aB4Q~${'x'.repeat(33)} y\n`, 'notes.md'), []);
+  assert.deepEqual(detectors(`x ${'GOCSPX' + '-' + 'a'.repeat(28)} y\n`, 'notes.md'), ['Google client secret']);
+  assert.deepEqual(detectors(`x ${'GOCSPX' + '-' + 'a'.repeat(27)} y\n`, 'notes.md'), []);
+});
+
+test('a GitHub secret needs github and secret in the name', () => {
+  const hex = secretShaped('github40');
+  assert.deepEqual(detectors(`a_secret=${hex}\n`, 'notes.md'), []);
+  assert.deepEqual(detectors(`github_password=${hex}\n`, 'notes.md'), []);
+});
+
+test('comparison operators are not assignments; a name is read at most 128 characters back', () => {
+  const value = secretShaped('password');
+  for (const op of ['==', '!=', '<=', '>=']) assert.deepEqual(detectors(`if a_secret ${op} ${value}\n`, 'run.sh'), [], op);
+  assert.equal(findSecrets('n'.repeat(200) + `_password=${value}\n`, '.env')[0].name.length, 128);
+});
+
+test('a ";" starts a comment in an .ini file only', () => {
+  assert.deepEqual(detectors('; password: correct horse battery staple\n', 'app.ini'), []);
+  assert.deepEqual(detectors('; password: correct horse battery staple\n', 'app.cfg'), ['assigned secret']);
+});
+
+test('a Dockerfile ENV line with spaces around "=" or a quoted value', () => {
+  assert.deepEqual(detectors('ENV APP_PASSWORD = dev-password-1\n', 'Dockerfile'), []);
+  assert.deepEqual(detectors('ENV APP_PASSWORD "dev-password-1"\n', 'Dockerfile'), []);
+  assert.deepEqual(detectors(`ENV APP_PASSWORD "${secretShaped('password')}"\n`, 'Dockerfile'), ['assigned secret']);
+});
+
+test('each clear-reference form passes inside a longer value', () => {
+  for (const value of ['pre-${VAR}-post', 'a{{x}}b-long', 'abc%X%def123', '$VAR/extra-long', 'prefix-xxx-suffix', 'ab-todo-cd9',
+    'ab-redacted-9', 'q9-your_name', 'q9-your-name', 'use secret manager 9', 'k9' + 'placeholder' + 'Z', 'k9' + 'changeme' + 'Zq', 'k9' + 'change-me' + 'Zq',
+    'pre<x>post9', 'k3Jd-example-Zq']) {
+    assert.equal(isPlaceholder(value), false, value);
+    assert.equal(isClearReference(value), true, value);
+    assert.deepEqual(detectors(`A_PASSWORD=${value}\n`, '.env.example'), [], value);
   }
 });

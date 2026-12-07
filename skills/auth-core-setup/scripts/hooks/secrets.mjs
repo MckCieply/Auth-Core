@@ -15,13 +15,12 @@ export const DETECTORS = Object.freeze([
 
 const [PRIVATE_KEY, API_KEY, GOOGLE, MICROSOFT, GITHUB, CONNECTION, URL_PASSWORD, ASSIGNED] = DETECTORS;
 
-const PRIVATE_KEY_LINE = /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
+const PRIVATE_KEY_LINE = /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/;
 const API_KEY_VALUE = /(?<![A-Za-z0-9])authcore_[a-z0-9]{16}_([A-Za-z0-9]{43})(?![A-Za-z0-9])/g;
 const GOOGLE_VALUE = /GOCSPX-[A-Za-z0-9_-]{28}/;
 const MICROSOFT_VALUE = /[A-Za-z0-9_~.-]{3}[0-9]Q~[A-Za-z0-9_~.-]{31,34}/;
 const CONNECTION_NAME = /(?:password|pwd)=/gi;
 const GITHUB_VALUE = /^[0-9a-f]{40}$/;
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const SECRET_WORDS = ['password', 'passwd', 'pwd', 'secret', 'privatekey', 'apikey'];
 const PLACEHOLDER_WORDS = new Set(['change', 'changeme', 'me', 'placeholder', 'example', 'your', 'replace', 'set', 'in', 'todo',
   'here', 'secret', 'password', 'value', 'env', 'dev', 'test', 'local', 'dummy', 'fake', 'sample']);
@@ -33,7 +32,7 @@ const SETTINGS_ENDINGS = /\.(?:ya?ml|ini|cfg|conf|properties|toml|sh|bash|ps1)$/
 // No detector finds a value in a line shorter than this: every value under 8 characters is a placeholder (spec F16).
 const SHORTEST = 8;
 const SPACE = 32, TAB = 9, HASH = 35, SEMI = 59, EQ = 61, COLON = 58, GT = 62, LT = 60, BANG = 33, QMARK = 63;
-const DQUOTE = 34, SQUOTE = 39, BACKTICK = 96;
+const DQUOTE = 34, SQUOTE = 39, BACKTICK = 96, BACKSLASH = 92;
 
 function baseName(relPath) {
   const parts = relPath.split(/[\\/]/);
@@ -63,6 +62,8 @@ export function isTestFile(relPath) {
 export function isPlaceholder(value) {
   const v = value.trim();
   if (v.length < 8) return true;
+  // Digits and separators only: a date, a port or 12345678 up to 10 characters; a longer run of digits is a value (M2).
+  if (v.length > 10 && /^[0-9 ._-]+$/.test(v) && /[0-9]/.test(v)) return false;
   if (v.startsWith('<') && v.endsWith('>')) return true;
   if (/^\$\{[^{}]*\}$/.test(v) || /^\$[A-Za-z_][A-Za-z0-9_]*$/.test(v) || /^\$\([^()]*\)$/.test(v)
     || /^%[A-Za-z_][A-Za-z0-9_]*%$/.test(v) || /^\{\{[^{}]*\}\}$/.test(v)) return true;
@@ -120,6 +121,19 @@ function commentCut(line, from) {
   return line.length;
 }
 
+/** True when an operator ('=' or ':' before white space, a quote or the end) stands in line[from, limit). */
+function assignmentFollows(line, from, limit) {
+  for (let i = from; i < limit; i += 1) {
+    const c = line.charCodeAt(i);
+    if (c === EQ) return true;
+    if (c === COLON) {
+      const next = i + 1 < line.length ? line.charCodeAt(i + 1) : 0;
+      if (next === 0 || isBlank(next) || isQuote(next)) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * The assignments of a line whose name is a secret name: { name, joined, value, quoted, codeToken }. Operators are =, =>, :=,
  * ?= and ':' followed by white space, a quote or the end; ==, !=, <=, >= and :: are not operators. The name is read backwards:
@@ -161,13 +175,23 @@ function secretAssignments(line, from, limit, settingsLine) {
     let p = valueStart;
     while (p < limit && isBlank(line.charCodeAt(p))) p += 1;
     if (p < line.length && isQuote(line.charCodeAt(p))) {
-      const end = line.indexOf(line[p], p + 1);
+      let end = line.indexOf(line[p], p + 1);
+      while (end !== -1 && line.charCodeAt(end - 1) === BACKSLASH) end = line.indexOf(line[p], end + 1);
       const stop = end === -1 ? line.length : end;
       found.push({ name, joined, value: line.slice(p + 1, stop), quoted: true });
       i = stop;
     } else if (settingsLine) {
-      found.push({ name, joined, value: line.slice(p, limit).trim(), quoted: false });
-      i = limit;
+      // An unquoted value runs to the end of the line, unless white space is followed by another assignment: then it ends at
+      // that white space, and the scan goes on after it, so a reference first cannot hide a secret later (I1).
+      let w = p;
+      while (w < limit && !isBlank(line.charCodeAt(w))) w += 1;
+      if (w < limit && assignmentFollows(line, w, limit)) {
+        found.push({ name, joined, value: line.slice(p, w), quoted: false });
+        i = w - 1;
+      } else {
+        found.push({ name, joined, value: line.slice(p, limit).trim(), quoted: false });
+        i = limit;
+      }
     } else {
       let q = p;
       while (q < limit && q - p < 64 && !/[\s,;)\]}]/.test(line[q])) q += 1;
@@ -188,7 +212,8 @@ function dockerfileEnv(line) {
 
 /**
  * `Password=` or `Pwd=` in a connection string (M14 as amended by the orchestrator's ruling of 07.12). It counts in two cases.
- * (1) A ';' (after optional blanks) stands right before the name, or one ends the value, and the value is not a placeholder.
+ * (1) A ';' (after optional blanks) stands right before the name and the value is not a placeholder; or a ';' only ends the
+ * value, and the value then has the shape of a secret and is not a placeholder (M4).
  * (2) White space, a quote or the line start stands right before the name, and the value, read up to white space, ',', ')', ';'
  * or a quote, has the shape of a secret and is not a placeholder: a libpq DSN `host=db password=<v>` and a lone "Password=<v>".
  * `connect(password=settings.db_password)` is neither: '(' stands before the name and the value has no secret shape.
@@ -212,9 +237,11 @@ function connectionPassword(line) {
     while (back >= 0 && isBlank(line.charCodeAt(back))) back -= 1;
     const afterSemicolon = back >= 0 && line.charCodeAt(back) === SEMI;
     const endsWithSemicolon = stop < line.length && line.charCodeAt(stop) === SEMI;
-    if ((afterSemicolon || endsWithSemicolon) && !isPlaceholder(line.slice(valueStart, stop))) return true;
+    if (afterSemicolon && !isPlaceholder(line.slice(valueStart, stop))) return true;
     const before = start === 0 ? SPACE : line.charCodeAt(start - 1);
     const value = line.slice(valueStart, token);
+    // Only a ';' after the value marks it (M4): `String password=config.value;` is code, so the value needs the shape of a secret.
+    if (endsWithSemicolon && hasSecretShape(line.slice(valueStart, stop)) && !isPlaceholder(line.slice(valueStart, stop))) return true;
     if ((/\s/.test(String.fromCharCode(before)) || isQuote(before)) && hasSecretShape(value) && !isPlaceholder(value)) return true;
   }
   return false;
@@ -268,9 +295,10 @@ function scanLine(line, file) {
   const lead = line.charCodeAt(first);
   const comment = lead === HASH || (file.ini && lead === SEMI);
   const from = comment ? first + 1 : 0;
-  const limit = commentCut(line, from);
   const env = file.dockerfile ? dockerfileEnv(line) : null;
   const settingsLine = file.settings || (file.dockerfile && /^\s*ENV\s/i.test(line));
+  // The " #" cut is for lines of settings only; in code a '#' inside a string must not hide what follows (I2).
+  const limit = settingsLine ? commentCut(line, from) : line.length;
   const assignments = env !== null ? [env] : secretAssignments(line, from, limit, settingsLine);
 
   for (const a of assignments) {
@@ -285,7 +313,7 @@ function scanLine(line, file) {
     for (const a of assignments) {
       if (a.done || a.codeToken || hits.has(ASSIGNED)) continue;
       if (comment && /\s/.test(a.value)) continue;
-      if (isPlaceholder(a.value) || isClearReference(a.value) || ISO_DATE.test(a.value)) continue;
+      if (isPlaceholder(a.value) || isClearReference(a.value)) continue;
       if (settingsLine || (a.quoted && hasSecretShape(a.value))) hits.set(ASSIGNED, a.name);
     }
   }
