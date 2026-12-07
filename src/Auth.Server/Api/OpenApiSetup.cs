@@ -35,20 +35,6 @@ public static class OpenApiSetup
         {
             options.AddDocumentTransformer(DescribeDocumentAsync);
             options.AddOperationTransformer(DescribeOperationAsync);
-
-            // Spec 0022, B3: docs_url is in every error body, so the schemas require it.
-            options.AddSchemaTransformer((schema, context, _) =>
-            {
-                var type = context.JsonTypeInfo.Type;
-                if ((type == typeof(ErrorBody) || type == typeof(WeakPasswordBody) || type == typeof(TooManyAttemptsBody))
-                    && schema.Properties?.ContainsKey("docs_url") == true)
-                {
-                    schema.Required ??= new HashSet<string>();
-                    schema.Required.Add("docs_url");
-                }
-
-                return Task.CompletedTask;
-            });
         });
     }
 
@@ -84,7 +70,8 @@ public static class OpenApiSetup
         {
             Title = "Auth-Core",
             Version = DocumentName,
-            Description = "Accounts, sessions, companies, members, roles and invitations. Errors are `{\"error\":\"<code>\",\"docs_url\":\"<address of the code's section>\"}`; some add fields named in the response. "
+            Description = "Accounts, sessions, companies, members, roles and invitations. "
+                + "Errors are `{\"error\":\"<code>\",\"docs_url\":\"<address of the code's section>\"}`; some add fields named in the response. "
                 + "Every response of the account and company endpoints is marked `Cache-Control: no-store`, and every response carries the "
                 + "security headers. A request over the per-address limit is answered `429 too_many_requests` with `Retry-After`, on every "
                 + "endpoint. " + (keysOn ? GuardSentenceWithKeys : GuardSentence),
@@ -144,7 +131,7 @@ public static class OpenApiSetup
                         ["retry_after_seconds"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
                         ["docs_url"] = new OpenApiSchema { Type = JsonSchemaType.String },
                     },
-                    Required = new HashSet<string> { "docs_url" },
+                    Required = new HashSet<string> { "error", "retry_after_seconds", "docs_url" },
                 });
             response.Description = "Error: " + TenancyErrors.TooManyRequests;
             AddRetryAfter(response);

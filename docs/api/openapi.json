@@ -5289,6 +5289,8 @@
               "application/json": {
                 "schema": {
                   "required": [
+                    "error",
+                    "retry_after_seconds",
                     "docs_url"
                   ],
                   "type": "object",
@@ -5334,6 +5336,8 @@
               "application/json": {
                 "schema": {
                   "required": [
+                    "error",
+                    "retry_after_seconds",
                     "docs_url"
                   ],
                   "type": "object",
