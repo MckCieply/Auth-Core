@@ -1845,7 +1845,7 @@ The workflow
     its own tests with signed test tokens. Rejected: a `--manifest` option of `scripts/dev-stack.sh` (a change to spec 0022
     under review), and a second compose file in the kit to run the released image with the product's manifest (a second
     stack with keys, mail and a database to keep). Cost if wrong: a product route that needs a permission the notes roles
-    lack answers `403` in the smoke test; the smoke test therefore asserts "not `401`", and a later skill update can add a
+    lack answers `403` in the smoke test; the smoke test therefore accepts `403` and fails on any other answer from `400` up, and a later skill update can add a
     product-manifest stack.
 15. **The smoke test is opt-in** (`AUTH_CORE_SMOKE_URL`) and reads the credentials from the environment, so the suite stays
     green without a stack and no credential is written.

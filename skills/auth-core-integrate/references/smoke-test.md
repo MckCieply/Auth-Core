@@ -40,7 +40,7 @@ def client() -> TestClient:
 
 def test_a_signed_in_person_gets_through(client: TestClient) -> None:
     answer = client.get(PROTECTED, headers={"Authorization": f"Bearer {sign_in()}"})
-    assert answer.status_code != 401, answer.text
+    assert answer.status_code < 400 or answer.status_code == 403, answer.text
 
 
 def test_no_token_is_401(client: TestClient) -> None:
@@ -50,8 +50,10 @@ def test_no_token_is_401(client: TestClient) -> None:
 @pytest.mark.skipif(not os.environ.get("AUTH_CORE_SMOKE_KEY"), reason="AUTH_CORE_SMOKE_KEY is not set")
 def test_a_key_gets_through_a_key_route(client: TestClient) -> None:
     answer = client.get(KEY_ROUTE, headers={"Authorization": f"Bearer {os.environ['AUTH_CORE_SMOKE_KEY']}"})
-    assert answer.status_code != 401, answer.text
+    assert answer.status_code < 400 or answer.status_code == 403, answer.text
 ```
+
+A `403` is accepted because the development stack runs the notes roles, which may lack a permission the product's route needs. Any other answer from 400 up (a wrong path, `503 auth_unavailable`) fails.
 
 - Put it next to the backend's other tests. Change `PROTECTED`, `KEY_ROUTE` and the import of the app; nothing else.
 - Run it with the variables of `auth-core.local.env.example` filled in (`.env`, git-ignored). Nothing loads `.env` into the test
