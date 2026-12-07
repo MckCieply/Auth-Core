@@ -34,17 +34,20 @@ function base() {
   return files;
 }
 
-function check(change = () => {}) {
+function check(change = () => {}, source = ['0.9.0.json', '0.10.0.json']) {
   const files = base();
   change(files);
+  const src = mkdtempSync(join(tmpdir(), 'check-llms-src-'));
+  for (const name of source) writeFileSync(join(src, name), '{}');
   const dir = mkdtempSync(join(tmpdir(), 'check-llms-'));
   try {
     for (const [name, text] of Object.entries(files)) {
       mkdirSync(dirname(join(dir, name)), { recursive: true });
       writeFileSync(join(dir, name), text);
     }
-    return checkDist(dir, ['pl']);
+    return checkDist(dir, ['pl'], src);
   } finally {
+    rmSync(src, { recursive: true, force: true });
     rmSync(dir, { recursive: true, force: true });
   }
 }
@@ -80,7 +83,26 @@ test('rule 5: latest.json must equal the highest version by number', () => {
   assert.deepEqual(check((f) => {
     for (const name of Object.keys(f)) if (name.startsWith('openapi/')) delete f[name];
     f['llms.txt'] = f['llms.txt'].replace(/## API\n\n(- .*\n)+\n/, '');
-  }), []);
+  }, []), []);
+});
+
+test('rule 5: dist/openapi must hold exactly the files of site/openapi plus latest.json', () => {
+  const noApi = (f) => {
+    for (const name of Object.keys(f)) if (name.startsWith('openapi/')) delete f[name];
+    f['llms.txt'] = f['llms.txt'].replace(/## API\n\n(- .*\n)+\n/, '');
+  };
+  has(check(noApi), /^openapi\/0\.9\.0\.json is missing from dist\//);
+  has(check((f) => delete f['openapi/0.9.0.json']), /^openapi\/0\.9\.0\.json is missing from dist\//);
+  has(check((f) => { f['openapi/0.11.0.json'] = '{}'; }), /^openapi\/0\.11\.0\.json is in dist\/ but not in site\/openapi\/$/);
+});
+
+test('rule 1: the root index.html and a flat .html page need their copies too', () => {
+  has(check((f) => delete f['index.md']), /^index\.html has no Markdown copy index\.md$/);
+  has(check((f) => { f['flat.html'] = '<h1>x</h1>'; }), /^flat\.html has no Markdown copy flat\.md$/);
+});
+
+test('rule 4: a copy changed in llms-full.txt fails for the root copy too', () => {
+  has(check((f) => { f['llms-full.txt'] = f['llms-full.txt'].replace('Body.', 'Other.'); }), /^llms-full\.txt lacks the text of index\.md$/);
 });
 
 test('criterion 11: every code heading of errors.md has its id in the HTML page', () => {
@@ -91,6 +113,16 @@ test('criterion 11: every code heading of errors.md has its id in the HTML page'
     f['llms-full.txt'] = COPIES.map((name) => 'Source: ' + SITE + name + '\n\n' + f[name]).join('\n---\n\n');
   }), /developers\/errors\.md has no "### <code>" heading/);
   has(check((f) => delete f['developers/errors.md']), /developers\/errors\.md is missing/);
+});
+
+test('criterion 11: codes with digits are checked, and the id must be an attribute, not page text', () => {
+  const withDigit = (f) => {
+    f['developers/errors.md'] += '\n### code_2fa\n\nStatus: 400\n';
+    f['llms-full.txt'] = COPIES.map((name) => 'Source: ' + SITE + name + '\n\n' + f[name]).join('\n---\n\n');
+  };
+  has(check(withDigit), /developers\/errors\/index\.html has no id="code_2fa"/);
+  has(check((f) => { withDigit(f); f['developers/errors/index.html'] += '<p>id="code_2fa"</p>'; }), /has no id="code_2fa"/);
+  assert.deepEqual(check((f) => { withDigit(f); f['developers/errors/index.html'] += '<h3 id="code_2fa">x</h3>'; }), []);
 });
 
 test('missing llms.txt or llms-full.txt fails', () => {
