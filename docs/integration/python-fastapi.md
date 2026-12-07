@@ -382,7 +382,7 @@ request. Never in a URL: the package reads the header only (`?access_token=` is 
 and a URL lands in access logs.
 
 **Testing.** Inject a cache with your own clock (`key_cache=KeyCache(clock=...)`) and point `key_verify_url` at a fake
-endpoint on `127.0.0.1` that answers the contract below (the sample's `tests/conftest.py` has one, `VerifyStandIn`).
+endpoint on `127.0.0.1` that answers the contract below (the notes sample's `samples/notes-api/tests/conftest.py` has one, `VerifyStandIn`).
 Starlette's `TestClient` reports no client address unless you give one: `TestClient(app, client=("203.0.113.5", 50000))`.
 
 **Another language.** Your backend does what the package does:

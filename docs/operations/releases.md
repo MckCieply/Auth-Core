@@ -6,15 +6,19 @@ Do it after the annotated tag is pushed, and for the service after the image is 
 
 ## Before the tag
 
-Every version needs its summary in the six languages of the site, or the site's build fails:
+Every version needs its OpenAPI copy and its summary in the six languages of the site, or the site's build fails:
 
-1. Write the English summary, one to two sentences, in `site/src/data/version-summaries.en.json`.
-2. Run `/translate` in a Claude Code session (the procedure is `tools/i18n/skill.md`). It translates the summary into the other five
+1. Run `scripts/openapi-snapshot.sh`; if it rewrote `docs/api/openapi.json`, commit it. Copy it to `site/openapi/<version>.json`
+   (for example `cp docs/api/openapi.json site/openapi/0.7.0.json`) in the same commit that writes the changelog heading
+   `## <version>`. `OpenApiSnapshotTests` fails until the copy equals the snapshot, and the site's prebuild fails for a server
+   version from 0.7.0 on that has no copy.
+2. Write the English summary, one to two sentences, in `site/src/data/version-summaries.en.json`.
+3. Run `/translate` in a Claude Code session (the procedure is `tools/i18n/skill.md`). It translates the summary into the other five
    files, `site/src/data/version-summaries.pl.json`, `site/src/data/version-summaries.de.json`,
    `site/src/data/version-summaries.fr.json`, `site/src/data/version-summaries.es.json` and
    `site/src/data/version-summaries.uk.json`, checks them and locks them.
-3. Approve the Polish summary: the skill shows its diff and waits for the owner's yes.
-4. In `site/`, run `npm run i18n -- check` and `npm run build`. The check exits 0 when nothing is wrong; it may still list
+4. Approve the Polish summary: the skill shows its diff and waits for the owner's yes.
+5. In `site/`, run `npm run i18n -- check` and `npm run build`. The check exits 0 when nothing is wrong; it may still list
    warnings (for example a glossary term used in an inflected form) and then prints `i18n check: <n> problems`. An error makes it
    exit 1.
 

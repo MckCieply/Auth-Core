@@ -14,6 +14,10 @@ on:
       - scripts/release-notes.py
       - .github/workflows/site.yml
       - 'tools/i18n/**'
+      - 'docs/integration/**'
+      - docs/operations/api-keys.md
+      - 'docs/deployment/**'
+      - 'docs/api/**'
   workflow_dispatch:
 
 permissions:

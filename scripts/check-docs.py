@@ -34,6 +34,9 @@ import sys
 DOCUMENTS = [
     "README.md",
     "docs/integration/angular.md",
+    "docs/integration/python-fastapi.md",
+    "docs/integration/dev-stack.md",
+    "docs/integration/errors.md",
     "CHANGELOG.md",
     "docs/deployment/vps.md",
     "docs/security/threat-model.md",
