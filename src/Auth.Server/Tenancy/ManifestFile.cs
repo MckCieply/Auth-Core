@@ -24,23 +24,43 @@ public static class ManifestFile
 
         try
         {
-            var file = new FileInfo(path);
-            if (!file.Exists)
+            if (!new FileInfo(path).Exists)
             {
                 return new ManifestFileResult(null, "the file does not exist", ManifestReadFailure.Unreadable);
             }
 
-            if (file.Length > ManifestParser.MaxBytes)
+            // A bounded read, not a size check followed by a read: a file that grows, or one that reports no length (a device),
+            // never gives more than MaxBytes + 1 bytes to hold.
+            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, useAsync: true);
+            if (!stream.CanSeek)
+            {
+                return new ManifestFileResult(null, "the file does not exist", ManifestReadFailure.Unreadable);
+            }
+
+            var buffer = new byte[ManifestParser.MaxBytes + 1];
+            var length = 0;
+            while (length < buffer.Length)
+            {
+                var read = await stream.ReadAsync(buffer.AsMemory(length), cancellationToken);
+                if (read == 0)
+                {
+                    break;
+                }
+
+                length += read;
+            }
+
+            if (length > ManifestParser.MaxBytes)
             {
                 return new ManifestFileResult(null, $"the file is larger than {ManifestParser.MaxBytes} bytes", ManifestReadFailure.Invalid);
             }
 
-            var parsed = ManifestParser.Parse(await File.ReadAllTextAsync(path, Encoding.UTF8, cancellationToken));
+            var parsed = ManifestParser.Parse(Encoding.UTF8.GetString(buffer, 0, length));
             return parsed.Manifest is { } manifest
                 ? new ManifestFileResult(manifest, null, ManifestReadFailure.None)
                 : new ManifestFileResult(null, parsed.Error ?? "the manifest is not valid", ManifestReadFailure.Invalid);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
             return new ManifestFileResult(null, $"the file cannot be read ({exception.GetType().Name})", ManifestReadFailure.Unreadable);
         }

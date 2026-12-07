@@ -38,6 +38,10 @@ public static class ManifestReasonCases
     public static string Valid => Roles;
 }
 
+/// <summary>
+/// The golden summaries in Golden/ mirror <c>deploy/auth.yaml</c> and <c>samples/notes-api/auth.yaml</c>: editing either of those
+/// files means regenerating its golden file.
+/// </summary>
 public sealed class ValidateManifestCommandTests : IDisposable
 {
     private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("validate-manifest-");
