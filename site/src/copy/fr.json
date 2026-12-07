@@ -129,7 +129,8 @@
     "compare": "Comparaison",
     "pricing": "Tarifs",
     "license": "Licence",
-    "versions": "Versions"
+    "versions": "Versions",
+    "developers": "Pour les développeurs"
   },
   "compare": {
     "pickLabel": "À choisir quand",

@@ -37,7 +37,8 @@ export default defineConfig({
         './src/styles/theme.css',
       ],
       sidebar: sidebarItems(),
-      plugins: [starlightLinksValidator()],
+      // The dev-stack guide names the stack's localhost addresses; they are not links to check (spec 0022).
+      plugins: [starlightLinksValidator({ errorOnLocalLinks: false })],
     }),
   ],
 });

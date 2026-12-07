@@ -136,6 +136,7 @@
 {"en":"Dec","text":"гру","by":"machine","reviewed":"agent","project":"auth-core-site","date":"2026-11-29"}
 {"en":"Declare permissions.","text":"Оголосіть дозволи.","by":"machine","reviewed":"agent","project":"auth-core-site","date":"2026-11-29"}
 {"en":"Define permissions and roles.","text":"Визначте дозволи та ролі.","by":"machine","reviewed":"agent","project":"auth-core-site","date":"2026-11-30"}
+{"en":"Developers","text":"Для розробників","by":"machine","reviewed":"agent","project":"auth-core-site","date":"2026-12-07"}
 {"en":"Docker image","text":"Образ Docker","by":"machine","reviewed":"agent","project":"auth-core-site","date":"2026-11-30"}
 {"en":"Docker, linux/amd64","text":"Docker, linux/amd64","by":"machine","reviewed":"agent","project":"auth-core-site","date":"2026-11-29"}
 {"en":"Don't spend time writing auth from scratch.","text":"Не витрачайте час на написання автентифікації з нуля.","by":"machine","reviewed":"agent","project":"auth-core-site","date":"2026-11-30"}

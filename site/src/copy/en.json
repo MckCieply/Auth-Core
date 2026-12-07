@@ -116,7 +116,8 @@
     "compare": "Comparison",
     "pricing": "Pricing",
     "license": "License",
-    "versions": "Versions"
+    "versions": "Versions",
+    "developers": "Developers"
   },
   "compare": {
     "pickLabel": "Pick it when",
