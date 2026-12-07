@@ -418,10 +418,49 @@ public sealed class OpenApiTests(PostgresFixture postgres, KeyMaterialFixture ke
         Assert.Equal(["company_name", "email", "kind"], Properties("SignupPreviewResponse"));
         Assert.Equal(["email", "has_account", "has_private_account", "org_id", "org_name", "role"], Properties("InvitePreviewResponse"));
         Assert.Equal(["access_token", "status"], Properties("LoginResponse"));
-        Assert.Equal(["error", "retry_after_seconds"], Properties("TooManyAttemptsBody"));
-        Assert.Equal(["error", "rules"], Properties("WeakPasswordBody"));
-        Assert.Equal(["error"], Properties("ErrorBody"));
+        Assert.Equal(["docs_url", "error", "retry_after_seconds"], Properties("TooManyAttemptsBody"));
+        Assert.Equal(["docs_url", "error", "rules"], Properties("WeakPasswordBody"));
+        Assert.Equal(["docs_url", "error"], Properties("ErrorBody"));
         Assert.Equal(["access_token", "email", "email_verified", "kinds", "next", "status"], Properties("ProviderExchangeResponse"));
+    }
+
+    [Fact]
+    public async Task Every_error_answer_with_a_JSON_body_requires_docs_url()   // spec 0022, B3
+    {
+        await using var factory = new AuthAppFactory(postgres, keys).WithApiKeys();
+        var document = await DescriptionAsync(factory);
+        var schemas = document["components"]!["schemas"]!.AsObject();
+        var checkedCount = 0;
+
+        foreach (var (key, operation) in Operations(document))
+        {
+            foreach (var (status, response) in operation["responses"]!.AsObject())
+            {
+                if (status[0] is not ('4' or '5') || response!["content"]?["application/json"]?["schema"] is not JsonObject schema)
+                {
+                    continue;
+                }
+
+                if (schema["$ref"] is JsonValue reference)
+                {
+                    schema = schemas[((string)reference!).Split('/')[^1]]!.AsObject();
+                }
+
+                Assert.True(schema["properties"]?["docs_url"] is not null, $"{key} {status}: no docs_url property");
+                Assert.Contains("docs_url", schema["required"]!.AsArray().Select(n => (string?)n));
+                checkedCount++;
+            }
+        }
+
+        Assert.True(checkedCount > 50, $"only {checkedCount} error answers were checked");
+    }
+
+    [Fact]
+    public async Task The_description_names_the_new_error_shape()
+    {
+        await using var factory = new AuthAppFactory(postgres, keys);
+        var description = (string)(await DescriptionAsync(factory))["info"]!["description"]!;
+        Assert.Contains("""Errors are `{"error":"<code>","docs_url":"<address of the code's section>"}`; some add fields named in the response.""", description);
     }
 
     [Fact]
