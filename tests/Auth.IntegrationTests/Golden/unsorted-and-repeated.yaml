@@ -1,0 +1,13 @@
+# Synthetic: private permissions out of order, a permission twice in a role, a provider twice, both sign-up modes, a 30-day key lifetime.
+permissions: [reports:write, reports:read, audit:read]
+signup: self-service
+private:
+  signup: self-service
+  permissions: [reports:write, audit:read, reports:read]
+providers: [github, google, github]
+default_roles:
+  owner: ["*"]
+  analyst: [reports:read, audit:read, reports:read]
+api_keys:
+  enabled: true
+  max_lifetime_days: 30

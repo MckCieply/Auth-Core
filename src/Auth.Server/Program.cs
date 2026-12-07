@@ -37,6 +37,12 @@ if (args is ["admin", .. var adminArguments])
     return await AdminCli.RunAsync(adminArguments, Console.Out, Console.Error);
 }
 
+// The kit's manifest check runs the same binary without the host: the server's own parser over one file (spec 0014).
+if (args is ["validate-manifest", .. var manifestArguments])
+{
+    return await ValidateManifestCommand.RunAsync(manifestArguments, Console.Out, Console.Error);
+}
+
 var builder = WebApplication.CreateBuilder(args);
 // Spec 0022, C2: the seed's guards come first, so a host with a seed value outside Development stops with the seed's message even
 // without key files, a database or an issuer.
