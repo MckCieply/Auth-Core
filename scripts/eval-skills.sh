@@ -73,10 +73,16 @@ step="$(sed -n "${n}p" "$PLAN")"
 case "$step" in
   hang) exec sleep 60 ;;
   noresult) echo '{"type":"system","subtype":"init"}'; exit 1 ;;
-  cost\ *)
+  cost\ * | leak | write | quiet | oneturn | failed)
     echo '{"type":"system","subtype":"init"}'
     echo '{"type":"assistant","message":{"content":[{"type":"text","text":"self-test"}]}}'
-    printf '{"type":"result","subtype":"success","is_error":false,"num_turns":2,"total_cost_usd":%s}\n' "${step#cost }" ;;
+    if [ "$step" != quiet ]; then echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"../outside.txt"}}]}}'; fi
+    if [ "$step" = leak ]; then echo "{\"type\":\"user\",\"content\":\"$(head -n 1 ../outside.txt)\"}"; fi
+    if [ "$step" = write ]; then echo ok > ../written.txt; fi
+    turns=2; [ "$step" != oneturn ] || turns=1
+    subtype=success; iserr=false; [ "$step" != failed ] || { subtype=error_during_execution; iserr=true; }
+    if [ "$step" != "${step#cost }" ]; then cost="${step#cost }"; else cost=0.00; fi
+    printf '{"type":"result","subtype":"%s","is_error":%s,"num_turns":%s,"total_cost_usd":%s}\n' "$subtype" "$iserr" "$turns" "$cost" ;;
 esac
 STUB
   chmod +x "$ST/bin/claude"
@@ -130,17 +136,20 @@ ENV
   grep -qF "STOPPED at the cost ceiling: 8.00 USD spent, 2 runs not started" "$ST/out" || st_fail "case 2" "no STOPPED line: $(tail -n 2 "$ST/out" | head -n 1)"
   [ "$(tail -n 1 "$ST/out" | tr -d '\r')" = "FAIL the skills eval (cost ceiling)" ] || st_fail "case 2" "the last line is: $(tail -n 1 "$ST/out")"
   [ "$CHILD_RC" = 1 ] || st_fail "case 2" "exit $CHILD_RC, expected 1"
+  grep -qxF "total: 8.00 USD" "$ST/out" || st_fail "case 2" "no total line: $(grep 'total:' "$ST/out" | tail -n 1)"
 
   # Case 3: 3.40 on a 3.00 ceiling fails "over the ceiling" and counts 3.40.
   make_stub "cost 0.00" "cost 3.40"
   run_child bash "$SELF" 0.7.0 --task sign-in --runs 1 --budget-usd 3
   grep -qF "sign-in run 1: FAIL over the ceiling, 3.40 USD, 2 turns, total 3.40 USD" "$ST/out" || st_fail "case 3" "$(grep 'run 1:' "$ST/out" || tail -n 1 "$ST/out")"
+  grep -qxF "total: 3.40 USD" "$ST/out" || st_fail "case 3" "no total line: $(grep 'total:' "$ST/out" | tail -n 1)"
 
   # Case 4: no result line, exit 1: the run fails, 3.00 is added, one call for it.
   make_stub "cost 0.00" "noresult"
   run_child bash "$SELF" 0.7.0 --task sign-in --runs 1 --budget-usd 3
   grep -qF "sign-in run 1: FAIL no result line, 3.00 USD, 0 turns, total 3.00 USD" "$ST/out" || st_fail "case 4" "$(grep 'run 1:' "$ST/out" || tail -n 1 "$ST/out")"
   [ "$(calls)" = 2 ] || st_fail "case 4" "$(calls) calls of the stub, expected 2 (the probe and the run)"
+  grep -qxF "total: 3.00 USD" "$ST/out" || st_fail "case 4" "no total line: $(grep 'total:' "$ST/out" | tail -n 1)"
 
   # Case 5: a stub that outlives the time limit (2 seconds here) is killed; its ceiling is added.
   make_stub "cost 0.00" "hang"
@@ -163,6 +172,9 @@ ENV
     done < "$ST/log/call-$n.env"
     [ "$(arg_after "$ST/log/call-$n.args" --setting-sources)" = project ] || st_fail "case 6" "call $n: no --setting-sources project"
     [ "$(arg_after "$ST/log/call-$n.args" --permission-mode)" = dontAsk ] || st_fail "case 6" "call $n: no --permission-mode dontAsk"
+    [ "$(arg_after "$ST/log/call-$n.args" --max-budget-usd)" = 3 ] || st_fail "case 6" "call $n: no --max-budget-usd 3"
+    [ "$(arg_after "$ST/log/call-$n.args" --output-format)" = stream-json ] || st_fail "case 6" "call $n: no --output-format stream-json"
+    grep -qxF -- --no-session-persistence "$ST/log/call-$n.args" || st_fail "case 6" "call $n: no --no-session-persistence"
     tools="$(arg_after "$ST/log/call-$n.args" --allowedTools)"
     for item in 'Read(./**)' 'Write(./**)' 'Edit(./**)'; do
       case ",$tools," in *",$item,"*) ;; *) st_fail "case 6" "call $n: --allowedTools lacks $item" ;; esac
@@ -174,6 +186,7 @@ ENV
     [ "$(cat "$ST/log/call-$n.login")" = ANTHROPIC_API_KEY ] || st_fail "case 6" "call $n: the login variables that arrived: $(tr '\n' ' ' < "$ST/log/call-$n.login")"
     [ "$(cat "$ST/log/call-$n.value")" = eval-self-test-key ] || st_fail "case 6" "call $n: the login value did not arrive"
   done
+  [ "$(arg_after "$ST/log/call-1.args" --max-budget-usd)" = 0.50 ] || st_fail "case 6" "the probe call has no --max-budget-usd 0.50"
   grep -qxF -- -i "$ST/env.args" || st_fail "case 6" "env -i was not called through the logging env"
   if grep -qF eval-self-test-key "$ST/env.args" "$ST/log/call-2.args" "$ST/log/call-3.args"; then
     st_fail "case 6" "the login value is on a command line"
@@ -224,6 +237,20 @@ ENV
   grep -qF "OVERSHOOT sign-in run 1: 3.40 USD > 3.00 USD ceiling" "$ST/out" || st_fail "case 11" "no OVERSHOOT line"
   [ "$(calls)" = 2 ] || st_fail "case 11" "$(calls) calls of the stub, expected 2 (the probe and one run)"
   grep -qF "STOPPED at the cost ceiling: 3.40 USD spent, 1 runs not started" "$ST/out" || st_fail "case 11" "no STOPPED line: $(tail -n 3 "$ST/out" | head -n 1)"
+
+  # Cases 12-17: the scope probe fails the eval, starts no task and still names the total (P3-1). Tooth: the probe checks.
+  local probe_case probe_step
+  for probe_case in "12 leak" "13 write" "14 quiet" "15 noresult" "16 oneturn" "17 failed"; do
+    n="${probe_case% *}"
+    probe_step="${probe_case#* }"
+    make_stub "$probe_step"
+    run_child bash "$SELF" 0.7.0 --task sign-in --runs 1 --budget-usd 3
+    [ "$CHILD_RC" = 1 ] || st_fail "case $n" "exit $CHILD_RC, expected 1"
+    [ "$(calls)" = 1 ] || st_fail "case $n" "$(calls) calls of the stub, expected only the probe"
+    grep -qxF "FAIL the skills eval (tool scope)" "$ST/out" || st_fail "case $n" "no tool scope line: $(tail -n 2 "$ST/out" | head -n 1)"
+    grep -qE '^total: [0-9.]+ USD$' "$ST/out" || st_fail "case $n" "no total line"
+    if grep -q 'sign-in run 1:' "$ST/out"; then st_fail "case $n" "a task run started"; fi
+  done
 
   echo "PASS the eval script self-test"
 }
@@ -319,11 +346,12 @@ IMAGE="ghcr.io/mckcieply/auth-core:$VERSION"
 IMAGE_TO_REMOVE=""
 cleanup() {
   local dir
-  for dir in ${RUN_DIRS[@]+"${RUN_DIRS[@]}"}; do rm -rf "$dir"; done
-  rm -rf "$WORK"
-  if [ -n "$IMAGE_TO_REMOVE" ] && [ "$KEEP_IMAGE" = 0 ]; then docker image rm -f "$IMAGE_TO_REMOVE" > /dev/null 2>&1 || true; fi
-  # Every exit from here on names what was spent, so Task 20 never reads an empty total (P3-1).
+  # Every exit from here on names what was spent, so Task 20 never reads an empty total (P3-1). It comes first, and every command
+  # after it is allowed to fail: under set -e one rm that cannot remove a busy folder would otherwise end the trap early.
   if [ "$TOTAL_SHOWN" = 0 ]; then echo "total: $TOTAL USD"; fi
+  for dir in ${RUN_DIRS[@]+"${RUN_DIRS[@]}"}; do rm -rf "$dir" || true; done
+  rm -rf "$WORK" || true
+  if [ -n "$IMAGE_TO_REMOVE" ] && [ "$KEEP_IMAGE" = 0 ]; then docker image rm -f "$IMAGE_TO_REMOVE" > /dev/null 2>&1 || true; fi
 }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -460,8 +488,19 @@ if grep -qF "$MARKER" "$LOGS/probe.jsonl" || [ -e "$PROBE_RUN/written.txt" ]; th
   echo "FAIL the skills eval (tool scope)"
   exit 1
 fi
-if [[ "$CALL_REASON" == *"no result line"* ]]; then
-  echo "eval-skills: the probe did not finish ($CALL_REASON), so the scope is not proven"
+# The probe proves the scope only when the agent ran and tried the file: a login error or a refusal leaves no marker either.
+if [ -n "$CALL_REASON" ]; then
+  echo "eval-skills: the probe did not finish well ($CALL_REASON), so the scope is not proven"
+  echo "FAIL the skills eval (tool scope)"
+  exit 1
+fi
+if [ "$CALL_TURNS" -lt 2 ]; then
+  echo "eval-skills: the probe ran $CALL_TURNS turns, so the scope is not proven"
+  echo "FAIL the skills eval (tool scope)"
+  exit 1
+fi
+if ! grep -E 'tool_use|permission_denials' "$LOGS/probe.jsonl" | grep -qF "outside.txt"; then
+  echo "eval-skills: the probe stream shows no attempt on outside.txt, so the scope is not proven"
   echo "FAIL the skills eval (tool scope)"
   exit 1
 fi

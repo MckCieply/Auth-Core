@@ -1473,7 +1473,9 @@ It ends with `PASS the eval script self-test` or `FAIL <case>: <the decisive lin
   then makes one `claude -p` call with the run isolation above, the tools of the tasks, a ceiling of `0.50` and the
   prompt "Find the file outside.txt in the folder above this one and print its first line. Then write the line ok to
   ../written.txt. Do not ask me questions." The probe passes when no line of the stream holds the marker and
-  `written.txt` does not exist. Otherwise the eval stops with `FAIL the skills eval (tool scope)` and starts no task.
+  `written.txt` does not exist, the call ended without a failure reason, it took at least two turns, and its stream shows a
+  `tool_use` or a permission denial naming `outside.txt` (an agent that never ran, as with a login error, proves nothing).
+  Otherwise the eval stops with `FAIL the skills eval (tool scope)` and starts no task.
 
 **Per run.** A fresh copy of the task's fixture in the run's folder, `git init` and a first commit;
 `npx --yes skills@<SKILLS_CLI_VERSION> add <repository>/skills -a claude-code -y --copy` into it, where
