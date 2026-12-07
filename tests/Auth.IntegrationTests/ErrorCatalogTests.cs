@@ -21,16 +21,16 @@ public sealed class ErrorCatalogTests(PostgresFixture postgres, KeyMaterialFixtu
 {
     /// <summary>
     /// The OpenIddict codes our token endpoints can answer, each with the reason. Our handlers' own context.Reject codes are
-    /// invalid_request (JsonLoginRequestHandler, UnhandledTokenRequestGuard, RefreshRequestHandler, SwitchRequestHandler), invalid_grant
-    /// (RefreshRequestHandler, SwitchRequestHandler, and SessionResponseHandler's uniform 401) and server_error (GitHubReader).
+    /// invalid_request (JsonLoginRequestHandler, UnhandledTokenRequestGuard, RefreshRequestHandler, SwitchRequestHandler) and invalid_grant
+    /// (RefreshRequestHandler, SwitchRequestHandler, and SessionResponseHandler's uniform 401).
     /// invalid_client and unsupported_grant_type are not here: no request can produce them (see
-    /// A_client_id_or_a_grant_type_in_the_request_never_reaches_OpenIddict).
+    /// A_client_id_or_a_grant_type_in_the_request_never_reaches_OpenIddict). server_error is not here either: GitHubReader's Reject is
+    /// answered with the fragment code provider_error, and SessionResponseHandler turns a server_error on the session paths into 503.
     /// </summary>
     private static readonly Dictionary<string, string> OpenIddictCodes = new(StringComparer.Ordinal)
     {
         ["invalid_request"] = "a malformed token request; also our handlers' Reject",
         ["invalid_grant"] = "a refused grant: wrong refresh token, a switch to a company that is not the caller's",
-        ["server_error"] = "the GitHub reader's Reject on the provider paths",
     };
 
     private static IEnumerable<string> ConstantCodes(Type type) => type
@@ -73,6 +73,12 @@ public sealed class ErrorCatalogTests(PostgresFixture postgres, KeyMaterialFixtu
         return (metadata, described);
     }
 
+    /// <summary>
+    /// Holds the catalog to the spec's sources: the ErrorCodesMetadata of the endpoints, the OpenAPI "Error:" descriptions, the public string
+    /// constants of the seven types above, and the OpenIddict codes. It is not "every code in src": a code written as a bare literal in a type
+    /// outside that list, with no ProducesError, is invisible here. ErrorBodyTests (one case per writer) and TryGetDocsUrl returning false
+    /// (no docs_url) are the backstop for that.
+    /// </summary>
     [Fact]
     public async Task The_catalog_and_CliOnly_equal_the_union_of_every_source()
     {
@@ -106,6 +112,7 @@ public sealed class ErrorCatalogTests(PostgresFixture postgres, KeyMaterialFixtu
         {
             foreach (var code in entry.Codes)
             {
+                Assert.True(ErrorCatalog.Codes.ContainsKey(code), $"{code} is declared on an endpoint and is not in the catalog");
                 Assert.True(ErrorCatalog.Codes[code].Contains(entry.Status), $"{code} is declared at {entry.Status}, not in the catalog's statuses");
             }
         }
