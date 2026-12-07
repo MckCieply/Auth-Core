@@ -29,7 +29,7 @@ ISSUER="${ISSUER:-http://localhost:8080/auth}"
 AUDIENCE="${AUDIENCE:-auth-core-dev}"
 JWKS_URL="$BASE_URL/auth/.well-known/jwks.json"
 GRACE_WAIT=16 # the reuse grace window is 15 s (spec Decision 2)
-INVALID_GRANT='{"error":"invalid_grant"}'
+INVALID_GRANT="$(err_body invalid_grant)"
 # The stack of these scripts is its own compose project, never "auth-core" (the development stack): the restarts and one-off containers below meet the same stack as the down -v of the header.
 export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-auth-core-hardening}"
 [[ "$COMPOSE_PROJECT_NAME" != "auth-core" ]] || { echo "FAIL COMPOSE_PROJECT_NAME=auth-core is the development stack; use another name" >&2; exit 1; }
@@ -40,6 +40,8 @@ trap 'rm -rf "$tmp"' EXIT
 
 fail() { echo "FAIL $*" >&2; exit 1; }
 pass() { echo "PASS $*"; }
+DOCS_BASE="https://mckcieply.github.io/Auth-Core/developers/errors/#"   # spec 0022, B1: every Auth-Core error body ends with docs_url
+err_body() { printf '{"error":"%s","docs_url":"%s%s"}' "$1" "$DOCS_BASE" "$1"; }
 
 env_get() { # read KEY from .env without executing it; strips one pair of surrounding quotes
   local line

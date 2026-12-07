@@ -182,7 +182,9 @@ expect_status() { # expect_status <what> <code> [exact-body]
   if [[ $# -ge 3 ]]; then [[ "$BODY" == "$3" ]] || fail "$1: unexpected body"; fi
 }
 
-expect_error() { expect_status "$1" "$2" "{\"error\":\"$3\"}"; }
+DOCS_BASE="https://mckcieply.github.io/Auth-Core/developers/errors/#"   # spec 0022, B1: every Auth-Core error body ends with docs_url
+err_body() { printf '{"error":"%s","docs_url":"%s%s"}' "$1" "$DOCS_BASE" "$1"; }
+expect_error() { expect_status "$1" "$2" "$(err_body "$3")"; }
 
 expect_no_store() { [[ "$(header cache-control)" == *no-store* ]] || fail "$1: no Cache-Control: no-store"; }
 
@@ -346,7 +348,7 @@ expect_no_cookie "step 2: the 202"
 NEW_HEADERS="$(header_names)"
 call POST /auth/signup "$tmp/signup.json"
 expect_status "step 2: the same request at once" 429
-[[ "$BODY" =~ ^\{\"error\":\"too_many_attempts\",\"retry_after_seconds\":([0-9]+)\}$ ]] || fail "step 2: unexpected 429 body"
+[[ "$BODY" =~ ^\{\"error\":\"too_many_attempts\",\"retry_after_seconds\":([0-9]+),\"docs_url\":\"https://mckcieply\.github\.io/Auth-Core/developers/errors/#too_many_attempts\"\}$ ]] || fail "step 2: unexpected 429 body"
 RETRY="${BASH_REMATCH[1]}"
 [[ "$(header retry-after)" == "$RETRY" ]] || fail "step 2: Retry-After differs from retry_after_seconds"
 # Up to 62, not 60: on Docker Desktop the container clock can step slightly, and a 60 s wait then reads 61 or 62.
@@ -398,7 +400,7 @@ pass "step 5: preview -> 200 with exactly the kind, the typed address and the co
 
 # --- Step 6: the completion, which signs in (criteria 9, 11, 12) ------------------------------------------------------
 call POST /auth/signup/complete "$tmp/complete-weak.json"
-expect_status "step 6: complete with a weak password" 400 '{"error":"weak_password","rules":["too_short","requires_upper","requires_digit"]}'
+expect_status "step 6: complete with a weak password" 400 '{"error":"weak_password","rules":["too_short","requires_upper","requires_digit"],"docs_url":"https://mckcieply.github.io/Auth-Core/developers/errors/#weak_password"}'
 expect_no_cookie "step 6: the weak password"
 call POST /auth/signup/complete "$tmp/complete-good.json"
 expect_status "step 6: complete with a good password and another company name" 200
@@ -584,7 +586,7 @@ MAILS_BEFORE="$(mail_count "$INVITED_EMAIL")"
 json_body "$tmp/back-signup.json" "{'email': os.environ['E2E_INVITED_EMAIL'], 'company_name': os.environ['E2E_BACK_ASKED']}"
 call POST /auth/signup "$tmp/back-signup.json"
 if [[ "$HTTP_CODE" == "429" ]]; then   # step 10's request was less than a minute ago
-  [[ "$BODY" =~ ^\{\"error\":\"too_many_attempts\",\"retry_after_seconds\":([0-9]+)\}$ ]] || fail "step 12: unexpected 429 body"
+  [[ "$BODY" =~ ^\{\"error\":\"too_many_attempts\",\"retry_after_seconds\":([0-9]+),\"docs_url\":\"https://mckcieply\.github\.io/Auth-Core/developers/errors/#too_many_attempts\"\}$ ]] || fail "step 12: unexpected 429 body"
   echo "waiting $((BASH_REMATCH[1] + 1)) s for the mail limit of INVITED..."
   sleep "$((BASH_REMATCH[1] + 1))"
   call POST /auth/signup "$tmp/back-signup.json"

@@ -143,7 +143,9 @@ expect_status() { # expect_status <what> <code> [exact-body]
   if [[ $# -ge 3 ]]; then [[ "$BODY" == "$3" ]] || fail "$1: unexpected body"; fi
 }
 
-expect_error() { expect_status "$1" "$2" "{\"error\":\"$3\"}"; }
+DOCS_BASE="https://mckcieply.github.io/Auth-Core/developers/errors/#"   # spec 0022, B1: every Auth-Core error body ends with docs_url
+err_body() { printf '{"error":"%s","docs_url":"%s%s"}' "$1" "$DOCS_BASE" "$1"; }
+expect_error() { expect_status "$1" "$2" "$(err_body "$3")"; }
 
 expect_no_store() { [[ "$(header cache-control)" == *no-store* ]] || fail "$1: no Cache-Control: no-store"; }
 
@@ -265,7 +267,7 @@ secret_in_audit() {
 request_signup() {
   call POST /auth/signup "$1"
   if [[ "$HTTP_CODE" == "429" ]]; then
-    [[ "$BODY" =~ ^\{\"error\":\"too_many_attempts\",\"retry_after_seconds\":([0-9]+)\}$ ]] || fail "$2: unexpected 429 body"
+    [[ "$BODY" =~ ^\{\"error\":\"too_many_attempts\",\"retry_after_seconds\":([0-9]+),\"docs_url\":\"https://mckcieply\.github\.io/Auth-Core/developers/errors/#too_many_attempts\"\}$ ]] || fail "$2: unexpected 429 body"
     echo "waiting $((BASH_REMATCH[1] + 1)) s for the mail limit of the address..."
     sleep "$((BASH_REMATCH[1] + 1))"
     call POST /auth/signup "$1"
@@ -316,7 +318,7 @@ PRIV_LINK="$(token_of "$tmp/priv.preview")"
 call POST /auth/signup/preview "$tmp/priv.preview"
 expect_status "step 2: preview" 200 "{\"kind\":\"private\",\"email\":\"$PRIV_EMAIL\"}"
 call POST /auth/signup/complete "$tmp/priv.weak"
-expect_status "step 2: a weak password" 400 '{"error":"weak_password","rules":["too_short","requires_upper","requires_digit"]}'
+expect_status "step 2: a weak password" 400 '{"error":"weak_password","rules":["too_short","requires_upper","requires_digit"],"docs_url":"https://mckcieply.github.io/Auth-Core/developers/errors/#weak_password"}'
 call POST /auth/signup/complete "$tmp/priv.complete"
 expect_status "step 2: the completion" 200
 expect_eq "step 2: the body is a login's" "$(val 'sorted(d.keys())')" "['access_token', 'status']"

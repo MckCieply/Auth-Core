@@ -165,7 +165,9 @@ expect_status() { # expect_status <what> <code> [exact-body]
   if [[ $# -ge 3 ]]; then [[ "$BODY" == "$3" ]] || fail "$1: unexpected body"; fi
 }
 
-expect_error() { expect_status "$1" "$2" "{\"error\":\"$3\"}"; }
+DOCS_BASE="https://mckcieply.github.io/Auth-Core/developers/errors/#"   # spec 0022, B1: every Auth-Core error body ends with docs_url
+err_body() { printf '{"error":"%s","docs_url":"%s%s"}' "$1" "$DOCS_BASE" "$1"; }
+expect_error() { expect_status "$1" "$2" "$(err_body "$3")"; }
 
 expect_unauthorized() { # a 401 of the package: an empty body and WWW-Authenticate: Bearer
   [[ "$HTTP_CODE" == "401" ]] || fail "$1: HTTP $HTTP_CODE, expected 401"

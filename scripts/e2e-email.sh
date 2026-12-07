@@ -64,6 +64,8 @@ trap cleanup EXIT
 
 fail() { echo "FAIL $*" >&2; exit 1; }
 pass() { echo "PASS $*"; }
+DOCS_BASE="https://mckcieply.github.io/Auth-Core/developers/errors/#"   # spec 0022, B1: every Auth-Core error body ends with docs_url
+err_body() { printf '{"error":"%s","docs_url":"%s%s"}' "$1" "$DOCS_BASE" "$1"; }
 
 env_get() { # read KEY from .env without executing it; strips one pair of surrounding quotes
   local line
@@ -212,9 +214,9 @@ email_body E2E_SEED_EMAIL "$tmp/seed-email.json"
 
 # --- Step 2: an unconfirmed login (criteria 13, 16) -------------------------------------------------------------
 post /auth/login "$tmp/new-wrong.json"
-expect_status "step 2: unconfirmed account, wrong password" 401 '{"error":"invalid_credentials"}'
+expect_status "step 2: unconfirmed account, wrong password" 401 "$(err_body invalid_credentials)"
 post /auth/login "$tmp/new-old.json"
-expect_status "step 2: unconfirmed account, right password" 403 '{"error":"email_not_verified"}'
+expect_status "step 2: unconfirmed account, right password" 403 "$(err_body email_not_verified)"
 expect_no_store "step 2: the 403"
 expect_no_cookie "step 2: the 403"
 # An email with the JSON escape of U+FFFE: the container image has no ICU, where the framework's normaliser would
@@ -232,7 +234,7 @@ expect_status "step 3: verification request" 202 ""
 expect_no_store "step 3: the 202"
 post /auth/email/verify/request "$tmp/new-email.json"
 expect_status "step 3: the same request again at once" 429
-[[ "$BODY" =~ ^\{\"error\":\"too_many_attempts\",\"retry_after_seconds\":([0-9]+)\}$ ]] || fail "step 3: unexpected 429 body"
+[[ "$BODY" =~ ^\{\"error\":\"too_many_attempts\",\"retry_after_seconds\":([0-9]+),\"docs_url\":\"https://mckcieply\.github\.io/Auth-Core/developers/errors/#too_many_attempts\"\}$ ]] || fail "step 3: unexpected 429 body"
 RETRY="${BASH_REMATCH[1]}"
 [[ "$(header retry-after)" == "$RETRY" ]] || fail "step 3: Retry-After differs from retry_after_seconds"
 # Up to 62, not 60: on Docker Desktop the container clock can step slightly, and a 60 s wait then reads 61 or 62.
@@ -247,7 +249,7 @@ token_body http://localhost:4200/verify "$tmp/verify-token.json" || fail "step 4
 post /auth/email/verify "$tmp/verify-token.json"
 expect_status "step 4: verification with the mailed token" 204 ""
 post /auth/email/verify "$tmp/verify-token.json"
-expect_status "step 4: the same token again" 400 '{"error":"invalid_token"}'
+expect_status "step 4: the same token again" 400 "$(err_body invalid_token)"
 pass "step 4: mail arrived (subject names the application; text and HTML parts hold the same token); token -> 204; again -> 400 invalid_token"
 
 # --- Step 5: the confirmed account logs in -----------------------------------------------------------------------
@@ -279,18 +281,18 @@ sleep 3
 token_body http://localhost:4200/reset "$tmp/reset-weak.json" E2E_WEAK_PASSWORD || fail "step 7: no usable reset link in the mail"
 token_body http://localhost:4200/reset "$tmp/reset-good.json" E2E_NEW_PASSWORD || fail "step 7: no usable reset link in the mail"
 post /auth/password/reset "$tmp/reset-weak.json"
-expect_status "step 7: reset with a weak password" 400 '{"error":"weak_password","rules":["too_short","requires_upper","requires_digit"]}'
+expect_status "step 7: reset with a weak password" 400 '{"error":"weak_password","rules":["too_short","requires_upper","requires_digit"],"docs_url":"https://mckcieply.github.io/Auth-Core/developers/errors/#weak_password"}'
 post /auth/password/reset "$tmp/reset-good.json"
 expect_status "step 7: reset with the same token and a good password" 204 ""
 post /auth/password/reset "$tmp/reset-good.json"
-expect_status "step 7: the same reset again" 400 '{"error":"invalid_token"}'
+expect_status "step 7: the same reset again" 400 "$(err_body invalid_token)"
 pass "step 7: reset mail arrived, none for the unknown address; weak password -> 400 naming every rule (token still usable); good one -> 204; again -> 400 invalid_token"
 
 # --- Step 8: after the reset (criteria 3, 4) --------------------------------------------------------------------
 post /auth/login "$tmp/new-old.json"
-expect_status "step 8: the old password" 401 '{"error":"invalid_credentials"}'
+expect_status "step 8: the old password" 401 "$(err_body invalid_credentials)"
 refresh "$tmp/old-session-cookie"
-expect_status "step 8: refresh with the cookie of step 5" 401 '{"error":"invalid_grant"}'
+expect_status "step 8: refresh with the cookie of step 5" 401 "$(err_body invalid_grant)"
 post /auth/login "$tmp/new-new.json"
 expect_status "step 8: the new password" 200
 pass "step 8: old password -> 401; the refresh cookie from before the reset -> 401 invalid_grant; new password -> 200"

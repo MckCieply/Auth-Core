@@ -29,6 +29,8 @@ compose=(docker compose -f "$root/deploy/docker-compose.yml" --env-file "$root/.
 
 fail() { echo "FAIL $*" >&2; exit 1; }
 pass() { echo "PASS $*"; }
+DOCS_BASE="https://mckcieply.github.io/Auth-Core/developers/errors/#"   # spec 0022, B1: every Auth-Core error body ends with docs_url
+err_body() { printf '{"error":"%s","docs_url":"%s%s"}' "$1" "$DOCS_BASE" "$1"; }
 
 env_get() { # read KEY from .env without executing it; strips one pair of surrounding quotes
   local line
@@ -106,8 +108,8 @@ UNKNOWN_CODE="$HTTP_CODE"; UNKNOWN_BODY="$BODY"
 [[ "$WRONG_CODE" == "401" && "$UNKNOWN_CODE" == "401" ]] \
   || fail "step 3: expected 401/401, got $WRONG_CODE/$UNKNOWN_CODE"
 [[ "$WRONG_BODY" == "$UNKNOWN_BODY" ]] || fail "step 3: wrong-password and unknown-email bodies differ"
-[[ "$WRONG_BODY" == '{"error":"invalid_credentials"}' ]] || fail "step 3: unexpected 401 body"
-pass "step 3: wrong password and unknown email both -> 401 {\"error\":\"invalid_credentials\"} (identical)"
+[[ "$WRONG_BODY" == "$(err_body invalid_credentials)" ]] || fail "step 3: unexpected 401 body"
+pass "step 3: wrong password and unknown email both -> 401 invalid_credentials (identical)"
 
 FORM_CODE="$(curl -s -o /dev/null --max-time 20 -w '%{http_code}' -X POST "$BASE_URL/auth/login" \
   --data-urlencode "email=form@example.invalid" --data-urlencode "password=form-not-a-secret")"
