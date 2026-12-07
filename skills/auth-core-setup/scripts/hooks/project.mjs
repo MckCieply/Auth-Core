@@ -43,7 +43,9 @@ export function resolveInside(root, path, cwd) {
   const rel = relative(fold(root), fold(real));
   if (rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel)) return null;
   if (rel === '') return { abs: real, rel: '' };
-  return { abs: real, rel: real.slice(root.length).replace(/^[\\/]+/, '').split(sep).join('/') };
+  const parts = real.slice(root.length).replace(/^[\\/]+/, '').split(sep);
+  // Windows ignores trailing dots and spaces in a name: "s.ini." is the file "s.ini" (T3-M9).
+  return { abs: real, rel: (process.platform === 'win32' ? parts.map((part) => part.replace(/[. ]+$/, '') || part) : parts).join('/') };
 }
 
 /** git in the project root, without a shell. Rejects when git cannot be started (ENOENT): the caller fails closed. */
@@ -60,18 +62,48 @@ export function git(root, args) {
 
 /** Kills the git processes still running; the entry calls it at its deadline. */
 export function stopChildren() {
-  for (const child of children) child.kill();
+  for (const child of children) child.kill('SIGKILL');
   children.clear();
 }
 
-export async function insideWorkTree(root) {
-  const result = await git(root, ['rev-parse', '--is-inside-work-tree']);
-  return result.code === 0 && result.stdout.trim() === 'true';
+function gitError() {
+  const error = new Error('git cannot be used here');
+  error.name = 'GitError';
+  return error;
 }
 
-/** True only for a file git does not track and an ignore rule matches. */
+/** True when a .git entry (folder or file) exists in the folder or any folder above it. */
+function gitEntryAbove(folder) {
+  for (let current = folder; ; current = dirname(current)) {
+    try {
+      statSync(join(current, '.git'));
+      return true;
+    } catch (error) {
+      if (error?.code !== 'ENOENT' && error?.code !== 'ENOTDIR') return true;
+    }
+    if (dirname(current) === current) return false;
+  }
+}
+
+/**
+ * True inside a work tree. False only when git says "not a repository" and no .git entry exists in the root or above it. A git
+ * killed by a signal, or a .git that git cannot use (dubious ownership, a broken repository), throws GitError: the caller
+ * fails closed (T3-I2). A missing git program rejects from git() as before.
+ */
+export async function insideWorkTree(root) {
+  const result = await git(root, ['rev-parse', '--is-inside-work-tree']);
+  if (result.code === null) throw gitError();
+  if (result.code === 0) return result.stdout.trim() === 'true';
+  if (gitEntryAbove(root)) throw gitError();
+  return false;
+}
+
+/**
+ * True only for a file git does not track and an ignore rule matches. The path gets a leading ./ so that a name that starts with a
+ * colon is not read as pathspec magic (check-ignore does not accept GIT_LITERAL_PATHSPECS; T3-M10).
+ */
 export async function isIgnored(root, rel) {
-  const result = await git(root, ['check-ignore', '-q', '--', rel]);
+  const result = await git(root, ['check-ignore', '-q', '--', './' + rel]);
   if (result.code === 0) return true;
   if (result.code === 1) return false;
   const error = new Error('git check-ignore failed');

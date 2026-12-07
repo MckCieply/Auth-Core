@@ -2,10 +2,11 @@
 // answers of each tool. The detectors themselves are pinned by secrets.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { REPO, installHooks, linkOut, makeProject, runNode, secretShaped } from './support/testkit.mjs';
+import { pathToFileURL } from 'node:url';
+import { REPO, installHooks, linkOut, makeProject, pathWith, runNode, secretShaped } from './support/testkit.mjs';
 
 async function project() {
   const p = await makeProject();
@@ -96,7 +97,8 @@ test('an Edit that only adds a value after a name is refused, with the line numb
 
 test('a MultiEdit that adds the value in its second edit is refused at the line after both edits', async () => {
   const p = await project();
-  p.write('settings.ini', 'a=1\nSMTP_PASSWORD=\n');
+  // An untouched line sits between the edits: the line after both edits (5) differs from the line the fallback would give (4).
+  p.write('settings.ini', 'a=1\nmid=0\nSMTP_PASSWORD=\n');
   p.track('settings.ini');
   const message = denial(await guard(p, {
     cwd: p.root, tool_name: 'MultiEdit',
@@ -105,7 +107,101 @@ test('a MultiEdit that adds the value in its second edit is refused at the line 
       { old_string: 'SMTP_PASSWORD=', new_string: `SMTP_PASSWORD=${secretShaped('password')}` },
     ] },
   }));
-  assert.match(message, /assigned secret at line 4/);
+  assert.match(message, /assigned secret at line 5 \(SMTP_PASSWORD\)/);
+});
+
+test('a MultiEdit that adds the value first and two lines above it second moves the line mark', async () => {
+  const p = await project();
+  p.write('settings.ini', 'a=1\nmid=0\nSMTP_PASSWORD=\n');
+  p.track('settings.ini');
+  const message = denial(await guard(p, {
+    cwd: p.root, tool_name: 'MultiEdit',
+    tool_input: { file_path: p.path('settings.ini'), edits: [
+      { old_string: 'SMTP_PASSWORD=', new_string: `SMTP_PASSWORD=${secretShaped('password')}` },
+      { old_string: 'a=1', new_string: 'a=1\nb=2\nc=3' },
+    ] },
+  }));
+  assert.match(message, /assigned secret at line 5 \(SMTP_PASSWORD\)/);
+});
+
+test('a replace_all of 40 000 one-character hits is answered within 5 seconds (linear time)', async () => {
+  const p = await project();
+  p.write('settings.ini', 'a'.repeat(40_000) + '\nSMTP_PASSWORD=\n');
+  p.track('settings.ini');
+  const result = await guard(p, {
+    cwd: p.root, tool_name: 'Edit',
+    tool_input: { file_path: p.path('settings.ini'), old_string: 'a', new_string: 'b', replace_all: true },
+  });
+  assert.ok(result.ms < 5000, `took ${result.ms} ms`);
+  allowed(result);
+  const after = await guard(p, {
+    cwd: p.root, tool_name: 'Edit',
+    tool_input: { file_path: p.path('settings.ini'), old_string: 'SMTP_PASSWORD=', new_string: `SMTP_PASSWORD=${secretShaped('password')}` },
+  });
+  assert.match(denial(after), /assigned secret at line 2/);
+});
+
+test('an Edit of a path that is a folder is refused, not read', async () => {
+  const p = await project();
+  mkdirSync(p.path('folder.ini'));
+  const result = await guard(p, {
+    cwd: p.root, tool_name: 'Edit',
+    tool_input: { file_path: p.path('folder.ini'), old_string: 'a', new_string: 'b' },
+  });
+  assert.equal(result.code, 2);
+  assert.match(result.stderr, /could not run \(failed, NotRegularFile\)/);
+});
+
+test('a force-added file that an ignore rule matches is still checked', async () => {
+  const p = await project();
+  p.write('.env', 'X=1\n');
+  p.git('add', '-f', '--', '.env');
+  denial(await guard(p, write(p, '.env', `APP_SECRET=${secretShaped('password')}\n`)));
+});
+
+test('a .git that git cannot use refuses; a folder without any .git passes (T3-I2)', async () => {
+  const value = secretShaped('password');
+  const broken = await makeProject({ git: false });
+  installHooks(broken);
+  mkdirSync(broken.path('.git'));
+  const own = await guard(broken, write(broken, 'a.ini', `A_PASSWORD=${value}\n`));
+  assert.equal(own.code, 2);
+  assert.match(own.stderr, /could not run \(failed, GitError\)/);
+  // The unusable .git is in a folder above the project.
+  const inner = await makeProject({ parent: broken.root });
+  installHooks(inner);
+  const above = await guard(inner, write(inner, 'a.ini', `A_PASSWORD=${value}\n`));
+  assert.equal(above.code, 2);
+  assert.match(above.stderr, /GitError/);
+});
+
+test('a git killed by a signal refuses (T3-I2)', { skip: process.platform === 'win32' }, async () => {
+  const p = await project();
+  const folder = mkdtempSync(join(tmpdir(), 'auth-core-killed-git-'));
+  writeFileSync(join(folder, 'git'), '#!/bin/sh\nkill -9 $$\n');
+  chmodSync(join(folder, 'git'), 0o755);
+  const result = await guard(p, write(p, 'a.ini', `A_PASSWORD=${secretShaped('password')}\n`), { env: pathWith(folder) });
+  assert.equal(result.code, 2);
+  assert.match(result.stderr, /GitError/);
+});
+
+test('a name with a trailing dot or space is judged as the file Windows writes (T3-M9)', { skip: process.platform !== 'win32' }, async () => {
+  const p = await project();
+  const value = secretShaped('password');
+  for (const name of ['settings.ini.', 'settings.ini ']) {
+    const message = denial(await guard(p, { cwd: p.root, tool_name: 'Write', tool_input: { file_path: p.path('settings.ini') + name.slice('settings.ini'.length), content: `SMTP_PASSWORD=${value}\n` } }));
+    assert.match(message, /^Auth-Core secret guard: not written\. settings\.ini is tracked/);
+  }
+});
+
+test('a patch that adds secrets to seven files names five of them and "and 2 more files"', async () => {
+  const p = await project();
+  const line = `A_PASSWORD=${secretShaped('password')}\n`;
+  const body = Array.from({ length: 7 }, (_, i) => `*** Add File: f${i}.ini\n+${line}`).join('');
+  const result = await guard(p, { cwd: p.root, tool_name: 'apply_patch', tool_input: { command: `*** Begin Patch\n${body}*** End Patch\n` } }, { tool: 'codex' });
+  const message = denial(result);
+  assert.equal(message.split('\n').filter((l) => l.includes(' is tracked by git')).length, 5);
+  assert.match(message, /\nand 2 more files$/);
 });
 
 test('a CR LF file edited with LF text is still checked line by line (Review Focus 2)', async () => {
@@ -164,17 +260,22 @@ test('the other drive-letter case and forward slashes resolve inside the project
 });
 
 test('a path is judged by its project-relative path, not by the absolute or the raw one (Task 2 review note)', async () => {
-  const p = await project();
+  // The project folder sits in a folder named tests: its absolute path holds a test segment, its project-relative path does not.
+  const outer = await makeProject();
+  mkdirSync(outer.path('tests'));
+  const p = await makeProject({ parent: outer.path('tests') });
+  installHooks(p);
   const value = secretShaped('password');
-  // The secret sits in src/app.py. An absolute path, and a path that climbs out of a tests-looking folder, name the same file.
-  const climbing = p.path('tests-outside').replaceAll('\\', '/') + '/../src/app.py';
-  const viaCwd = { cwd: p.path('tests-outside'), tool_name: 'Write', tool_input: { file_path: '../src/app.py', content: `API_SECRET = "${secretShaped('hex64')}"\n` } };
-  const message = denial(await guard(p, write(p, 'src/app.py', `password = "${value}"\n`)));
+  const line = `password = "${value}"\n`;
+  const message = denial(await guard(p, write(p, 'src/app.py', line)));
   assert.match(message, /^Auth-Core secret guard: not written\. src\/app\.py is tracked/);
-  denial(await guard(p, { cwd: p.root, tool_name: 'Write', tool_input: { file_path: climbing, content: `password = "${value}"\n` } }));
+  // The raw path holds a test segment, the real path does not.
+  const climbing = p.path('tests').replaceAll('\\', '/') + '/../src/app.py';
+  denial(await guard(p, { cwd: p.root, tool_name: 'Write', tool_input: { file_path: climbing, content: line } }));
+  const viaCwd = { cwd: p.path('tests'), tool_name: 'Write', tool_input: { file_path: '../src/app.py', content: line } };
   assert.match(denial(await guard(p, viaCwd)), /src\/app\.py is tracked/);
-  // The test-file rule reads the relative path as well: the same absolute-path write into tests/ is let through.
-  allowed(await guard(p, write(p, 'tests/test_login.py', `password = "${value}"\n`)));
+  // The test-file rule still reads the relative path: a file under tests/ of the project is let through.
+  allowed(await guard(p, write(p, 'tests/test_login.py', line)));
 });
 
 test('the texts of the Angular sample pass, also with CR LF', async () => {
@@ -245,9 +346,20 @@ test('the trace: one line per run without a value, and no file without the varia
     { hook: 'secret-guard', tool: 'claude', path: '.env', decision: 'allow', detectors: [] },
   ]);
   assert.ok(!readFileSync(trace, 'utf8').includes(value));
-  const other = join(tmpdir(), `auth-core-no-trace-${process.pid}.jsonl`);
-  const env2 = { ...process.env };
-  delete env2.AUTH_CORE_HOOK_TRACE;
-  await guard(p, write(p, 'settings.ini', `SMTP_PASSWORD=${value}\n`), { env: env2 });
-  assert.equal(existsSync(other), false);
+  // Without the variable, and with it empty, no file appears in the project or the folder the guard runs in.
+  const listing = () => readdirSync(p.root, { recursive: true }).filter((name) => !String(name).startsWith('.git')).sort();
+  const before = listing();
+  for (const unset of [true, false]) {
+    const env2 = { ...process.env, AUTH_CORE_HOOK_TRACE: '' };
+    if (unset) delete env2.AUTH_CORE_HOOK_TRACE;
+    await guard(p, write(p, 'settings.ini', `SMTP_PASSWORD=${value}\n`), { env: env2 });
+    assert.deepEqual(listing(), before);
+  }
+});
+
+test('a name that starts with a colon is not read as pathspec magic (T3-M10)', async () => {
+  const p = await project();
+  const { isIgnored } = await import(pathToFileURL(p.path('.auth-core/hooks/project.mjs')).href);
+  assert.equal(await isIgnored(p.root, '.env'), true);
+  assert.equal(await isIgnored(p.root, ':(top).env'), false);
 });

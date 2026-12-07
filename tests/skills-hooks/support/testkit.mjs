@@ -128,16 +128,18 @@ export function pathWith(folder, env = process.env) {
  * A folder holding a `git` that never answers, for the guard's own deadline. On win32 a program started without a shell must be
  * an .exe, so the folder gets a hard link to (or a copy of) node.exe named git.exe, and the project gets a file `rev-parse`,
  * which that node runs for `git rev-parse ...` (the guard's first git call, made in the project root): a script that waits for
- * ever. Elsewhere `git` is a shell script that sleeps.
+ * ever. Elsewhere `git` is a shell script that sleeps. With pidFile, the waiting process writes its process id there.
  */
-export function hangingGit(project) {
+export function hangingGit(project, pidFile) {
   const folder = mkdtempSync(join(tmpdir(), 'auth-core-git-'));
   if (process.platform === 'win32') {
     const exe = join(folder, 'git.exe');
     try { linkSync(process.execPath, exe); } catch { copyFileSync(process.execPath, exe); }
-    project.write('rev-parse', 'setInterval(() => {}, 1000);\n');
+    const note = pidFile ? `require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));\n` : '';
+    project.write('rev-parse', `${note}setInterval(() => {}, 1000);\n`);
   } else {
-    writeFileSync(join(folder, 'git'), '#!/bin/sh\nexec sleep 1000\n', { mode: 0o755 });
+    const note = pidFile ? `echo $$ > '${pidFile}'\n` : '';
+    writeFileSync(join(folder, 'git'), `#!/bin/sh\n${note}exec sleep 1000\n`, { mode: 0o755 });
   }
   return folder;
 }

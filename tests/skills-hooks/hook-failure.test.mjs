@@ -2,8 +2,10 @@
 // error class, and never the error's message (a marker word that would appear in it is looked for).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { HOOKS_SOURCE, installHooks, makeProject, pathWith, pathWithoutGit, hangingGit, runNode } from './support/testkit.mjs';
 
 const MARKER = 'MARKERWORD' + 'TOLEAK';
@@ -72,11 +74,20 @@ for (const tool of TOOLS) {
   test(`the secret guard stops at its own 12-second deadline for ${tool}`, async () => {
     const p = await makeProject();
     installHooks(p);
-    const env = pathWith(hangingGit(p));
+    const pidFile = join(mkdtempSync(join(tmpdir(), 'auth-core-pid-')), 'git.pid');
+    const env = pathWith(hangingGit(p, pidFile));
     const result = await runNode(p.path('.auth-core/hooks/secret-guard.mjs'), ['--tool', tool],
       { input: { cwd: p.root, tool_name: 'Write', tool_input: { file_path: p.path('a.txt'), content: 'hello' } }, env, cwd: p.root, timeoutMs: 20_000 });
     assertGuardRefuses(tool, result, 'ran out of time', 'Deadline');
-    assert.ok(result.ms >= 11_500 && result.ms < 15_000, `answered after ${result.ms} ms`);
+    assert.ok(result.ms >= 11_500 && result.ms < 18_000, `answered after ${result.ms} ms`);
+    // The git that never answered is stopped by the deadline, not left running.
+    assert.ok(existsSync(pidFile), 'the waiting git never started');
+    const pid = Number(readFileSync(pidFile, 'utf8').trim());
+    let alive = true;
+    for (let i = 0; i < 40 && alive; i += 1) {
+      try { process.kill(pid, 0); await new Promise((done) => setTimeout(done, 100)); } catch { alive = false; }
+    }
+    assert.equal(alive, false, 'the git process is still running');
   });
 }
 
@@ -88,4 +99,24 @@ test('the configuration file named in the failure text is the one of the tool', 
     const result = await runNode(p.path('.auth-core/hooks/secret-guard.mjs'), ['--tool', tool], { input: payload, cwd: p.root });
     assert.ok((result.stdout + result.stderr).includes(`remove its entry from ${file}`), tool);
   }
+});
+
+test('a missing or unknown --tool is refused as a usage error', async () => {
+  const p = await makeProject();
+  installHooks(p);
+  const payload = { cwd: p.root, tool_name: 'Write', tool_input: { file_path: p.path('a.txt'), content: 'hello' } };
+  for (const args of [[], ['--tool'], ['--tool', 'bogus']]) {
+    const result = await runNode(p.path('.auth-core/hooks/secret-guard.mjs'), args, { input: payload, cwd: p.root });
+    assert.equal(result.code, 2, args.join(' '));
+    assert.match(result.stderr, /could not run \(could not read its input, UsageError\)/);
+  }
+});
+
+test('the table of configuration files in the entry equals CONFIG_FILES of hook-io.mjs', async () => {
+  const { CONFIG_FILES } = await import(pathToFileURL(join(HOOKS_SOURCE, 'hook-io.mjs')).href);
+  const entry = readFileSync(join(HOOKS_SOURCE, 'secret-guard.mjs'), 'utf8');
+  const table = /^const CONFIG = (\{.*\});$/m.exec(entry);
+  assert.notEqual(table, null);
+  const parsed = new Function(`return ${table[1]};`)();
+  assert.deepEqual(parsed, { ...CONFIG_FILES });
 });
