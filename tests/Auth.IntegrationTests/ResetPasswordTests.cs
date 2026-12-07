@@ -275,7 +275,7 @@ public sealed class ResetPasswordTests(PostgresFixture postgres, KeyMaterialFixt
 
         using var weak = await AccountApi.Reset(Client, token, password);
 
-        await AccountApi.AssertErrorAsync(weak, $$"""{"error":"weak_password","rules":{{rules}}}""");
+        await AccountApi.AssertErrorAsync(weak, ErrorJson.WeakPassword(rules));
         Assert.Equal(HttpStatusCode.OK, await LoginStatusAsync(Factory.SeedEmail, Factory.SeedPassword));
         _ = await SessionApi.RefreshOk(Client, session.RefreshToken);
 

@@ -50,18 +50,8 @@ public class DevSeedTests(PostgresFixture postgres, KeyMaterialFixture keys)
         Assert.False(await users.CheckPasswordAsync(user, "Another-Password-2"));
     }
 
-    [Fact]
-    public async Task Production_host_never_seeds()
-    {
-        await using var f = new AuthAppFactory(postgres, keys)
-            .WithEnvironment("Production")
-            .WithSetting("Auth:DevSeed:Email", "prod-seed@example.com");
-        _ = f.CreateClient();
-
-        using var scope = f.Services.CreateScope();
-        Assert.Null(await scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>()
-            .FindByEmailAsync("prod-seed@example.com"));
-    }
+    // Production_host_never_seeds is replaced by DevSeedGuardTests.Production_host_refuses_the_seed_opt_in, the Staging case and the
+    // before-key-material case (spec 0022, criterion 13a).
 
     [Theory]
     [InlineData("Auth:Tokens:Issuer")]

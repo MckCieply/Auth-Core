@@ -46,6 +46,8 @@ trap 'rm -rf "$tmp"' EXIT
 
 fail() { echo "FAIL $*" >&2; exit 1; }
 pass() { echo "PASS $*"; }
+DOCS_BASE="https://mckcieply.github.io/Auth-Core/developers/errors/#"   # spec 0022, B1: every Auth-Core error body ends with docs_url
+err_body() { printf '{"error":"%s","docs_url":"%s%s"}' "$1" "$DOCS_BASE" "$1"; }
 
 env_get() { # read KEY from .env without executing it; strips one pair of surrounding quotes
   local line
@@ -100,7 +102,7 @@ header_names() { # sorted header names of the last response, Date excluded
 # expect_locked <what>  ->  asserts the lockout contract on the last response; sets RETRY
 expect_locked() {
   [[ "$HTTP_CODE" == "429" ]] || fail "$1: HTTP $HTTP_CODE, expected 429"
-  [[ "$BODY" =~ ^\{\"error\":\"too_many_attempts\",\"retry_after_seconds\":([0-9]+)\}$ ]] || fail "$1: unexpected 429 body"
+  [[ "$BODY" =~ ^\{\"error\":\"too_many_attempts\",\"retry_after_seconds\":([0-9]+),\"docs_url\":\"https://mckcieply\.github\.io/Auth-Core/developers/errors/#too_many_attempts\"\}$ ]] || fail "$1: unexpected 429 body"
   RETRY="${BASH_REMATCH[1]}"
   [[ "$(header retry-after)" == "$RETRY" ]] || fail "$1: Retry-After differs from retry_after_seconds"
   [[ "$(header cache-control)" == *no-store* ]] || fail "$1: no Cache-Control: no-store"
@@ -111,7 +113,7 @@ median_ms() { python3 -c 'import statistics,sys; print(round(statistics.median(m
 
 expect_401() { # expect_401 <what>: the last response is the uniform wrong-credentials 401
   [[ "$HTTP_CODE" == "401" ]] || fail "$1: HTTP $HTTP_CODE, expected 401"
-  [[ "$BODY" == '{"error":"invalid_credentials"}' ]] || fail "$1: unexpected 401 body"
+  [[ "$BODY" == "$(err_body invalid_credentials)" ]] || fail "$1: unexpected 401 body"
 }
 
 # --- Step 1: health; the seed credentials log in --------------------------------------------------------------

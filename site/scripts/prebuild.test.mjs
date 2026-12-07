@@ -1,14 +1,15 @@
 // Tests of the build checks and the pure functions of the site (spec 0018, "Prebuild"). Run: node --test scripts/*.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkSummaries, checkBodies, pickPython, outcomeOf, brokenLinks, SUMMARY_LIMIT, SUMMARY_FILES, summaryFile } from './checks.mjs';
-import { formatDate, splitBody, firstSentence, findRawHtml, serverVersions } from '../src/lib/versions.mjs';
+import { checkSummaries, checkBodies, pickPython, outcomeOf, brokenLinks, SUMMARY_LIMIT, SUMMARY_FILES, summaryFile, checkOpenApiFiles, OPENAPI_FROM } from './checks.mjs';
+import { formatDate, splitBody, firstSentence, findRawHtml, serverVersions, compareVersions } from '../src/lib/versions.mjs';
 import { languagePaths, langOf, pagePath, withBase, slugOf, BASE } from '../src/lib/paths.mjs';
 import footnoteLabels, { localeOfFile } from '../src/lib/footnote-labels.mjs';
 import { BINDING_LOCALES, CODES, LOCALES, SOURCE, TARGETS } from '../src/lib/locales.mjs';
 import { BINDING_SLUGS, CATALOGS, bindingNote, copyFor, cssString } from '../src/lib/copy.mjs';
 import { SUMMARIES, summariesFor } from '../src/lib/summaries.mjs';
 import { NAV_SLUGS, sidebarItems, starlightLocales } from '../src/lib/site-nav.mjs';
+import { DEVELOPER_PAGES } from '../src/lib/developer-pages.mjs';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -325,7 +326,7 @@ test('copy: every catalog has the keys and list lengths of the English', () => {
 test('copy: every leaf of the English catalog is a non-empty string, the top-level keys in order', () => {
   assert.deepEqual(Object.keys(CATALOGS[SOURCE]), ['start', 'footer', 'versions', 'sources', 'date', 'nav', 'compare', 'binding', 'notFound']);
   const leaves = leavesOf(CATALOGS[SOURCE]);
-  assert.equal(leaves.length, 90);
+  assert.equal(leaves.length, 91);
   for (const [path, value] of leaves) assert.ok(typeof value === 'string' && value.trim() !== '', path);
 });
 
@@ -435,7 +436,8 @@ test('footnote labels: a back link keeps its children in order', () => {
 test('sidebar: the five labels are the catalog\'s for each locale', () => {
   const targets = Object.keys(CATALOGS).filter((code) => code !== SOURCE);
   const langOfCode = (code) => LOCALES.find((locale) => locale.code === code).lang;
-  const items = sidebarItems(targets);
+  const items = sidebarItems(targets).slice(0, 5);
+  assert.equal(sidebarItems(targets).length, 6);
   assert.deepEqual(NAV_SLUGS, ['fit', 'compare', 'pricing', 'license', 'versions']);
   assert.deepEqual(items.map((item) => item.slug), NAV_SLUGS);
   for (const item of items) {
@@ -491,7 +493,7 @@ test('i18n config: the targets are the locales of the list without the source, i
     assert.equal(copy.target.replace('{locale}', code), 'src/copy/' + code + '.json');
     assert.equal(summaries.target.replace('{locale}', code), summaryFile(code));
   }
-  assert.deepEqual(pages.exclude, ['404.mdx']);
+  assert.deepEqual(pages.exclude, ['404.mdx', 'developers/**']);
   assert.equal(pages.linkBase, BASE);
   assert.equal(summaries.maxLength, SUMMARY_LIMIT);
 });
@@ -535,7 +537,7 @@ test('binding note: none in English and Polish, and none on other pages', () => 
 test('copy: a catalog and a summary file for every locale of the list', () => {
   assert.deepEqual(Object.keys(CATALOGS), CODES);
   assert.deepEqual(Object.keys(SUMMARIES), CODES);
-  for (const item of sidebarItems()) assert.deepEqual(Object.keys(item.translations), TARGETS, item.slug);
+  for (const item of sidebarItems()) assert.deepEqual(Object.keys(item.translations), TARGETS, item.slug ?? item.label);
 });
 
 test('dates: one date in each of the six locales', () => {
@@ -560,5 +562,51 @@ test('binding note: the real catalogs of the binding locales', () => {
       assert.equal(note.englishHref, '/Auth-Core/' + slug + '/');
       assert.notEqual(note.note, copyFor(SOURCE).binding.note, code + ': the note is translated');
     }
+  }
+});
+
+test('links: text inside code is not a link', () => {
+  const html = '<p><code dir="auto">&lt;a href="/auth/start"&gt;</code></p><pre><code>src="/x"</code></pre>';
+  assert.deepEqual(brokenLinks({ 'index.html': html }, () => false, '/Auth-Core/'), []);
+});
+
+test('links: a broken link after a code span still fails', () => {
+  assert.deepEqual(brokenLinks({ 'index.html': '<code>x</code><a href="/Auth-Core/nope/">y</a>' }, () => false, '/Auth-Core/'), [
+    'index.html: the link /Auth-Core/nope/ leads to no file',
+  ]);
+});
+
+test('versions: compared by major, minor and patch as numbers', () => {
+  assert.ok(compareVersions('0.10.0', '0.9.0') > 0);
+  assert.ok(compareVersions('0.7.0', '0.7.1') < 0);
+  assert.equal(compareVersions('1.2.3', '1.2.3'), 0);
+});
+
+test('openapi: a file per server version from 0.7.0, and no other file', () => {
+  const v = (version, kind = 'server') => ({ version, kind });
+  assert.equal(OPENAPI_FROM, '0.7.0');
+  assert.deepEqual(checkOpenApiFiles([v('0.6.0'), v('0.2.0', 'python')], []), []);
+  assert.deepEqual(checkOpenApiFiles([v('0.7.0'), v('0.6.0')], ['0.7.0.json']), []);
+  assert.deepEqual(checkOpenApiFiles([v('0.7.0'), v('0.6.0')], []),
+    ['site/openapi/0.7.0.json is missing: copy docs/api/openapi.json to it in the commit of the changelog heading ## 0.7.0']);
+  assert.deepEqual(checkOpenApiFiles([v('0.7.0')], ['0.7.0.json', '0.8.0.json', '0.6.0.json']), [
+    'site/openapi/0.6.0.json names no server version 0.7.0 or later in the changelog',
+    'site/openapi/0.8.0.json names no server version 0.7.0 or later in the changelog',
+  ]);
+  assert.deepEqual(checkOpenApiFiles([v('0.10.0'), v('0.9.0')], ['0.9.0.json', '0.10.0.json']), []);
+});
+
+test('sidebar: the group "Developers" last, the seven slugs in A1 order, the label of each catalog', () => {
+  const targets = Object.keys(CATALOGS).filter((code) => code !== SOURCE);
+  const langOfCode = (code) => LOCALES.find((locale) => locale.code === code).lang;
+  const group = sidebarItems(targets).at(-1);
+  assert.deepEqual(Object.keys(group), ['label', 'translations', 'items']);
+  assert.equal(group.label, 'Developers');
+  assert.equal(group.label, copyFor(SOURCE).nav.developers);
+  assert.deepEqual(group.items, DEVELOPER_PAGES.map((page) => ({ slug: page.slug })));
+  assert.deepEqual(Object.keys(group.translations), targets.map(langOfCode));
+  for (const code of targets) {
+    assert.equal(group.translations[langOfCode(code)], copyFor(code).nav.developers, code);
+    assert.ok(copyFor(code).nav.developers, code + ' has nav.developers');
   }
 });

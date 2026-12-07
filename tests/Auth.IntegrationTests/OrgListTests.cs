@@ -214,7 +214,7 @@ public sealed class OrgListTests(PostgresFixture postgres, KeyMaterialFixture ke
         await result.ExecuteAsync(context);
 
         Assert.Equal((int)HttpStatusCode.Forbidden, context.Response.StatusCode);
-        Assert.Equal("""{"error":"forbidden"}""", Encoding.UTF8.GetString(body.ToArray()));
+        Assert.Equal(ErrorJson.Of("forbidden"), Encoding.UTF8.GetString(body.ToArray()));
     }
 
     [Fact]

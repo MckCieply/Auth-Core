@@ -1,5 +1,6 @@
 using Auth.Infrastructure.Identity;
 using Auth.Server.Account;
+using Auth.Server.Api;
 using Auth.Server.Audit;
 using Auth.Server.Lockout;
 using Auth.Server.Sessions;
@@ -143,7 +144,7 @@ public static class LoginEndpoint
 
             httpContext.Response.Headers[HeaderNames.CacheControl] = "no-store";
             httpContext.Response.Headers[HeaderNames.Pragma] = "no-cache";
-            return Results.Json(new { error = InvalidCredentialsError }, statusCode: StatusCodes.Status401Unauthorized)
+            return Results.Json(new { error = InvalidCredentialsError, docs_url = ErrorCatalog.DocsUrl(InvalidCredentialsError) }, statusCode: StatusCodes.Status401Unauthorized)
                 .ExecuteAsync(httpContext);
         }
     }

@@ -225,7 +225,9 @@ expect_status() { # expect_status <what> <code> [exact-body]
   if [[ $# -ge 3 ]]; then [[ "$BODY" == "$3" ]] || fail "$1: unexpected body"; fi
 }
 
-expect_error() { expect_status "$1" "$2" "{\"error\":\"$3\"}"; }
+DOCS_BASE="https://mckcieply.github.io/Auth-Core/developers/errors/#"   # spec 0022, B1: every Auth-Core error body ends with docs_url
+err_body() { printf '{"error":"%s","docs_url":"%s%s"}' "$1" "$DOCS_BASE" "$1"; }
+expect_error() { expect_status "$1" "$2" "$(err_body "$3")"; }
 
 expect_eq() { [[ "$2" == "$3" ]] || fail "$1: got '$2', expected '$3'"; }
 
@@ -253,7 +255,7 @@ expect_security_headers() {
 # expect_too_many_requests <what>: the 429 of the per-address limit, whole: body, Retry-After, no-store, the headers, no cookie
 expect_too_many_requests() {
   [[ "$HTTP_CODE" == "429" ]] || fail "$1: HTTP $HTTP_CODE, expected 429"
-  [[ "$BODY" =~ ^\{\"error\":\"too_many_requests\",\"retry_after_seconds\":([0-9]+)\}$ ]] || fail "$1: the body is not the 429 of the limiter"
+  [[ "$BODY" =~ ^\{\"error\":\"too_many_requests\",\"retry_after_seconds\":([0-9]+),\"docs_url\":\"https://mckcieply\.github\.io/Auth-Core/developers/errors/#too_many_requests\"\}$ ]] || fail "$1: the body is not the 429 of the limiter"
   local seconds="${BASH_REMATCH[1]}"
   (( seconds >= 1 && seconds <= 60 )) || fail "$1: retry_after_seconds is $seconds, not between 1 and 60"
   [[ "$(header retry-after)" == "$seconds" ]] || fail "$1: Retry-After is not $seconds"

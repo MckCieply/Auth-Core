@@ -136,6 +136,7 @@
 {"en":"Dec","text":"déc.","by":"machine","reviewed":"agent","project":"auth-core-site","date":"2026-11-29"}
 {"en":"Declare permissions.","text":"Déclarez les permissions.","by":"machine","reviewed":"agent","project":"auth-core-site","date":"2026-11-29"}
 {"en":"Define permissions and roles.","text":"Définissez les permissions et les rôles.","by":"machine","reviewed":"agent","project":"auth-core-site","date":"2026-11-30"}
+{"en":"Developers","text":"Pour les développeurs","by":"machine","reviewed":"agent","project":"auth-core-site","date":"2026-12-07"}
 {"en":"Docker image","text":"Image Docker","by":"machine","reviewed":"agent","project":"auth-core-site","date":"2026-11-30"}
 {"en":"Docker, linux/amd64","text":"Docker, linux/amd64","by":"machine","reviewed":"agent","project":"auth-core-site","date":"2026-11-29"}
 {"en":"Don't spend time writing auth from scratch.","text":"Ne perdez pas de temps à développer l'authentification à partir de zéro.","by":"machine","reviewed":"agent","project":"auth-core-site","date":"2026-11-30"}

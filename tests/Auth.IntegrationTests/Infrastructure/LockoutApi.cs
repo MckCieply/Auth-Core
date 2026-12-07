@@ -32,7 +32,7 @@ public static class LockoutApi
 
         using var body = JsonDocument.Parse(raw);
         var seconds = body.RootElement.GetProperty("retry_after_seconds").GetInt32();
-        Assert.Equal($$"""{"error":"too_many_attempts","retry_after_seconds":{{seconds}}}""", raw);
+        Assert.Equal(ErrorJson.WithRetry("too_many_attempts", seconds), raw);
         Assert.True(seconds >= 1, $"retry_after_seconds must be at least 1, got {seconds}.");
         Assert.Equal(TimeSpan.FromSeconds(seconds), response.Headers.RetryAfter?.Delta);
         Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);

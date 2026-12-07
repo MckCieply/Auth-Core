@@ -1,5 +1,5 @@
 // The checks of the prebuild and postbuild steps. Pure functions (no file system, no process), tested in prebuild.test.mjs.
-import { splitBody, findRawHtml, serverVersions } from '../src/lib/versions.mjs';
+import { splitBody, findRawHtml, serverVersions, compareVersions } from '../src/lib/versions.mjs';
 import { CODES } from '../src/lib/locales.mjs';
 
 export const PYTHONS = [['python3'], ['python'], ['py', '-3']];
@@ -26,6 +26,26 @@ export function pickPython(run, script) {
     tried.push(candidate.join(' ') + ': ' + outcome);
   }
   return { python: null, tried };
+}
+
+// The OpenAPI copies (spec 0022, A3): site/openapi/<version>.json for every server version from 0.7.0, and no other file.
+export const OPENAPI_FROM = '0.7.0';
+export function checkOpenApiFiles(versions, names) {
+  const needed = versions
+    .filter((entry) => entry.kind === 'server' && compareVersions(entry.version, OPENAPI_FROM) >= 0)
+    .map((entry) => entry.version);
+  const problems = [];
+  for (const version of needed) {
+    if (!names.includes(version + '.json')) {
+      problems.push('site/openapi/' + version + '.json is missing: copy docs/api/openapi.json to it in the commit of the changelog heading ## ' + version);
+    }
+  }
+  for (const name of names) {
+    if (!needed.includes(name.replace(/\.json$/, '')) || !name.endsWith('.json')) {
+      problems.push('site/openapi/' + name + ' names no server version 0.7.0 or later in the changelog');
+    }
+  }
+  return problems.sort();
 }
 
 // versions: the entries of versions.json; files: { <code>: the parsed JSON of src/data/version-summaries.<code>.json }.
@@ -72,7 +92,8 @@ export function checkBodies(versions) {
 export function brokenLinks(pages, exists, base) {
   const problems = [];
   const root = base.replace(/\/$/, '');
-  for (const [file, html] of Object.entries(pages)) {
+  for (const [file, source] of Object.entries(pages)) {
+    const html = source.replace(/<code[\s>][\s\S]*?<\/code>/g, '');   // text shown in code is not a link
     for (const found of html.matchAll(/\s(?:href|src)="([^"]*)"/g)) {
       const target = found[1].replaceAll('&amp;', '&');
       if (!target || target.startsWith('#') || target.startsWith('//') || /^[a-z][a-z0-9+.-]*:/i.test(target)) continue;

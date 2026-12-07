@@ -102,6 +102,9 @@ Not applicable: R (the proxy is not where actions are recorded: Auth-Core's audi
 | S | An access token alone deletes an account | `DELETE /auth/account` needs the password, which counts in the login streak like a failed login and is refused while the identifier is locked (`AccountDeletionEndpointTests`); it serves private accounts only, and a company account is managed by the company's admins; the account is read again under the address lock (`AccountDeletionEndpointTests.A_deletion_that_finds_the_space_no_longer_personal_under_the_lock_is_permissions_changed`, `PrivateAccountRaceTests`) | Whoever knows the password and holds a live access token can delete the account: that is what the endpoint is for |
 | T | An invitation takes a private account over by surprise | Without `leave_private_account: true` an acceptance only adds the company: the account keeps its personal space, its password, its other memberships and its sessions (`PrivateInvitationTests.Accepting_without_leave_private_account_joins_and_keeps_the_personal_space`); the space goes only when the request says `leave_private_account: true`, and the audit row says so (`PrivateInvitationTests.Accepting_with_leave_private_account_moves_the_account_and_deletes_its_space`); the mail and the preview tell an existing account that it joins (`PrivateInvitationMailTests`, `InviteAcceptTests.The_preview_says_has_account_and_org_id_for_every_kind_of_address`) | The link alone adds the company (risk 68); the product's data of a moved space stays behind (risk 48) |
 | E | Privilege through the container | Non-root user, read-only root file system, no capabilities, no privilege gain (`docker-compose.prod.yml`, proven by `scripts/e2e-prod.sh` step 2); the bind mounts do not create a missing host path, so a wrong path stops the start instead of leaving the service on the built-in manifest or without keys; the SMTP credentials must be present in `.env` (blank means a relay without authentication, not a forgotten value) | |
+| I | `docs_url` tells an attacker more | The value depends only on the code already in the body; same for every caller | |
+| I | The public OpenAPI file shows the whole API | The same document is already served in every environment at `/auth/openapi/v1.json` (`OpenApiSetup.DocumentPath`) | |
+| T | A published guide's link sends readers elsewhere | Relative links are rewritten only to the site, `blob/main` or `tree/main`, and a target outside the repository or a missing one fails the build (criterion 4). Absolute links are kept as the guide's author wrote them | |
 
 ## PostgreSQL
 
@@ -159,6 +162,20 @@ Not applicable: R (what a product's backend does is the product's to record; Aut
 | E | The CLI used to bypass the API's rules | It is the operator's own tool; the same services and rules apply except rule 1 | |
 
 Not applicable: R (every command is recorded with "via": "cli"), D (the CLI is run by the operator, one command at a time; nobody else can reach it, and a failing command costs one run).
+
+## Development seed and dev stack
+
+Spec 0022: the development seeder and `scripts/dev-stack.sh`. The seeder runs only on a Development host with the opt-in `Auth:DevSeed:Enabled=true`.
+
+| | Threat | Mitigation | Residual |
+| --- | --- | --- | --- |
+| E | The seed opt-in left on in a production configuration | Outside Development any `Auth:DevSeed` value stops the start, naming the key (G2; `DevSeedGuardTests`); the image sets no environment and no seed key (G5; `DevSeedShippedFilesTests`); the e2e script proves the image refuses | |
+| E | A production host started as Development with the opt-in | The issuer must be local while the seed is on (G4; `DevSeedGuardTests`) | A production host run as Development whose issuer is unset (the default is `localhost`), a `.localhost` name or a loopback address passes G4 (residual risk 86) |
+| I | Seed passwords in a production image or configuration | No seed password in any appsettings file, the Dockerfile, the production compose or its `.env` example (`DevSeedShippedFilesTests`, `check-docs.py`); a password key outside Development refuses the start and the message omits the value | |
+| S | A development database reused in production | The seeded accounts have the public `.env.example` passwords. The guide says never to reuse a dev volume | Seeded accounts in such a database stay; Auth-Core cannot tell (residual risk 87) |
+| I | The printed accounts and key | Development values only; the script says so; the key lives in git-ignored `.secrets/` | Terminal scrollback and CI logs keep them (residual risk 88) |
+
+Not applicable: R, D (the stack runs on one developer's machine).
 
 ## API keys
 
@@ -309,7 +326,7 @@ the account lost).
 
 ## Residual risks
 
-Accepted, with the decision that accepted each. None of them is hidden by a mitigation above. Items 1 to 70 are the risks accepted by specs 0002 to 0011, 0015, 0016 and 0017 (41 to 44 by Decision 15; 45 is what Decision 14 leaves; 46 is spec 0009, Decision 11; 47 is spec 0009's; 48 to 51 are spec 0010's; 52 to 61 are spec 0011's; 62 to 65 are spec 0015's; 66 and 67 are spec 0016's; 68 to 70 are spec 0017's; 74 to 81 are spec 0020's; 82 to 85 are spec 0021's).
+Accepted, with the decision that accepted each. None of them is hidden by a mitigation above. Items 1 to 70 are the risks accepted by specs 0002 to 0011, 0015, 0016 and 0017 (41 to 44 by Decision 15; 45 is what Decision 14 leaves; 46 is spec 0009, Decision 11; 47 is spec 0009's; 48 to 51 are spec 0010's; 52 to 61 are spec 0011's; 62 to 65 are spec 0015's; 66 and 67 are spec 0016's; 68 to 70 are spec 0017's; 74 to 81 are spec 0020's; 82 to 85 are spec 0021's; 86 to 88 are spec 0022's).
 
 1. **A key change signs everyone out.** No previous keys are kept for verification or decryption; rotation is a runbook (spec 0008, Decision 7).
 2. **A distributed guesser below the per-IP limits** on many addresses is stopped only by the per-identifier lockout, which an attacker can use to keep a chosen account locked, at one request per cooldown. It also blocks the owner's `POST /auth/account/confirm` and password change while it lasts (spec 0003, Decision 8 and Deferred / follow-ups; spec 0008, Residual risks; spec 0012).
@@ -415,6 +432,9 @@ Accepted, with the decision that accepted each. None of them is hidden by a miti
 83. **A key outlives its maker's membership.** A member who made a key and kept a copy can use it after leaving the company, until a key manager revokes it or it expires (spec 0021, Decision 15).
 84. **A whole key pasted into the revocation path** is refused and never echoed, but the proxy's access log keeps the URL with the key, and so does ASP.NET Core's own request log when an operator lowers `Microsoft.AspNetCore` below `Warning` (the shipped configuration keeps it off). Revoke such a key by its id (spec 0021, `DELETE /auth/org/keys/{id}`, Decision 17).
 85. **Key rows accumulate.** Rows stay after expiry or revocation (spec 0020, Decision 11); a key manager who creates and revokes keys in turn adds rows within the per-IP `general` limit, bounded only by the table's growth. The list shows every active key and at most 100 others: at most 200 rows unless the operator issues more than 100 active keys with the CLI (spec 0021, Decision 7).
+86. **A production host with a local or unset issuer passes the seed's issuer check.** If an operator runs a production host as Development, sets `Auth:DevSeed:Enabled=true` and seed addresses and passwords, and leaves the issuer unset (Development's default is `http://localhost:8080/auth`) or sets it on `localhost`, a `.localhost` name or a loopback address, the seed runs. With the issuer unset that is two mistakes (the environment name and the opt-in) plus seed accounts the operator adds on purpose. Such a host issues tokens with a local issuer, which a product backend configured with the real issuer refuses (spec 0022, Decision 12).
+87. **A development database reused elsewhere** keeps the seeded accounts with the passwords of `.env.example`, which are public. Never reuse a development volume (spec 0022, `docs/integration/dev-stack.md`).
+88. **The dev stack prints passwords and a key.** They are development values, but a terminal's scrollback or a CI log keeps them. Do not run `scripts/dev-stack.sh` against a `.env` that holds real secrets (spec 0022, C1).
 
 ### Accepted earlier and closed by spec 0008
 

@@ -443,3 +443,164 @@ after another, and the whole branch reaches `main` as one release after the owne
 
 - **Chosen:** the kit's evaluation may run `claude -p` against fresh projects; the owner accepted the cost.
 - **Undo:** not applicable.
+
+## Docs an agent can read, errors that link the fix, one-command dev stack (spec 0022), 2026-12-06
+
+### D61. The developer guides are published from the repository Markdown, copied at prebuild
+
+- **Chosen:** the site copies the guides from the repository at prebuild; the repository stays their only source.
+- **Rejected:** moving the guides into `site/src/content/docs` (the many relative links to samples, ADRs and specs would break on GitHub, and every guide would enter the translation set).
+- **Why:** one source of truth; the repository guides keep working on GitHub; nothing is written twice.
+- **Undo:** the prebuild grows a link rewriter that must be kept correct; criterion 4 guards it.
+
+### D62. The AI files are written by a postbuild script from the content sources, not by Astro routes or a plugin
+
+- **Chosen:** a postbuild script writes `llms.txt`, `llms-full.txt` and the Markdown copies from the content sources.
+- **Rejected:** Astro endpoints for `[...slug].md` (they compete with Starlight's catch-all route); the `starlight-llms-txt` plugin (a new dependency, no `.md` copy per page at the page's address, MDX output we cannot control); converting `dist/*.html` back to Markdown (Expressive Code and Starlight markup make it fragile).
+- **Why:** it needs no new dependency and controls the output of every file.
+- **Undo:** each new MDX component needs a renderer, but the build says so (criterion 3).
+
+### D63. The AI files and the Markdown copies are English only — review in the morning
+
+- **Chosen:** `llms.txt`, `llms-full.txt` and the `.md` copies are English; the developer pages are left out of translation and
+  fall back to English under each locale.
+- **Rejected:** a copy and an `llms.txt` per locale.
+- **Why:** English is the source and coding agents read it; five more sets of files would add no content and five guide
+  translations for the owner to review.
+- **Undo:** add locales later; the change is additive.
+
+### D64. The OpenAPI document is committed per release, not generated in CI — review in the morning
+
+- **Chosen:** `docs/api/openapi.json`, guarded by `OpenApiSnapshotTests` against the real server, copied to
+  `site/openapi/<version>.json` at release.
+- **Rejected:** running the server in the site workflow; generating the document at build time.
+- **Why:** the repository has no PR CI, the site workflow has no .NET, and the server refuses to start without key material.
+- **Undo:** a release that skips the step publishes no file for its version; `OpenApiReleaseCheck` and the prebuild catch it
+  before the tag.
+
+### D65. The published document is the one with keys on, Production, `deploy/auth.yaml`
+
+- **Chosen:** the published OpenAPI document is the one made with keys on, in Production, from `deploy/auth.yaml`.
+- **Rejected:** the keys-off document (hides the key endpoints); one file per configuration (an agent cannot know which to read).
+- **Why:** it shows every endpoint a product can turn on, and the document says which endpoints need keys on, as it does today.
+- **Undo:** not applicable before the release.
+
+### D66. The field is `docs_url`, fixed to the public site, unversioned, not configurable — review in the morning
+
+- **Chosen:** `docs_url` = `https://mckcieply.github.io/Auth-Core/developers/errors/#<code>` on every catalog code.
+- **Rejected:** `error_uri` (OpenIddict already writes it); RFC 9457 `type` with `application/problem+json`; a configurable base; a
+  versioned address.
+- **Why:** codes are never renamed or removed, the site serves only the latest docs, and the server does not know its release.
+- **Undo:** hard once clients read the field; an older server links to the newest text of a code, and `Since:` tells the reader.
+
+### D67. One catalog in code, enforced by tests from four directions
+
+- **Chosen:** one error catalog in code; tests collect every code from four directions and fail when a code lacks a page.
+- **Rejected:** a hand-kept list in the docs only (drifts with the next code); generating the page from code (the cause and fix need prose).
+- **Why:** the codes are scattered over seven classes and OpenIddict; only a test that collects them all can say that none lacks a page.
+- **Undo:** not applicable before the release.
+
+### D68. The token endpoints get `docs_url` through an OpenIddict response handler
+
+- **Chosen:** an OpenIddict response handler adds `docs_url` to the token endpoints' error bodies.
+- **Rejected:** leaving token errors without the field (login errors are the ones an integrating developer meets first).
+- **Why:** their bodies are written by OpenIddict, so `ApiResults` never sees them.
+- **Undo:** not applicable before the release.
+
+### D69. The command is `scripts/dev-stack.sh up` with its own Compose project
+
+- **Chosen:** `scripts/dev-stack.sh up` starts the stack in its own Compose project and reuses the four compose files the e2e scripts already use.
+- **Rejected:** a new all-in-one compose file (a second copy of the service definitions); a `make` target (no Make on a stock Windows setup); `dotnet run` with a local Postgres (does not start the notes sample).
+- **Why:** the stack is the one the tests prove.
+- **Undo:** not applicable before the release.
+
+### D70. The API key is made with the existing CLI, not by the seeder
+
+- **Chosen:** the script makes the key with the existing CLI and keeps it in git-ignored `.secrets/dev-api-key`.
+- **Rejected:** a fixed, published development key (anyone who reads the repository could use it against a careless deployment that has the seed's database).
+- **Why:** the key's secret is shown once by design (spec 0020); a seeder would have to store or log it.
+- **Undo:** not applicable before the release.
+
+### D71. The seed needs an explicit opt-in on top of Development, and any seed key outside Development refuses the start (owner's security requirement)
+
+- **Chosen:** the seed runs only in Development with `Auth:DevSeed:Enabled=true`; outside Development any `Auth:DevSeed` value stops the start and names the key. This changes `DevUserSeeder`'s contract: outside Development a seed key was ignored and now stops the start.
+- **Rejected:** keeping the silent no-op (an operator would not learn that a seed password sits in a production configuration); refusing only `Enabled` (a password left in production config is the leak itself).
+- **Why:** Development alone is one environment variable away from production; the opt-in is a second, separate mistake. A silent no-op outside Development hides a dev setting left in a production file.
+- **Undo:** not applicable before the release.
+
+### D72. The issuer must be local while the seed is on
+
+- **Chosen:** the seed refuses to run unless the effective issuer, the default included, is local; an unset issuer counts as `localhost` (residual risk 86).
+- **Rejected:** checking the bind address (the container binds to all interfaces behind the proxy in every setup); checking the database host (a dev database can be remote).
+- **Why:** it catches a case the first two guards miss: a production host started as Development with the opt-in and its real issuer set.
+- **Undo:** a developer who runs the dev stack under a custom local name has to use a `.localhost` name.
+
+### D73. `Enabled` lives in the dev compose file only, never in an appsettings file
+
+- **Chosen:** `Auth:DevSeed:Enabled=true` is set in the dev compose file only.
+- **Rejected:** `appsettings.Development.json` (shipped in the image).
+- **Why:** `appsettings.Development.json` ships inside the production image; if the opt-in were there, the only thing between a production host and the seed would be the environment name.
+- **Undo:** not applicable before the release.
+
+### D74. The member gets the plain role by the existing rule, and the member's password is a new `.env` value
+
+- **Chosen:** the seeded member gets the plain role by the same rule as the second company, and the member's password is a new `.env` value.
+- **Rejected:** a new key naming the role (another setting to get wrong; the plan can add it).
+- **Why:** every manifest gets a sensible member.
+- **Undo:** not applicable before the release.
+
+### D75. The Production-host seed test becomes a refusal test (orchestrator ruling M1, confirmed 2026-12-07)
+
+- **Chosen:** `UnverifiedLoginTests.Production_host_does_not_seed_the_second_user` is changed, not deleted: it asserts that the host refuses to start naming `Auth:DevSeed:UnverifiedEmail` and that no user with that address exists.
+- **Rejected:** deleting the test; leaving it as it was (under the guard of decision 71 that host refuses to start, so the test would fail).
+- **Why:** the test set `Auth:DevSeed:UnverifiedEmail` and `UnverifiedPassword` on a Production host; spec C3 and criterion 13a name only `DevSeedTests` and `BearerValidationTests`, and a refusal test is what C3 allows.
+- **Undo:** not applicable before the release.
+
+### D76. A lowercase tag in a page is HTML, not a component (orchestrator ruling M2, confirmed 2026-12-07)
+
+- **Chosen:** the Markdown copy drops the opening and closing tags of a lowercase tag and keeps its children; only a capitalised tag without a renderer fails the build.
+- **Rejected:** failing the build on every tag without a renderer (`site/src/content/docs/pricing.mdx` holds raw HTML, `<div class="ac-buy">`, around a `LinkButton`).
+- **Why:** A2 lists renderers for components only and says an unknown component fails the build; raw HTML is not a component.
+- **Undo:** not applicable before the release.
+
+### D77. Until the first release copy exists, `site/openapi/` is empty and the API section of `llms.txt` is left out (orchestrator ruling M3, confirmed 2026-12-07)
+
+- **Chosen:** with no file in `site/openapi/`, the postbuild writes no `dist/openapi/` and leaves the `## API` section out of `llms.txt`; check-llms rule 5 passes with nothing to compare. Criterion 1 (`dist/openapi/0.7.0.json` plus `latest.json`) and criterion 23 hold at the tag, not in this PR.
+- **Rejected:** committing a `0.7.0.json` now.
+- **Why:** the prebuild refuses a file whose version is not in `versions.json` (A3), and `0.7.0` enters `versions.json` only with the release heading.
+- **Undo:** not applicable before the release.
+
+### D78. Every changelog entry of this sprint goes under `## Unreleased` (orchestrator ruling M4, confirmed 2026-12-07)
+
+- **Chosen:** every entry, `### Upgrading` included, goes under `## Unreleased`; the release turns the heading into `## 0.7.0 - <date>`.
+- **Rejected:** putting the `### Upgrading` sentence under a `0.7.0` heading now, as the spec's Documents section says.
+- **Why:** 0.7.0 is released once for the sprint in the morning; `OpenApiReleaseCheck` passes on `## Unreleased` by design.
+- **Undo:** not applicable before the release.
+
+### D79. The e2e notes script gets two error helpers (orchestrator ruling M5, confirmed 2026-12-07)
+
+- **Chosen:** `scripts/e2e-notes.sh` gets `expect_error` (Auth-Core, with `docs_url`) and `expect_api_error` (the notes sample's package, unchanged), and each call is sorted by its path.
+- **Rejected:** one helper for both.
+- **Why:** only Auth-Core's bodies gain `docs_url` (B1), and criterion 12 says the notes sample passes unchanged; the script used one helper for answers under `/auth/` and under `/api/`.
+- **Undo:** not applicable before the release.
+
+### D80. Every exact error-body pin goes through one test helper (orchestrator ruling M6, confirmed 2026-12-07)
+
+- **Chosen:** `tests/Auth.IntegrationTests/Infrastructure/ErrorJson.cs` builds the expected body from the code (`ErrorJson.Of`, `ErrorJson.WithRetry`, `ErrorJson.WeakPassword`); every pin keeps its assertion and its code, and only its expected string goes through the helper.
+- **Rejected:** editing each pinned string by hand; keeping the spec's count of about 3 pins.
+- **Why:** the code holds 68 pin lines in 46 files, not about 3; one helper keeps the next field a one-file change.
+- **Undo:** not applicable before the release.
+
+### D81. `GET /auth/orgs` is how the dev stack check lists both companies (orchestrator ruling M7, confirmed 2026-12-07)
+
+- **Chosen:** `scripts/e2e-dev-stack.sh` checks that `GET /auth/orgs` with the admin's token lists `Development` and the second company.
+- **Rejected:** checking `GET /auth/me`, as the spec's "To verify" says.
+- **Why:** `GET /auth/me` describes only the token's current company; the list of every company is `GET /auth/orgs` (`OrgListEndpoint.Path`).
+- **Undo:** not applicable before the release.
+
+### D82. The README line sits under `## Develop it` (orchestrator ruling M8, confirmed 2026-12-07)
+
+- **Chosen:** the dev stack line goes under `## Develop it`, after the "Needs ..." sentence and before the code block.
+- **Rejected:** a new section named "quick start".
+- **Why:** the spec puts the line "under the quick start", but the README has no section of that name; the local run is under `## Develop it`.
+- **Undo:** not applicable before the release.

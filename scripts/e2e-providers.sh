@@ -177,7 +177,9 @@ expect_status() { # expect_status <what> <code> [exact-body]
   if [[ $# -ge 3 ]]; then [[ "$BODY" == "$3" ]] || fail "$1: unexpected body"; fi
 }
 
-expect_error() { expect_status "$1" "$2" "{\"error\":\"$3\"}"; }
+DOCS_BASE="https://mckcieply.github.io/Auth-Core/developers/errors/#"   # spec 0022, B1: every Auth-Core error body ends with docs_url
+err_body() { printf '{"error":"%s","docs_url":"%s%s"}' "$1" "$DOCS_BASE" "$1"; }
+expect_error() { expect_status "$1" "$2" "$(err_body "$3")"; }
 
 expect_no_store() { [[ "$(header cache-control)" == *no-store* ]] || fail "$1: no Cache-Control: no-store"; }
 
@@ -654,7 +656,7 @@ invite() {
   # The invitation mail of one company and address is limited to one a minute: INV was invited in step 7, and the second invitation may come
   # within that minute. A 429 of that limit is waited out once.
   if [[ "$HTTP_CODE" == "429" ]]; then
-    [[ "$BODY" =~ ^\{\"error\":\"too_many_attempts\",\"retry_after_seconds\":([0-9]+)\}$ ]] || fail "step 11: unexpected 429 body of the invitation of $2"
+    [[ "$BODY" =~ ^\{\"error\":\"too_many_attempts\",\"retry_after_seconds\":([0-9]+),\"docs_url\":\"https://mckcieply\.github\.io/Auth-Core/developers/errors/#too_many_attempts\"\}$ ]] || fail "step 11: unexpected 429 body of the invitation of $2"
     echo "waiting $((BASH_REMATCH[1] + 1)) s for the mail limit of the invitation..."
     sleep "$((BASH_REMATCH[1] + 1))"
     call POST /auth/org/invites "$tmp/$2.invite.json" "$tmp/seed.auth"

@@ -50,7 +50,7 @@ public sealed class SwitchRaceTests : AuditTestBase
 
         using var response = await pending;
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        Assert.Equal("""{"error":"not_found"}""", await response.Content.ReadAsStringAsync());
+        Assert.Equal(ErrorJson.Of("not_found"), await response.Content.ReadAsStringAsync());
         Assert.Equal("valid", await StoredTokens.StatusAsync(Factory, login.RefreshToken));
         Assert.Equal(a.ToString(), OrgOf(await SessionApi.RefreshOk(Client, login.RefreshToken)));
     }

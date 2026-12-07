@@ -18,7 +18,7 @@
       "source": "src/content/docs",
       "target": "src/content/docs/{locale}",
       "include": ["**/*.md", "**/*.mdx"],
-      "exclude": ["404.mdx"],
+      "exclude": ["404.mdx", "developers/**"],
       "frontMatter": ["title", "description", "hero.title"],
       "props": { "Card": ["title"] },
       "linkBase": "/Auth-Core/"

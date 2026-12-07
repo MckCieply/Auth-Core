@@ -41,7 +41,7 @@ public sealed class SignupDisabledRequestTests(PostgresFixture postgres, KeyMate
         utf16.Content.Headers.ContentType = MediaTypeHeaderValue.Parse("application/json; charset=utf-16");
         using var unsupported = await client.SendAsync(utf16);
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, unsupported.StatusCode);
-        Assert.Equal("""{"error":"unsupported_media_type"}""", await unsupported.Content.ReadAsStringAsync());
+        Assert.Equal(ErrorJson.Of("unsupported_media_type"), await unsupported.Content.ReadAsStringAsync());
 
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();

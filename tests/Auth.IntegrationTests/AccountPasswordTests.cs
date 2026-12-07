@@ -351,7 +351,7 @@ public sealed class AccountPasswordTests : ProviderTestBase
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(_race.Fired);
         using var late = await reset!;
-        await AccountApi.AssertErrorAsync(late, """{"error":"invalid_token"}""");
+        await AccountApi.AssertErrorAsync(late, ErrorJson.Of("invalid_token"));
         Clock.Advance(LockoutApi.HumanPace);
         await SessionApi.LoginAsync(Client, Ola, NewPassword);   // the change's password is the one; neither answered 500
     }

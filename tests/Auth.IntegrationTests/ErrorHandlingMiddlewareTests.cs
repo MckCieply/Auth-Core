@@ -80,7 +80,7 @@ public sealed class ErrorHandlingMiddlewareTests
 
         Assert.Null(run.Thrown);
         Assert.Equal(status, run.Http.Response.StatusCode);
-        Assert.Equal("""{"error":"invalid_request"}""", run.Body);
+        Assert.Equal(ErrorJson.Of("invalid_request"), run.Body);
         Assert.StartsWith("application/json", run.Http.Response.ContentType, StringComparison.Ordinal);
         Assert.Equal("no-store", run.Http.Response.Headers.CacheControl.ToString());
         Assert.Equal("no-cache", run.Http.Response.Headers.Pragma.ToString());
@@ -108,7 +108,7 @@ public sealed class ErrorHandlingMiddlewareTests
         using var response = await host.GetTestClient().PostAsync("/auth/login", new StringContent("{}"), TestContext.Current.CancellationToken);
 
         Assert.Equal((HttpStatusCode)status, response.StatusCode);
-        Assert.Equal("""{"error":"invalid_request"}""", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(ErrorJson.Of("invalid_request"), await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         SecurityHeadersApi.AssertSecurityHeaders(response);
     }
 

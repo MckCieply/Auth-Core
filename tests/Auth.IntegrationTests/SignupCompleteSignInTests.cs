@@ -23,7 +23,7 @@ public sealed class SignupCompleteSignInTests : SignupTestBase
     private bool refusing;
 
     private const string Mixed = "Anna@Firma.test";
-    private const string WeakRules = """{"error":"weak_password","rules":["too_short","requires_upper","requires_digit"]}""";
+    private static readonly string WeakRules = ErrorJson.WeakPassword("""["too_short","requires_upper","requires_digit"]""");
 
     // Triggers that make the database refuse one write, to fail the sign-in after the completion has done its own work.
     private const string RefuseEverything =
@@ -73,7 +73,7 @@ public sealed class SignupCompleteSignInTests : SignupTestBase
     private async Task AssertNothingStaysAsync(HttpResponseMessage failed, string token)
     {
         Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
-        Assert.Equal("""{"error":"internal_error"}""", await failed.Content.ReadAsStringAsync());   // the contract's one 500, whatever refused
+        Assert.Equal(ErrorJson.Of("internal_error"), await failed.Content.ReadAsStringAsync());   // the contract's one 500, whatever refused
         Assert.False(failed.Headers.Contains("Set-Cookie"), "A completion that failed must not write the cookie.");
         Assert.Equal(0, await InDbAsync(db => db.Users.CountAsync(u => u.Email == Address, TestContext.Current.CancellationToken)));
         Assert.Equal(1, await InDbAsync(db => db.Companies.CountAsync(TestContext.Current.CancellationToken)));   // only the development company

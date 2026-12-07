@@ -16,7 +16,7 @@ public sealed class InviteAcceptTests : TenancyTestBase
 {
     private const string Address = "worker@acme.test";
     private const string Password = "Chosen-Passw0rd";
-    private const string InvalidToken = """{"error":"invalid_token"}""";
+    private static readonly string InvalidToken = ErrorJson.Of("invalid_token");
 
     private readonly OldRefreshTokens _oldTokens;
 
@@ -655,7 +655,7 @@ public sealed class InviteAcceptTests : TenancyTestBase
         using (var weak = await TenancyApi.Accept(Client, token, "abc"))
         {
             var raw = await TenancyApi.ReadAsync(weak, HttpStatusCode.BadRequest);
-            Assert.Equal("""{"error":"weak_password","rules":["too_short","requires_upper","requires_digit"]}""", raw);
+            Assert.Equal(ErrorJson.WeakPassword("""["too_short","requires_upper","requires_digit"]"""), raw);
         }
 
         var kept = Assert.IsType<Invite>(await InviteAsync(invite));

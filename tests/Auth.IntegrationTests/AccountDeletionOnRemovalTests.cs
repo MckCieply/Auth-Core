@@ -18,7 +18,7 @@ public sealed class AccountDeletionOnRemovalTests(PostgresFixture postgres, KeyM
     private static async Task AssertUnknownAddressAsync(HttpResponseMessage login)
     {
         Assert.Equal(HttpStatusCode.Unauthorized, login.StatusCode);
-        Assert.Equal("""{"error":"invalid_credentials"}""", await login.Content.ReadAsStringAsync());
+        Assert.Equal(ErrorJson.Of("invalid_credentials"), await login.Content.ReadAsStringAsync());
     }
 
     [Fact]

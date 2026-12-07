@@ -324,6 +324,8 @@ something is wrong". Then sign in through your frontend and call one product end
 
 1. Read the [changelog](../../CHANGELOG.md) for the version, and compare the `deploy/.env.prod.example` and `deploy/docker-compose.prod.yml` of its tag with your own
    files: a new required variable makes compose stop and name it. A version that adds a table or a manifest key does not need you to change anything unless you turn the feature on; the changelog says so.
+   0.7.0: a host outside Development now refuses to start when any `Auth__DevSeed__*` value is set, `Auth__DevSeed__Enabled=false`
+   included. The message names the key; remove it from the environment.
 2. **Back up** ([`backup.md`](../operations/backup.md)): a new version may migrate the database, and there is no downgrade of a migration. The first start of the version of spec 0010 also deletes, once, every account that belongs to no company or space (one that an earlier version kept after a removal or a company deletion; see the changelog), whether or not you turn any sign-up on. That cannot be undone: the backup is the only way back.
 3. Set `AUTH_CORE_VERSION` in `.env` to the new version and:
 

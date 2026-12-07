@@ -161,7 +161,11 @@ expect_status() { # expect_status <what> <code> [exact-body]
   if [[ $# -ge 3 ]]; then [[ "$BODY" == "$3" ]] || fail "$1: unexpected body"; fi
 }
 
-expect_error() { expect_status "$1" "$2" "{\"error\":\"$3\"}"; }
+DOCS_BASE="https://mckcieply.github.io/Auth-Core/developers/errors/#"   # spec 0022, B1: every Auth-Core error body ends with docs_url
+err_body() { printf '{"error":"%s","docs_url":"%s%s"}' "$1" "$DOCS_BASE" "$1"; }
+expect_error() { expect_status "$1" "$2" "$(err_body "$3")"; }
+# The notes service's own answers (the Python package, under /api/) keep their 0.6.0 bodies: no docs_url (spec 0022, Out of scope).
+expect_api_error() { expect_status "$1" "$2" "{\"error\":\"$3\"}"; }
 
 expect_unauthorized() { # a 401 of the package: an empty body and WWW-Authenticate: Bearer
   [[ "$HTTP_CODE" == "401" ]] || fail "$1: HTTP $HTTP_CODE, expected 401"
@@ -338,9 +342,9 @@ expect_eq "step 3: B's admin belongs to company B" "$(val 'd["org_id"]')" "$B"
 call GET /api/notes "" "$tmp/badmin.auth"
 expect_status "step 3: B's list" 200 "[]"
 call GET "/api/notes/$NOTE_ID" "" "$tmp/badmin.auth"
-expect_error "step 3: company A's note, asked for by B" 404 not_found
+expect_api_error "step 3: company A's note, asked for by B" 404 not_found
 call GET "/api/notes/not-a-uuid" "" "$tmp/badmin.auth"
-expect_error "step 3: an id that is not a UUID" 404 not_found
+expect_api_error "step 3: an id that is not a UUID" 404 not_found
 call GET "/api/notes/$NOTE_ID" "" "$tmp/seed.auth"
 expect_status "step 3: A still reads its own note" 200
 pass "step 3: company B was made by the CLI, its admin accepted the mail and logged in; B's list is empty and A's note, by id, is a 404"
@@ -362,7 +366,7 @@ call GET /api/notes "" "$tmp/viewer.auth"
 expect_status "step 4: the viewer reads" 200
 [[ "$(val 'any(n["id"] == os.environ["E2E_NOTE_ID"] for n in d)')" == "True" ]] || fail "step 4: the viewer does not see the note of the company"
 call POST /api/notes "$tmp/note.json" "$tmp/viewer.auth"
-expect_error "step 4: the viewer adds a note" 403 forbidden
+expect_api_error "step 4: the viewer adds a note" 403 forbidden
 [[ "$(header cache-control)" == *no-store* ]] || fail "step 4: the 403 is not marked no-store"
 pass "step 4: the viewer of company A reads its notes (200) and cannot add one (403 forbidden)"
 
@@ -376,7 +380,7 @@ call PUT "/auth/org/members/$VIEWER_ID/role" "$tmp/role-user.json" "$tmp/seed.au
 expect_status "step 5: change the viewer's role to user" 204 ""
 # The sample trusts a valid token for its lifetime (spec 0005, Decisions 4 and 12): the old token still says viewer.
 call POST /api/notes "$tmp/note.json" "$tmp/viewer.auth"
-expect_error "step 5: the token issued before the change" 403 forbidden
+expect_api_error "step 5: the token issued before the change" 403 forbidden
 refresh viewer
 expect_eq "step 5: the viewer's refresh" "$HTTP_CODE" "200"
 BODY="$(jwt_payload "$tmp/viewer.auth")"
@@ -391,7 +395,7 @@ AUTH_STOPPED=1  # before the stop: a stop that fails halfway must still end with
 "${compose[@]}" restart notes-api > "$tmp/restart.log" 2>&1 || { cat "$tmp/restart.log" >&2; fail "step 6: could not restart the sample"; }
 wait_ok "$BASE_URL/api/health" 60 || fail "step 6: the sample did not come back within 60s (it must start while Auth-Core is down)"
 call GET /api/notes "" "$tmp/viewer.auth"
-expect_error "step 6: a valid token while Auth-Core is down and the sample holds no key" 503 auth_unavailable
+expect_api_error "step 6: a valid token while Auth-Core is down and the sample holds no key" 503 auth_unavailable
 [[ "$(header cache-control)" == *no-store* ]] || fail "step 6: the 503 is not marked no-store"
 call GET /api/notes
 expect_unauthorized "step 6: no token is still a 401 while Auth-Core is down"
@@ -403,7 +407,7 @@ ok=0
 for _ in $(seq 1 30); do
   call GET /api/notes "" "$tmp/viewer.auth"
   if [[ "$HTTP_CODE" == "200" ]]; then ok=1; break; fi
-  expect_error "step 6: while the sample waits to ask for the keys again" 503 auth_unavailable
+  expect_api_error "step 6: while the sample waits to ask for the keys again" 503 auth_unavailable
   sleep 2
 done
 [[ "$ok" == "1" ]] || fail "step 6: the same request was not a 200 within 60s of Auth-Core's start"

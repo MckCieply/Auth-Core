@@ -115,7 +115,7 @@ public sealed class LoginTests : IAsyncLifetime
         }
 
         var wrongPwBody = await wrongPw.Content.ReadAsStringAsync();
-        Assert.Equal("""{"error":"invalid_credentials"}""", wrongPwBody);
+        Assert.Equal(ErrorJson.Of("invalid_credentials"), wrongPwBody);
         Assert.Equal(wrongPwBody, await unknown.Content.ReadAsStringAsync());
         Assert.Equal(wrongPw.Content.Headers.ContentType, unknown.Content.Headers.ContentType);
         Assert.Equal(HeaderNames(wrongPw), HeaderNames(unknown));   // names only; Date differs
@@ -159,7 +159,7 @@ public sealed class LoginTests : IAsyncLifetime
         using var response = await _client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        Assert.Equal("""{"error":"invalid_credentials"}""", await response.Content.ReadAsStringAsync());
+        Assert.Equal(ErrorJson.Of("invalid_credentials"), await response.Content.ReadAsStringAsync());
     }
 
     private static HttpRequestMessage JsonLogin(string email, string password, string authorization)

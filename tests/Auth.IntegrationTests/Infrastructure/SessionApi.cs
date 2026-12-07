@@ -83,7 +83,7 @@ public static class SessionApi
     {
         var raw = await response.Content.ReadAsStringAsync();
         Assert.True(response.StatusCode == HttpStatusCode.Unauthorized, $"Expected 401, got {(int)response.StatusCode}: {raw}");
-        Assert.Equal("""{"error":"invalid_grant"}""", raw);
+        Assert.Equal(ErrorJson.Of("invalid_grant"), raw);
         Assert.False(response.Headers.Contains("Set-Cookie"), "A failed refresh must not write the cookie.");
     }
 

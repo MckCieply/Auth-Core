@@ -70,8 +70,9 @@ public static class OpenApiSetup
         {
             Title = "Auth-Core",
             Version = DocumentName,
-            Description = "Accounts, sessions, companies, members, roles and invitations. Errors are `{\"error\":\"<code>\"}`; "
-                + "every response of the account and company endpoints is marked `Cache-Control: no-store`, and every response carries the "
+            Description = "Accounts, sessions, companies, members, roles and invitations. "
+                + "Errors are `{\"error\":\"<code>\",\"docs_url\":\"<address of the code's section>\"}`; some add fields named in the response. "
+                + "Every response of the account and company endpoints is marked `Cache-Control: no-store`, and every response carries the "
                 + "security headers. A request over the per-address limit is answered `429 too_many_requests` with `Retry-After`, on every "
                 + "endpoint. " + (keysOn ? GuardSentenceWithKeys : GuardSentence),
         };
@@ -128,7 +129,9 @@ public static class OpenApiSetup
                     {
                         ["error"] = new OpenApiSchema { Type = JsonSchemaType.String },
                         ["retry_after_seconds"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
+                        ["docs_url"] = new OpenApiSchema { Type = JsonSchemaType.String },
                     },
+                    Required = new HashSet<string> { "error", "retry_after_seconds", "docs_url" },
                 });
             response.Description = "Error: " + TenancyErrors.TooManyRequests;
             AddRetryAfter(response);

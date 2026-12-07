@@ -23,7 +23,7 @@ public sealed class JsonCharsetTests(PostgresFixture postgres, KeyMaterialFixtur
     {
         var raw = await response.Content.ReadAsStringAsync();
         Assert.True(response.StatusCode == HttpStatusCode.UnsupportedMediaType, $"Expected 415, got {(int)response.StatusCode}: {raw}");
-        Assert.Equal("""{"error":"unsupported_media_type"}""", raw);
+        Assert.Equal(ErrorJson.Of("unsupported_media_type"), raw);
         Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
         SecurityHeadersApi.AssertSecurityHeaders(response);
         Assert.False(response.Headers.Contains("Set-Cookie"));

@@ -165,7 +165,11 @@ expect_status() { # expect_status <what> <code> [exact-body]
   if [[ $# -ge 3 ]]; then [[ "$BODY" == "$3" ]] || fail "$1: unexpected body"; fi
 }
 
-expect_error() { expect_status "$1" "$2" "{\"error\":\"$3\"}"; }
+DOCS_BASE="https://mckcieply.github.io/Auth-Core/developers/errors/#"   # spec 0022, B1: every Auth-Core error body ends with docs_url
+err_body() { printf '{"error":"%s","docs_url":"%s%s"}' "$1" "$DOCS_BASE" "$1"; }
+expect_error() { expect_status "$1" "$2" "$(err_body "$3")"; }
+# The notes service's own answers (the Python package, under /api/) keep their 0.6.0 bodies: no docs_url (spec 0022, Out of scope).
+expect_api_error() { expect_status "$1" "$2" "{\"error\":\"$3\"}"; }
 
 expect_unauthorized() { # a 401 of the package: an empty body and WWW-Authenticate: Bearer
   [[ "$HTTP_CODE" == "401" ]] || fail "$1: HTTP $HTTP_CODE, expected 401"
@@ -314,9 +318,9 @@ expect_status "step 3: A's key lists" 200
 [[ "$(val 'any(n["id"] == os.environ["E2E_A_NOTE"] for n in d) and not any(n["id"] == os.environ["E2E_B_NOTE"] for n in d)')" == "True" ]] \
   || fail "step 3: A's list does not hold A's note, or holds B's"
 call GET "/api/notes/$B_NOTE" "" "$tmp/a.key"
-expect_error "step 3: B's note with A's key" 404 not_found
+expect_api_error "step 3: B's note with A's key" 404 not_found
 call POST /api/notes "$tmp/note-a.json" "$tmp/a.key"
-expect_error "step 3: A's key adds a note without notes:write" 403 forbidden
+expect_api_error "step 3: A's key adds a note without notes:write" 403 forbidden
 call DELETE /api/me "" "$tmp/a.key"
 expect_unauthorized "step 3: DELETE /api/me with a key"
 call DELETE /api/org "" "$tmp/a.key"
@@ -581,7 +585,7 @@ for i in $(seq 1 12); do
   if (( i <= 10 )); then
     expect_unauthorized "step 8: wrong key $i of 12"
   else
-    expect_error "step 8: wrong key $i of 12" 429 too_many_requests
+    expect_api_error "step 8: wrong key $i of 12" 429 too_many_requests
     [[ "$(header retry-after)" =~ ^[1-9][0-9]*$ ]] || fail "step 8: the 429 has no Retry-After in seconds"
   fi
 done

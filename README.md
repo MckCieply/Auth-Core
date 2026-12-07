@@ -137,6 +137,9 @@ The API is described in OpenAPI at `/auth/openapi/v1.json`.
 
 Needs the .NET 10 SDK, Docker with Compose, `openssl`, and Python 3 with `PyJWT[crypto]` for the e2e checks.
 
+To start PostgreSQL, Auth-Core and the notes sample with seeded accounts and an API key in one command, run `scripts/dev-stack.sh up`
+([`docs/integration/dev-stack.md`](docs/integration/dev-stack.md)). The steps below are the end-to-end checks.
+
 ```bash
 cp .env.example .env            # set local values; git-ignored
 scripts/dev-keys.sh             # dev signing/encryption keys into .secrets/ (git-ignored)

@@ -337,7 +337,9 @@ It uses Compose project `auth-core-dev` and the existing files, in this order: `
 `samples/notes-api/compose.yml`, `samples/notes-web/compose.yml`, `tests/Auth.FakeOidc/compose.yml`, with
 `--env-file .env`. The project name is `COMPOSE_PROJECT_NAME` when that variable is set, else `auth-core-dev`; the
 script refuses the name `auth-core`, which the plain development stack of `deploy/docker-compose.yml` uses, as
-`scripts/e2e-notes.sh` does. All stacks of a clone (`auth-core`, `auth-core-notes`, the e2e projects) bind the same
+`scripts/e2e-notes.sh` does. Amendment 07.12 (orchestrator ruling, review in the morning): the name must be `auth-core-dev` or
+`auth-core-dev-<suffix>` (`^auth-core-dev(-[a-z0-9][a-z0-9_-]*)?$`); any other name is refused before any Docker call, for every
+command. It protects the containers and volumes of other projects on the same machine from `down` and `reset`. All stacks of a clone (`auth-core`, `auth-core-notes`, the e2e projects) bind the same
 ports, 8080, 8088, 8443, 8025 and 8099. Before `up`, the script checks each port; a port held by anything but a
 container of its own project stops it with "another stack or program holds port <n>: stop it first".
 
@@ -540,7 +542,7 @@ Dev stack and seed
     project with `down -v` at the end).
 15. `up` with a `.env` lacking the member lines stops before starting anything and prints the lines to add; with port
     8088 held by a listener the e2e script starts itself (outside any Compose project), it stops naming the port; with
-    `COMPOSE_PROJECT_NAME=auth-core` it refuses before any Docker call. Guard: e2e (`scripts/e2e-dev-stack.sh`).
+    `COMPOSE_PROJECT_NAME=auth-core` or an unrelated name such as `other-project` it refuses before any Docker call. Guard: e2e (`scripts/e2e-dev-stack.sh`).
 16. A Development host with `Enabled=true` seeds the admin, the member with the plain role, the unverified user and
     the second company, idempotently over two starts; a Development host with `Email` and `Password` but no `Enabled`
     seeds nothing and logs the warning. Guard: integration (`DevSeedGuardTests`, `DevCompanySeedTests` extended).

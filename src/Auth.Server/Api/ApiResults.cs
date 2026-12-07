@@ -6,7 +6,7 @@ namespace Auth.Server.Api;
 
 /// <summary>
 /// The responses of the company API and the invitation endpoints (spec 0005 → General rules): never stored, never a
-/// cookie, an error is <c>{"error":"&lt;code&gt;"}</c>. The same results as the account endpoints use, so the headers
+/// cookie, an error is <c>{"error":"&lt;code&gt;","docs_url":"&lt;address&gt;"}</c>. The same results as the account endpoints use, so the headers
 /// are the same.
 /// </summary>
 public static class ApiResults
@@ -21,7 +21,7 @@ public static class ApiResults
 
     /// <summary>The error with this code, at the status the contract gives it.</summary>
     public static IResult Error(string code) =>
-        new AccountResults.NoStoreResult(TenancyErrors.StatusOf(code), new { error = code });
+        new AccountResults.NoStoreResult(TenancyErrors.StatusOf(code), new { error = code, docs_url = ErrorCatalog.DocsUrl(code) });
 
     /// <summary>A refusal of a service: its code, or the <c>429</c> of the mail limit with the time to wait.</summary>
     public static IResult Refused(Outcome outcome)

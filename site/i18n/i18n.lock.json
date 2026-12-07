@@ -1082,6 +1082,53 @@
         "targetBlob": "1b5416b425e21d49ccddb4d8d03dfc206c4cd3aa"
       }
     },
+    "copy:/nav/developers": {
+      "de": {
+        "by": "machine",
+        "date": "2026-12-07",
+        "from": "fc799da2088d4e67e8481653d88c9601a83fcba3855e41d212de938c8a3574ae",
+        "fromBlob": "f34d6e7188de5a63f0a24e3f7134d1fee279740f",
+        "reviewed": "agent",
+        "target": "089c19ef826ec1a30d7f85487e128e14258c47af087ef498b9e2fa7e45059888",
+        "targetBlob": "31d371bce6ae8332d2dc5f753afc29b13105a9fb"
+      },
+      "es": {
+        "by": "machine",
+        "date": "2026-12-07",
+        "from": "fc799da2088d4e67e8481653d88c9601a83fcba3855e41d212de938c8a3574ae",
+        "fromBlob": "f34d6e7188de5a63f0a24e3f7134d1fee279740f",
+        "reviewed": "agent",
+        "target": "a8bb88deaede95c92a0652c80eeb35847efc21644e334403c61ae7be0e5355fc",
+        "targetBlob": "ad3bb6f77e92935c6c009aa8ec40f8be56bcd6e8"
+      },
+      "fr": {
+        "by": "machine",
+        "date": "2026-12-07",
+        "from": "fc799da2088d4e67e8481653d88c9601a83fcba3855e41d212de938c8a3574ae",
+        "fromBlob": "f34d6e7188de5a63f0a24e3f7134d1fee279740f",
+        "reviewed": "agent",
+        "target": "80e9a072a9ff18b8a0ed5e3ea18f4a90320ae06b663159cecc4141456521295d",
+        "targetBlob": "08e4b5e073b8eb09e5bc54f699e6a7a4a3fa2efb"
+      },
+      "pl": {
+        "by": "machine",
+        "date": "2026-12-07",
+        "from": "fc799da2088d4e67e8481653d88c9601a83fcba3855e41d212de938c8a3574ae",
+        "fromBlob": "f34d6e7188de5a63f0a24e3f7134d1fee279740f",
+        "reviewed": "agent",
+        "target": "7073f97d5290016cadbd9071300db0f3537e7d21acae820199b9c7c510ecbf0e",
+        "targetBlob": "ddbd82fe333e5e79d76784c5c7806de6417d18eb"
+      },
+      "uk": {
+        "by": "machine",
+        "date": "2026-12-07",
+        "from": "fc799da2088d4e67e8481653d88c9601a83fcba3855e41d212de938c8a3574ae",
+        "fromBlob": "f34d6e7188de5a63f0a24e3f7134d1fee279740f",
+        "reviewed": "agent",
+        "target": "e68af8322a627e01c4307156b9de5dd10bf5e423efce47d2f2950b09d8b67e08",
+        "targetBlob": "2a5018169654848af9f30c773d061a36df40efcf"
+      }
+    },
     "copy:/nav/fit": {
       "de": {
         "by": "machine",

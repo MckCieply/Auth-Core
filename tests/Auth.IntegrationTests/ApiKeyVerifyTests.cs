@@ -116,7 +116,7 @@ public sealed class ApiKeyVerifyTests(PostgresFixture postgres, KeyMaterialFixtu
         using var response = await VerifyAsync(body);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal("{\"error\":\"invalid_request\"}", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(ErrorJson.Of("invalid_request"), await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(before, Lookups.Count);
     }
 

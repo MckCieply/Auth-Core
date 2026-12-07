@@ -96,11 +96,11 @@ public static class TenancyApi
         return document.RootElement.Clone();
     }
 
-    /// <summary>The error of the contract: this status and exactly <c>{"error":"code"}</c>.</summary>
+    /// <summary>The error of the contract: this status and exactly <c>{"error":"code","docs_url":"address"}</c>.</summary>
     public static async Task AssertErrorAsync(HttpResponseMessage response, HttpStatusCode status, string code)
     {
         var raw = await ReadAsync(response, status);
-        Assert.Equal($$"""{"error":"{{code}}"}""", raw);
+        Assert.Equal(ErrorJson.Of(code), raw);
         Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
     }
 

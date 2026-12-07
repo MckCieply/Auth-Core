@@ -10,7 +10,8 @@ namespace Auth.Server.Seeding;
 
 /// <summary>
 /// Creates the development users and their company at host startup so there is someone to log in as. It is a no-op
-/// outside the <c>Development</c> environment. The first user (<see cref="EmailKey"/>, <see cref="PasswordKey"/>) has a
+/// outside the <c>Development</c> environment and without <c>Auth:DevSeed:Enabled=true</c>
+/// (<see cref="DevSeedSettings"/>). The first user (<see cref="EmailKey"/>, <see cref="PasswordKey"/>) has a
 /// confirmed email and is the <c>admin</c> of the development company (<see cref="OrgNameKey"/>, created with the
 /// default roles of the active manifest). The optional second one (<see cref="UnverifiedEmailKey"/>,
 /// <see cref="UnverifiedPasswordKey"/>) has not confirmed its email: until self-service sign-up exists it is the only
@@ -37,7 +38,13 @@ public static partial class DevUserSeeder
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        if (!services.GetRequiredService<IHostEnvironment>().IsDevelopment())
+        var settings = services.GetRequiredService<DevSeedSettings>();
+        if (settings.WarnMissingOptIn)
+        {
+            LogOptInMissing(services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(DevUserSeeder)), DevSeedSettings.EnabledKey);
+        }
+
+        if (!settings.Enabled)   // G1: Development and the opt-in; DevSeedSettings is never enabled outside Development
         {
             return;
         }
@@ -49,7 +56,8 @@ public static partial class DevUserSeeder
 
         var first = await SeedOneAsync(users, logger, configuration[EmailKey], configuration[PasswordKey], emailConfirmed: true, ct);
         var second = await SeedOneAsync(users, logger, configuration[UnverifiedEmailKey], configuration[UnverifiedPasswordKey], emailConfirmed: false, ct);
-        if (first is null && second is null)
+        var member = await SeedOneAsync(users, logger, configuration[DevSeedSettings.MemberEmailKey], configuration[DevSeedSettings.MemberPasswordKey], emailConfirmed: true, ct);
+        if (first is null && second is null && member is null)
         {
             return;
         }
@@ -94,6 +102,13 @@ public static partial class DevUserSeeder
             }
 
             await EnsureMemberAsync(db, clock, second, companyId, plain, ct);
+        }
+
+        // The member (spec 0022, C2): a verified user with the plain role of the Development company, by the second company's rule.
+        if (member is not null)
+        {
+            var memberRole = await EnsurePlainRoleAsync(db, manifest, companyId, ct);
+            await EnsureMemberAsync(db, clock, member, companyId, memberRole, ct);
         }
 
         // A second company, when one is named and is not the first: the first user is a member of it with no right to manage.
@@ -205,4 +220,7 @@ public static partial class DevUserSeeder
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Seeded development company {Name}")]
     private static partial void LogSeededCompany(ILogger logger, string name);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The development seed is off: '{Key}' is not true. Set it to true to seed the development accounts.")]
+    private static partial void LogOptInMissing(ILogger logger, string key);
 }

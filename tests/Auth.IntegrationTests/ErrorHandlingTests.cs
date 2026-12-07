@@ -32,7 +32,7 @@ public class ErrorHandlingTests : TenancyTestBase
 
         var raw = await response.Content.ReadAsStringAsync();
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
-        Assert.Equal("""{"error":"internal_error"}""", raw);
+        Assert.Equal(ErrorJson.Of("internal_error"), raw);
         Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
         SecurityHeadersApi.AssertSecurityHeaders(response);
         Assert.False(response.Headers.Contains("Set-Cookie"));

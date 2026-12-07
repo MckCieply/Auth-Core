@@ -168,7 +168,9 @@ expect_status() { # expect_status <what> <code> [exact-body]
   if [[ $# -ge 3 ]]; then [[ "$BODY" == "$3" ]] || fail "$1: unexpected body"; fi
 }
 
-expect_error() { expect_status "$1" "$2" "{\"error\":\"$3\"}"; }
+DOCS_BASE="https://mckcieply.github.io/Auth-Core/developers/errors/#"   # spec 0022, B1: every Auth-Core error body ends with docs_url
+err_body() { printf '{"error":"%s","docs_url":"%s%s"}' "$1" "$DOCS_BASE" "$1"; }
+expect_error() { expect_status "$1" "$2" "$(err_body "$3")"; }
 
 expect_no_store() { [[ "$(header cache-control)" == *no-store* ]] || fail "$1: no Cache-Control: no-store"; }
 
@@ -308,7 +310,7 @@ expect_eq "step 4: preview role" "$(val 'd["role"]')" "admin"
 call POST /auth/invites/preview "$tmp/admin-preview.json"
 expect_status "step 4: preview again (it does not use the token up)" 200
 call POST /auth/invites/accept "$tmp/admin-weak.json"
-expect_status "step 4: accept with a weak password" 400 '{"error":"weak_password","rules":["too_short","requires_upper","requires_digit"]}'
+expect_status "step 4: accept with a weak password" 400 '{"error":"weak_password","rules":["too_short","requires_upper","requires_digit"],"docs_url":"https://mckcieply.github.io/Auth-Core/developers/errors/#weak_password"}'
 call POST /auth/invites/accept "$tmp/admin-accept.json"
 expect_status "step 4: accept" 204 ""
 expect_no_store "step 4: accept"

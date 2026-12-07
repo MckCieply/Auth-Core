@@ -24,7 +24,7 @@ public sealed class RefreshOutageTests : SessionTestBase
     {
         var raw = await response.Content.ReadAsStringAsync();
         Assert.True(response.StatusCode == HttpStatusCode.ServiceUnavailable, $"Expected 503, got {(int)response.StatusCode}: {raw}");
-        Assert.Equal("""{"error":"temporarily_unavailable"}""", raw);
+        Assert.Equal(ErrorJson.Of("temporarily_unavailable"), raw);
         Assert.Equal(TimeSpan.FromSeconds(5), response.Headers.RetryAfter?.Delta);
         Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
         SecurityHeadersApi.AssertSecurityHeaders(response);
@@ -35,7 +35,7 @@ public sealed class RefreshOutageTests : SessionTestBase
     {
         var raw = await response.Content.ReadAsStringAsync();
         Assert.True(response.StatusCode == HttpStatusCode.InternalServerError, $"Expected 500, got {(int)response.StatusCode}: {raw}");
-        Assert.Equal("""{"error":"internal_error"}""", raw);
+        Assert.Equal(ErrorJson.Of("internal_error"), raw);
         SecurityHeadersApi.AssertSecurityHeaders(response);
         Assert.False(response.Headers.Contains("Set-Cookie"));
     }

@@ -18,6 +18,14 @@ export function formatDate(date, code) {
   return pattern.replace('{d}', () => String(day)).replace('{m}', () => months[month - 1]).replace('{y}', () => found[1]);
 }
 
+// a and b are "major.minor.patch"; negative when a is lower (0.10.0 is higher than 0.9.0).
+export function compareVersions(a, b) {
+  const left = a.split('.').map(Number);
+  const right = b.split('.').map(Number);
+  for (let index = 0; index < 3; index++) if (left[index] !== right[index]) return left[index] - right[index];
+  return 0;
+}
+
 // The server versions, in the order of the file (newest first).
 export function serverVersions(entries) {
   return entries.filter((entry) => entry.kind === 'server');

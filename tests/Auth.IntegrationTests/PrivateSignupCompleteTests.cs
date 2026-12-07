@@ -11,7 +11,7 @@ namespace Auth.IntegrationTests;
 public sealed class PrivateSignupCompleteTests : SignupTestBase
 {
     private const string Private = "ola@poczta.test";
-    private const string WeakRules = """{"error":"weak_password","rules":["too_short","requires_upper","requires_digit"]}""";
+    private static readonly string WeakRules = ErrorJson.WeakPassword("""["too_short","requires_upper","requires_digit"]""");
 
     public PrivateSignupCompleteTests(PostgresFixture postgres, KeyMaterialFixture keys)
         : base(postgres, keys)

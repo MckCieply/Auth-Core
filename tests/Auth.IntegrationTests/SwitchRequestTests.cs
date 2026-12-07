@@ -82,7 +82,7 @@ public sealed class SwitchRequestTests : TenancyTestBase
     {
         var raw = await response.Content.ReadAsStringAsync();
         Assert.True(response.StatusCode == HttpStatusCode.UnsupportedMediaType, $"Expected 415, got {(int)response.StatusCode}: {raw}");
-        Assert.Equal("""{"error":"unsupported_media_type"}""", raw);
+        Assert.Equal(ErrorJson.Of("unsupported_media_type"), raw);
         Assert.False(response.Headers.Contains("Set-Cookie"));
     }
 
@@ -285,7 +285,7 @@ public sealed class SwitchRequestTests : TenancyTestBase
                 {
                     var raw = await response.Content.ReadAsStringAsync();
                     Assert.True(response.StatusCode == HttpStatusCode.Unauthorized, $"{name}: expected 401, got {(int)response.StatusCode}: {raw}");
-                    Assert.Equal("""{"error":"invalid_grant"}""", raw);
+                    Assert.Equal(ErrorJson.Of("invalid_grant"), raw);
                     Assert.False(response.Headers.Contains("Set-Cookie"), name);
                     Assert.Equal(refresh.Content.Headers.ContentType, response.Content.Headers.ContentType);
                     Assert.Equal(LoginApi.HeaderNames(refresh), LoginApi.HeaderNames(response));
@@ -359,7 +359,7 @@ public sealed class SwitchRequestTests : TenancyTestBase
     {
         var raw = await response.Content.ReadAsStringAsync();
         Assert.True(response.StatusCode == HttpStatusCode.ServiceUnavailable, $"Expected 503, got {(int)response.StatusCode}: {raw}");
-        Assert.Equal("""{"error":"temporarily_unavailable"}""", raw);
+        Assert.Equal(ErrorJson.Of("temporarily_unavailable"), raw);
         Assert.Equal(TimeSpan.FromSeconds(5), response.Headers.RetryAfter?.Delta);
         Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
         SecurityHeadersApi.AssertSecurityHeaders(response);

@@ -109,8 +109,8 @@ public sealed class ProviderLinkTests(PostgresFixture postgres, KeyMaterialFixtu
 
         Assert.Equal(HttpStatusCode.Unauthorized, wrong.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, nobody.StatusCode);
-        Assert.Equal("""{"error":"invalid_credentials"}""", await wrong.Content.ReadAsStringAsync());
-        Assert.Equal("""{"error":"invalid_credentials"}""", await nobody.Content.ReadAsStringAsync());
+        Assert.Equal(ErrorJson.Of("invalid_credentials"), await wrong.Content.ReadAsStringAsync());
+        Assert.Equal(ErrorJson.Of("invalid_credentials"), await nobody.Content.ReadAsStringAsync());
         Assert.Equal(LoginApi.HeaderNames(wrong), LoginApi.HeaderNames(nobody));
         Assert.Equal(1, await AttemptsOfAsync("OLA@GMAIL.TEST"));
         Assert.Equal(1, await AttemptsOfAsync("NOBODY@GMAIL.TEST"));
@@ -134,8 +134,8 @@ public sealed class ProviderLinkTests(PostgresFixture postgres, KeyMaterialFixtu
         // The same answer as a wrong password: status, header names and body; and the attempt counts in the streak of the address.
         Assert.Equal(HttpStatusCode.Unauthorized, wrong.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        Assert.Equal("""{"error":"invalid_credentials"}""", await wrong.Content.ReadAsStringAsync());
-        Assert.Equal("""{"error":"invalid_credentials"}""", await response.Content.ReadAsStringAsync());
+        Assert.Equal(ErrorJson.Of("invalid_credentials"), await wrong.Content.ReadAsStringAsync());
+        Assert.Equal(ErrorJson.Of("invalid_credentials"), await response.Content.ReadAsStringAsync());
         Assert.Equal(LoginApi.HeaderNames(wrong), LoginApi.HeaderNames(response));
         Assert.Equal(1, await AttemptsOfAsync("OLA@GMAIL.TEST"));
         Assert.Equal(1, await AttemptsOfAsync("OTHER@GMAIL.TEST"));
@@ -199,7 +199,7 @@ public sealed class ProviderLinkTests(PostgresFixture postgres, KeyMaterialFixtu
         using var response = await ProviderApi.Link(Client, ticket, UserPassword);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        Assert.Equal("""{"error":"invalid_credentials"}""", await response.Content.ReadAsStringAsync());
+        Assert.Equal(ErrorJson.Of("invalid_credentials"), await response.Content.ReadAsStringAsync());
         Assert.Empty(await LoginsAsync());
         Assert.False(await InDbAsync(db => db.Users.Where(u => u.Id == user.Id).Select(u => u.EmailConfirmed).SingleAsync(TestContext.Current.CancellationToken)));
         Assert.Equal(1, await TicketCountAsync());
