@@ -3,6 +3,35 @@
 All notable changes to Auth-Core. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are those of the tags
 (`v0.6.0` for the service and its image; `python-v0.2.0` for the Python package in `clients/python/`).
 
+## Unreleased
+
+Docs an agent can read, errors that link the fix, and a development stack in one command
+([spec 0022](docs/superpowers/specs/0022-ai-readable-docs-and-dev-stack.md)).
+
+### Added
+
+- The site publishes `llms.txt`, `llms-full.txt` and a Markdown copy of every English page (`<page>.md`), and from 0.7.0 on the OpenAPI
+  document of each release at `openapi/<version>.json`; the word `latest` in place of the version gives the newest one.
+- Seven developer pages on the site under "Developers", published from the repository guides: the dev stack, Angular, Python (FastAPI),
+  the error codes, API keys, deploying on a server and the provider keys.
+- Every error answer of Auth-Core carries `docs_url`, the address of the error code's section on the new error page
+  [`docs/integration/errors.md`](docs/integration/errors.md). The other members of each body stay as they were. The token endpoints
+  carry it too. The provider callback's fragment codes do not.
+- `scripts/dev-stack.sh up` starts PostgreSQL, Auth-Core and the notes sample with an admin, a member, an unverified user, a second
+  company and an API key, and prints them ([`docs/integration/dev-stack.md`](docs/integration/dev-stack.md)).
+- `docs/api/openapi.json`, the committed OpenAPI document, and `scripts/openapi-snapshot.sh`, which rewrites it.
+
+### Changed
+
+- The development seeder runs only on a Development host with `Auth__DevSeed__Enabled=true`; `deploy/docker-compose.yml` sets it. It now
+  also seeds a member with the plain role and an unverified user. With seed values but no opt-in it seeds nothing and logs a warning.
+- The OpenAPI document's error schemas have the `docs_url` property.
+
+### Upgrading
+
+A host outside Development now refuses to start when any `Auth__DevSeed__*` value is set, `Auth__DevSeed__Enabled=false` included. The
+message names the key; remove it from the environment.
+
 ## 0.6.0 - 2026-12-06
 
 Company admins manage their own company's API keys ([spec 0021](docs/superpowers/specs/0021-api-keys-self-service.md)): a member who
