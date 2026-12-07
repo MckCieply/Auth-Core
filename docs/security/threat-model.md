@@ -104,7 +104,7 @@ Not applicable: R (the proxy is not where actions are recorded: Auth-Core's audi
 | E | Privilege through the container | Non-root user, read-only root file system, no capabilities, no privilege gain (`docker-compose.prod.yml`, proven by `scripts/e2e-prod.sh` step 2); the bind mounts do not create a missing host path, so a wrong path stops the start instead of leaving the service on the built-in manifest or without keys; the SMTP credentials must be present in `.env` (blank means a relay without authentication, not a forgotten value) | |
 | I | `docs_url` tells an attacker more | The value depends only on the code already in the body; same for every caller | |
 | I | The public OpenAPI file shows the whole API | The same document is already served in every environment at `/auth/openapi/v1.json` (`OpenApiSetup.DocumentPath`) | |
-| T | A published guide's link sends readers elsewhere | Links are rewritten only to the site or to this repository's `blob/main`; a missing target fails the build (criterion 4) | |
+| T | A published guide's link sends readers elsewhere | Relative links are rewritten only to the site, `blob/main` or `tree/main`, and a target outside the repository or a missing one fails the build (criterion 4). Absolute links are kept as the guide's author wrote them | |
 
 ## PostgreSQL
 
