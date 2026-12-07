@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { HOOKS_SOURCE, REPO, linkOut, makeProject, runNode } from './support/testkit.mjs';
@@ -105,7 +105,7 @@ test('a configuration that is not JSON is left alone, exit 1, and the other tool
   const result = await install(p);
   assert.equal(result.code, 1);
   assert.equal(readFileSync(p.path('.cursor/hooks.json'), 'utf8'), '{ "version": 1, ');
-  assert.ok(lines(result).some((line) => line.startsWith('cursor: .cursor/hooks.json is not valid JSON')));
+  assert.ok(lines(result).some((line) => line.startsWith('cursor: .cursor/hooks.json is not valid JSON; left alone')));
   assert.ok(existsSync(p.path('.codex/hooks.json')));
 });
 
@@ -332,7 +332,7 @@ test('a configuration, AGENTS.md or CLAUDE.md that cannot be read is skipped wit
   mkdirSync(config.path('.cursor/hooks.json'), { recursive: true });
   const a = await install(config);
   assert.equal(a.code, 1);
-  assert.ok(lines(a).some((line) => line.startsWith('cursor: .cursor/hooks.json is not valid JSON, cannot be read')), a.stdout);
+  assert.ok(lines(a).some((line) => line.startsWith('cursor: .cursor/hooks.json cannot be read; left alone')), a.stdout);
   assert.ok(existsSync(config.path('.codex/hooks.json')));
   const agents = await makeProject();
   mkdirSync(agents.path('AGENTS.md'));
@@ -354,7 +354,7 @@ test('a hooks.<event> that is not an array leaves the configuration alone (T6-M8
   const result = await install(p);
   assert.equal(result.code, 1);
   assert.equal(readFileSync(p.path('.claude/settings.json'), 'utf8'), text);
-  assert.ok(lines(result).some((line) => line.startsWith('claude: .claude/settings.json is not valid JSON')), result.stdout);
+  assert.ok(lines(result).some((line) => line.startsWith('claude: .claude/settings.json has a hooks entry of another shape; left alone')), result.stdout);
 });
 
 test('claude in a folder with a space, or with % or ! in its name, on Windows (T6-M8)', async () => {
@@ -423,4 +423,16 @@ test('--manifest: a leading - or a trailing / is refused; ./ is stripped and // 
   const result = await runNode(INSTALLER, ['--project', p.root, '--server-version', '0.7.0', '--manifest', './auth.yaml', '--manifest', 'auth.yaml', '--manifest', 'a//b.yaml'], { env: env(), cwd: p.root });
   assert.equal(result.code, 0, result.stderr);
   assert.deepEqual(json(p, '.auth-core/kit.json').manifests, ['auth.yaml', 'a/b.yaml']);
+});
+
+// ---- Fix round 2 (T6-R1) ----
+
+test('the installer runs when started through a symlinked or junctioned skill folder (T6-R1)', async () => {
+  const link = join(mkdtempSync(join(tmpdir(), 'auth-core-skilllink-')), 'auth-core-setup');
+  symlinkSync(join(REPO, 'skills', 'auth-core-setup'), link, 'junction');
+  const p = await makeProject();
+  const result = await runNode(join(link, 'scripts', 'install-hooks.mjs'), ['--project', p.root, '--server-version', '0.7.0', '--manifest', 'auth.yaml'], { env: env(), cwd: p.root });
+  assert.equal(result.code, 0, result.stderr);
+  for (const rel of ['.auth-core/kit.json', '.claude/settings.json', '.codex/hooks.json', 'AGENTS.md']) assert.ok(existsSync(p.path(rel)), rel);
+  assert.ok(lines(result).at(-1).startsWith('hooks self-test: ok'), result.stdout);
 });

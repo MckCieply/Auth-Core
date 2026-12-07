@@ -4,10 +4,10 @@
 // fixed string "claude --version" through cmd.exe on Windows when claude is an npm shim (M4).
 //   node install-hooks.mjs --project <root> --server-version <v> [--manifest <path>]... [--claude-hook-form exec|shell] [--claude-md add]
 // Exit 0: done. 1: a file it must not overwrite blocked part of it. 2: wrong arguments, checked before anything is written.
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { CONFIG_FILES, TOOLS } from './hooks/hook-io.mjs';
 import { BACKSLASH, IMAGE_RULE, realpathNearest, resolveInside, selfTest } from './hooks/project.mjs';
@@ -268,20 +268,20 @@ function merge(existing, wanted) {
   return merged;
 }
 
-/** Merges one tool's configuration; false when the file is left alone, 'outside' when a link leads it out of the project. */
+/** Merges one tool's configuration; a string (the cause) when the file is left alone, 'outside' when a link leads it out of the project. */
 function mergeConfig(root, tool, wanted, put) {
   const rel = CONFIG_FILES[tool];
   const file = join(root, ...rel.split('/'));
   if (resolveInside(root, file, root) === null) return 'outside';
   if (!existsSync(file)) return put(root, rel, JSON.stringify(wanted, null, 2) + '\n');
   let text;
-  try { text = readFileSync(file, 'utf8'); } catch { return false; }
+  try { text = readFileSync(file, 'utf8'); } catch { return 'cannot be read'; }
   const bom = text.charCodeAt(0) === 0xFEFF ? text[0] : '';
   text = text.slice(bom.length);
   let existing;
-  try { existing = JSON.parse(text); } catch { return false; }
+  try { existing = JSON.parse(text); } catch { return 'is not valid JSON'; }
   const merged = merge(existing, wanted);
-  if (merged === null) return false;
+  if (merged === null) return 'has a hooks entry of another shape';
   if (JSON.stringify(merged) === JSON.stringify(existing)) return true;
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
   const indent = /\n([ \t]+)\S/.exec(text)?.[1] ?? '  ';
@@ -406,7 +406,7 @@ async function install(argv) {
       tools.push(`${tool}: ${CONFIG_FILES[tool]} leads out of the project through a link; left alone, so ${tool} runs no Auth-Core hooks. Replace the link with a folder and run the setup again.`);
     } else {
       blocked = true;
-      tools.push(`${tool}: ${CONFIG_FILES[tool]} is not valid JSON, cannot be read, or has a hooks entry of another shape; left alone, so ${tool} runs no Auth-Core hooks. Fix the file and run the setup again.`);
+      tools.push(`${tool}: ${CONFIG_FILES[tool]} ${merged}; left alone, so ${tool} runs no Auth-Core hooks. Fix the file and run the setup again.`);
     }
   }
 
@@ -435,8 +435,18 @@ async function install(argv) {
   return blocked ? 1 : 0;
 }
 
-// Run only as the entry point, so a test can import onPath (T6-I1).
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+// Run only as the entry point, so a test can import onPath (T6-I1). Real paths are compared: Node resolves the main module
+// through links, so a skill folder that is a symlink or a junction has a different argv[1] than import.meta.url (T6-R1).
+function isEntryPoint() {
+  if (!process.argv[1]) return false;
+  try {
+    return same(realpathSync(fileURLToPath(import.meta.url)), realpathSync(resolve(process.argv[1])));
+  } catch {
+    return false;
+  }
+}
+
+if (isEntryPoint()) {
   install(process.argv.slice(2)).then(
     (code) => { process.exitCode = code; },
     (error) => { process.stderr.write(`install-hooks: failed (${error?.code ?? error?.name ?? 'Error'})\n`); process.exitCode = 1; },
