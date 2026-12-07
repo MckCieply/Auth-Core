@@ -34,7 +34,7 @@ public static class ManifestFile
             await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, useAsync: true);
             if (!stream.CanSeek)
             {
-                return new ManifestFileResult(null, "the file does not exist", ManifestReadFailure.Unreadable);
+                return new ManifestFileResult(null, "the path is not a regular file", ManifestReadFailure.Unreadable);
             }
 
             var buffer = new byte[ManifestParser.MaxBytes + 1];
@@ -55,7 +55,9 @@ public static class ManifestFile
                 return new ManifestFileResult(null, $"the file is larger than {ManifestParser.MaxBytes} bytes", ManifestReadFailure.Invalid);
             }
 
-            var parsed = ManifestParser.Parse(Encoding.UTF8.GetString(buffer, 0, length));
+            // File.ReadAllTextAsync dropped a UTF-8 byte order mark; reading bytes keeps it, so it is skipped here.
+            var start = length >= 3 && buffer[0] == 0xEF && buffer[1] == 0xBB && buffer[2] == 0xBF ? 3 : 0;
+            var parsed = ManifestParser.Parse(Encoding.UTF8.GetString(buffer, start, length - start));
             return parsed.Manifest is { } manifest
                 ? new ManifestFileResult(manifest, null, ManifestReadFailure.None)
                 : new ManifestFileResult(null, parsed.Error ?? "the manifest is not valid", ManifestReadFailure.Invalid);
