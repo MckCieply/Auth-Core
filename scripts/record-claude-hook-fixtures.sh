@@ -61,8 +61,9 @@ git_clean() {
 # short <folder>: the 8.3 form of a folder on Windows, or nothing.
 short() { if command -v cygpath > /dev/null 2>&1; then cygpath -d "$1" 2> /dev/null || true; fi; }
 
-if ! VERSION="$(clean claude --version 2>&1)"; then
-  echo "FAIL claude --version: the command failed ($(printf '%s' "$VERSION" | head -n 1 | cut -c1-120))" >&2
+# The version is the first line of standard output only; a warning on standard error must never become the recorded version.
+if ! VERSION="$(clean claude --version 2> "$WORK/version.err")"; then
+  echo "FAIL claude --version: the command failed ($(head -n 1 "$WORK/version.err" | cut -c1-120))" >&2
   exit 1
 fi
 VERSION="${VERSION%%$'\n'*}"

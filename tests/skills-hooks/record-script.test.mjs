@@ -27,6 +27,7 @@ const STUB = `#!/usr/bin/env bash
 here="$(cd "$(dirname "$0")" && pwd)"
 mode="$(cat "$here/mode")"
 if [ "\${1:-}" = --version ]; then
+  if [ "$mode" = versionwarn ]; then echo "warning: update available" >&2; fi
   if [ "$mode" = versionfail ]; then echo "stub: cannot start" >&2; exit 1; fi
   env | cut -d= -f1 | sort > "$here/names-version"
   echo "9.9.9 (Claude Code stub)"
@@ -172,6 +173,16 @@ test('claude --version failing stops the script with a FAIL line that names the 
     assert.match(result.stderr, /FAIL claude --version: the command failed \(stub: cannot start\)/);
     assert.ok(!existsSync(join(ws.fixtures, 'RECORDED.json')));
     removeKept(result.stderr);
+  } finally { ws.done(); }
+});
+
+test('a warning on standard error before the version is not taken for the version', options, () => {
+  const ws = workspace('versionwarn');
+  try {
+    const result = script(ws, [], environment(ws, { ANTHROPIC_API_KEY: FAKE }));
+    assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+    assert.equal(result.stdout.trim().split(/\r?\n/).at(-1), 'RECORDED with Claude Code 9.9.9 (Claude Code stub)');
+    assert.equal(JSON.parse(readFileSync(join(ws.fixtures, 'RECORDED.json'), 'utf8')).version, '9.9.9 (Claude Code stub)');
   } finally { ws.done(); }
 });
 
