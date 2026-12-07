@@ -298,10 +298,39 @@ test('a Dockerfile ENV line with spaces around "=" or a quoted value', () => {
 
 test('each clear-reference form passes inside a longer value', () => {
   for (const value of ['pre-${VAR}-post', 'a{{x}}b-long', 'abc%X%def123', '$VAR/extra-long', 'prefix-xxx-suffix', 'ab-todo-cd9',
-    'ab-redacted-9', 'q9-your_name', 'q9-your-name', 'use secret manager 9', 'k9' + 'placeholder' + 'Z', 'k9' + 'changeme' + 'Zq', 'k9' + 'change-me' + 'Zq',
+    'ab-redacted-9', 'q9-your_name', 'q9-your-name', 'use secret manager 9', 'k9-' + 'placeholder' + '-Z', 'k9.' + 'changeme' + '.Zq', 'k9-' + 'change-me' + '-Zq',
     'pre<x>post9', 'k3Jd-example-Zq']) {
     assert.equal(isPlaceholder(value), false, value);
     assert.equal(isClearReference(value), true, value);
     assert.deepEqual(detectors(`A_PASSWORD=${value}\n`, '.env.example'), [], value);
+  }
+});
+
+const CLEAR_PASS = ['see the vault', 'read from the env var', 'your_password_here', 'xxxx-xxxx', 'changeme123', 'EXAMPLE_KEY',
+  'todo: set me', 'stored in the secret manager', '<one real token>', '${DB_PASSWORD}', 'example2', 'change-me-now', 'Change_Me9',
+  'use/the/vault', 'XXX'];
+const CLEAR_REFUSE = ['Kq4xXx4gtfcO7%', 'aTodo9QzLm2!', 'vaultK3y9xQ!pz', 'myexamplePa55w0rd', 'correct horse battery staple',
+  'k9placeholderZ', 'k9changemeZq', 'k9change-meZq', 'Qz-xx-Lm29!', 'Kq9-your', 'secretmanagerK9!', 'env-varK9x2!', 'xxyxx-Kq9!'];
+
+test('a clear word counts only as a whole token of the value (P2)', () => {
+  for (const value of CLEAR_PASS) assert.equal(isClearReference(value), true, value);
+  for (const value of CLEAR_REFUSE) assert.equal(isClearReference(value), false, value);
+});
+
+test('a value under a secret name is passed or reported by the same whole-token rule (P2)', () => {
+  for (const value of CLEAR_PASS) assert.deepEqual(detectors(`A_PASSWORD=${value}
+`, '.env.example'), [], value);
+  for (const value of CLEAR_REFUSE) {
+    if (isPlaceholder(value)) continue;
+    assert.deepEqual(detectors(`A_PASSWORD=${value}
+`, '.env.example'), ['assigned secret'], value);
+  }
+});
+
+test('20000 generated passwords are all reported on a settings line (P2)', () => {
+  for (let i = 0; i < 20000; i += 1) {
+    const value = secretShaped('password');
+    assert.deepEqual(detectors(`A_PASSWORD=${value}
+`, '.env.example'), ['assigned secret'], value);
   }
 });

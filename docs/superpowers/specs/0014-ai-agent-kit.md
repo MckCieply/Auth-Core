@@ -784,8 +784,13 @@ matcher is a regular expression on the tool type, `Write` for file writes; `time
    **Clear references and placeholders under a secret name** (review 2, F16; orchestrator ruling). Besides the
    placeholder rule below, a value under a secret name (the `assigned secret` detector), with its quotes taken off,
    passes only when it is clearly a reference or a placeholder: it contains `<...>`, `${...}`, `{{...}}` or `%NAME%`,
-   starts with `$`, or contains, in any case, one of `example`, `placeholder`, `changeme`, `change-me`, `your-`,
-   `your_`, `todo`, `xxx`, `redacted`, `vault`, `secret manager` or `env var`. There is no exception for prose. In a file
+   starts with `$`, or holds one of the clear words below as a whole token (P2, orchestrator ruling, review in
+   the morning). The value is cut into tokens at every run of `-`, `_`, `.`, `/`, `:` or a space. A token matches a word
+   in any case and may end in digits, so `changeme123` and `EXAMPLE_KEY` match. The words are `example`, `placeholder`,
+   `changeme`, `todo`, `redacted` and `vault`; the pairs `change me`, `secret manager` and `env var` (two tokens in a
+   row); `your`, when at least one more token follows it; and `xxx`, a token made only of three or more `x`. A word
+   inside a longer token does not count: `your_password_here` passes, `Kq4xXx4gtfcO7%` and `myexamplePa55w0rd` are
+   refused. There is no exception for prose. In a file
    of settings every other value under a secret name is refused: `password: "see the vault"` passes (it names the vault),
    `password: "correct horse battery staple"` is refused, and the agent then writes a reference to the environment. In
    other files the shape rule above still decides after this list, so the labels of an interface pass

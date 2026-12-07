@@ -7,6 +7,7 @@ import { copyFileSync, linkSync, mkdirSync, mkdtempSync, readdirSync, symlinkSyn
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CLEAR_WORDS } from '../../../skills/auth-core-setup/scripts/hooks/secrets.mjs';
 
 export const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 export const HOOKS_SOURCE = join(REPO, 'skills', 'auth-core-setup', 'scripts', 'hooks');
@@ -26,8 +27,25 @@ function withClasses(make) {
   }
 }
 
+const CLEAR_SUBSTRINGS = CLEAR_WORDS.map((word) => word.replaceAll(' ', ''));
+
+function holdsClearWord(value) {
+  const lower = value.toLowerCase();
+  return CLEAR_SUBSTRINGS.some((word) => lower.includes(word));
+}
+
 /** A value of the shape a detector looks for, made now. Literals are split so that no file holds a whole one. */
 export function secretShaped(kind) {
+  // Random kinds are drawn again until they hold no clear word in any case, so a detector test never meets a value that
+  // the clear-reference rule lets pass.
+  for (;;) {
+    const value = drawSecretShaped(kind);
+    if (kind !== 'password' && kind !== 'base64x48' && kind !== 'microsoft' && kind !== 'google') return value;
+    if (!holdsClearWord(value)) return value;
+  }
+}
+
+function drawSecretShaped(kind) {
   switch (kind) {
     case 'apiKey': return 'authcore' + '_' + pick(LOWER + '0123456789', 16) + '_' + withClasses(() => pick(ALNUM, 43));
     case 'apiKeyRepeated': return 'authcore' + '_' + pick(LOWER, 16) + '_' + 'A'.repeat(43);

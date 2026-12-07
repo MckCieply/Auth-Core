@@ -24,8 +24,11 @@ const GITHUB_VALUE = /^[0-9a-f]{40}$/;
 const SECRET_WORDS = ['password', 'passwd', 'pwd', 'secret', 'privatekey', 'apikey'];
 const PLACEHOLDER_WORDS = new Set(['change', 'changeme', 'me', 'placeholder', 'example', 'your', 'replace', 'set', 'in', 'todo',
   'here', 'secret', 'password', 'value', 'env', 'dev', 'test', 'local', 'dummy', 'fake', 'sample']);
-const CLEAR_WORDS = ['example', 'placeholder', 'changeme', 'change-me', 'your-', 'your_', 'todo', 'xxx', 'redacted', 'vault',
+// Whole tokens of a value, never substrings. A space inside an entry means two tokens in a row. 'your' needs one more token
+// after it, and 'xxx' stands for a token made only of three or more x.
+export const CLEAR_WORDS = ['example', 'placeholder', 'changeme', 'change me', 'your', 'todo', 'xxx', 'redacted', 'vault',
   'secret manager', 'env var'];
+const CLEAR_TOKEN_SPLIT = /[-_./: ]+/;
 const TEST_SEGMENTS = new Set(['test', 'tests', '__tests__', 'e2e', 'spec', 'fixtures']);
 const SETTINGS_ENDINGS = /\.(?:ya?ml|ini|cfg|conf|properties|toml|sh|bash|ps1)$/;
 
@@ -76,10 +79,28 @@ export function isPlaceholder(value) {
   });
 }
 
+function tokenMatches(token, word) {
+  if (word === 'xxx') return /^[xX]{3,}$/.test(token);
+  const lower = token.toLowerCase();
+  return lower === word || (lower.startsWith(word) && /^[0-9]+$/.test(lower.slice(word.length)));
+}
+
+function hasClearWord(value) {
+  const tokens = value.split(CLEAR_TOKEN_SPLIT).filter((token) => token.length > 0);
+  return CLEAR_WORDS.some((entry) => {
+    const words = entry.split(' ');
+    for (let i = 0; i + words.length <= tokens.length; i += 1) {
+      if (!words.every((word, k) => (k === words.length - 1 ? tokenMatches(tokens[i + k], word)
+        : tokens[i + k].toLowerCase() === word))) continue;
+      if (entry !== 'your' || i + 1 < tokens.length) return true;
+    }
+    return false;
+  });
+}
+
 export function isClearReference(value) {
-  const lower = value.toLowerCase();
   return /<[^<>]+>/.test(value) || /\$\{[^{}]*\}/.test(value) || /\{\{[^{}]*\}\}/.test(value)
-    || /%[A-Za-z_][A-Za-z0-9_]*%/.test(value) || value.startsWith('$') || CLEAR_WORDS.some((word) => lower.includes(word));
+    || /%[A-Za-z_][A-Za-z0-9_]*%/.test(value) || value.startsWith('$') || hasClearWord(value);
 }
 
 export function hasSecretShape(value) {

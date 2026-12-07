@@ -70,4 +70,6 @@ docs/superpowers/plans/0022-ai-readable-docs-and-dev-stack.md:generic-api-key:32
 # 0014 spec: 1503 is the line in the history (commit f0b64ce), 1506 the same line in the working tree.
 docs/superpowers/specs/0014-ai-agent-kit.md:generic-api-key:1503
 docs/superpowers/specs/0014-ai-agent-kit.md:generic-api-key:1506
+# 0014 spec after the P2 edit (whole-token clear words, +5 lines): the same line is now 1511 in the working tree.
+docs/superpowers/specs/0014-ai-agent-kit.md:generic-api-key:1511
 docs/superpowers/plans/0014-acceptance-map.md:generic-api-key:49
