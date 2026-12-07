@@ -96,6 +96,8 @@ public sealed class ErrorBodyTests(PostgresFixture postgres, KeyMaterialFixture 
         Assert.Equal(["error", "retry_after_seconds", "docs_url"], body.Select(p => p.Key).ToList());
         Assert.Equal("too_many_attempts", (string?)body["error"]);
         Assert.Equal("42", http.Response.Headers.RetryAfter.ToString());
+        Assert.Equal("no-store", http.Response.Headers.CacheControl.ToString());
+        Assert.Equal("no-cache", http.Response.Headers.Pragma.ToString());
         Assert.Equal(42, (int?)body["retry_after_seconds"]);
         Assert.Equal(ErrorCatalog.DocsUrl("too_many_attempts"), (string?)body["docs_url"]);
     }

@@ -7,7 +7,7 @@ namespace Auth.Server.Api;
 
 /// <summary>
 /// A request body declared <c>application/json</c> with a <c>charset</c> other than <c>utf-8</c> (any case) is
-/// <c>415 {"error":"unsupported_media_type"}</c>: every reader of a JSON body in this service reads UTF-8 (spec 0008 → Fixes). It
+/// <c>415 {"error":"unsupported_media_type","docs_url":"&lt;address&gt;"}</c>: every reader of a JSON body in this service reads UTF-8 (spec 0008 → Fixes). It
 /// covers <c>POST</c>, <c>PUT</c>, <c>PATCH</c> and <c>DELETE</c> under <c>/auth/</c> other than refresh and logout, which read no
 /// body, and it runs before authentication so that it also covers login, which OpenIddict answers inside it. A missing charset means
 /// UTF-8, as before; a content type that is not JSON is the handler's own <c>400</c>.
