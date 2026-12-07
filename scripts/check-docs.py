@@ -17,8 +17,9 @@ What it checks in each document:
      test method name (`.Some_method`) is checked against the class named last on the same line;
   5. every setting or variable that looks like one: `AUTH_...` and `POSTGRES_...` are in deploy/.env.prod.example or
      deploy/docker-compose.prod.yml, and `Auth:Section:Key` ends in a name that appears in a .cs file under src/.
-     `AUTH_DEV_SEED_...` names are development only: exempt here, and the production files must not hold them
-     (spec 0022);
+     `AUTH_DEV_SEED_...` names are development only: exempt here when .env.example or deploy/docker-compose.yml
+     defines them, and no file but the dev compose may hold them, in either spelling (`AUTH_DEV_SEED_` or `Auth__DevSeed__`;
+     spec 0022);
   6. no emoji or pictograph.
 
 Every file and path is looked up in the list of files that git knows (tracked and untracked, `git ls-files -co --exclude-standard`),
@@ -56,28 +57,38 @@ SKIPPED_SPAN = re.compile(r"[\s*<>{}=$()|,:\\]")
 EMOJI = re.compile("[\U00002600-\U000027BF" "\U00002B00-\U00002BFF" "\U0001F000-\U0001FAFF]")
 
 
-PRODUCTION_FILES = ("deploy/.env.prod.example", "deploy/docker-compose.prod.yml")
+DEV_COMPOSE = "deploy/docker-compose.yml"
+SEED_NAME = re.compile(r"AUTH_DEV_SEED_[A-Z0-9_]+|Auth__DevSeed__[A-Za-z0-9_]+")
+
+
+def is_shipped_config(name):
+    """Every file that must not name the seed: .env.prod.*, the manifests (auth.yaml) and every compose file but the dev one."""
+    base = posixpath.basename(name)
+    if name == DEV_COMPOSE:
+        return False
+    return base.startswith(".env.prod") or base in ("auth.yaml", "auth.yml") or (base.endswith((".yml", ".yaml")) and "compose" in base)
 
 
 def check_config(texts):
-    """The production files must not name an AUTH_DEV_SEED_* variable (spec 0022, G5). `texts` maps a file name to its text."""
+    """No file but the dev compose names a seed variable, in either spelling (spec 0022, G5). `texts` maps a file name to its text."""
     return [
         f"{name}: names {variable}, a development-only variable"
         for name, text in sorted(texts.items())
-        if name in PRODUCTION_FILES
-        for variable in sorted(set(re.findall(r"AUTH_DEV_SEED_[A-Z0-9_]+", text)))
+        if is_shipped_config(name)
+        for variable in sorted(set(SEED_NAME.findall(text)))
     ]
 
 
 class Repo:
     """What the checks look things up in: the files git knows, the test sources, the configuration and the server sources."""
 
-    def __init__(self, files, sources, config_text, server_text, config_texts=None):
+    def __init__(self, files, sources, config_text, server_text, config_texts=None, dev_seed_names=None):
         self.files = set(files)
         self.test_sources = {name: text for name, text in sources.items() if name.startswith("tests/") and name.endswith(".cs")}
         self.config_text = config_text
         self.server_text = server_text
         self.config_texts = config_texts or {}
+        self.dev_seed_names = dev_seed_names or set()
 
     def has(self, relative):
         """A file of the repository, or a directory that holds one: the exact spelling, case included."""
@@ -114,6 +125,8 @@ def check_text(repo, name, text):
         for span in re.findall(r"`([^`\n]+)`", line):
             span = span.strip()
             if DEV_SEED_VARIABLE.match(span):
+                if span not in repo.dev_seed_names:
+                    problems.append(f"{name}:{number}: the variable {span} is in neither .env.example nor deploy/docker-compose.yml")
                 continue
             if VARIABLE.match(span):
                 if span not in repo.config_text:
@@ -165,8 +178,10 @@ def load_repo(root):
     sources = {name: read(name) for name in files if name.startswith("tests/") and name.endswith(".cs")}
     config_text = "\n".join(read(name) for name in CONFIG_FILES if name in files)
     server_text = "\n".join(read(name) for name in files if name.startswith("src/") and name.endswith(".cs"))
-    config_texts = {name: read(name) for name in CONFIG_FILES if name in files}
-    return Repo(files, sources, config_text, server_text, config_texts)
+    # Every file that must not name the seed, read from the files git knows (compose files, manifests, .env.prod.*).
+    config_texts = {name: read(name) for name in sorted(files) if is_shipped_config(name)}
+    dev_text = "\n".join(read(name) for name in (".env.example", DEV_COMPOSE) if name in files)
+    return Repo(files, sources, config_text, server_text, config_texts, set(re.findall(r"AUTH_DEV_SEED_[A-Z0-9_]+", dev_text)))
 
 
 def self_test():
@@ -182,6 +197,7 @@ def self_test():
         },
         config_text="AUTH_PORT=8080\nPOSTGRES_PASSWORD=x\n",
         server_text='public const string KnownProxiesKey = "Auth:Proxy:KnownProxies";',
+        dev_seed_names={"AUTH_DEV_SEED_MEMBER_EMAIL"},
     )
     cases = [
         # (rule, text, number of problems expected)
@@ -219,6 +235,14 @@ def self_test():
     # spec 0022: AUTH_DEV_SEED_* names are development only: exempt from rule 5, refused in the production files
     if check_text(repo, "docs/x.md", "`AUTH_DEV_SEED_MEMBER_EMAIL`"):
         failures.append("self-test dev seed exemption: an AUTH_DEV_SEED_* name in a document must not need the production files")
+    if len(check_text(repo, "docs/x.md", "`AUTH_DEV_SEED_MEMBR_EMAIL`")) != 1:
+        failures.append("self-test dev seed exemption: an AUTH_DEV_SEED_* name no dev file defines must be one problem")
+    for shipped_name in ("deploy/auth.yaml", "samples/notes-web/compose.yml", "tests/Auth.FakeOidc/compose.yml"):
+        for text in ("AUTH_DEV_SEED_EMAIL: x", "Auth__DevSeed__Enabled: true"):
+            if len(check_config({shipped_name: text})) != 1:
+                failures.append(f"self-test dev seed in {shipped_name}: {text} must be one problem")
+    if check_config({"deploy/docker-compose.yml": "Auth__DevSeed__Enabled: true"}):
+        failures.append("self-test dev seed in the dev compose: the dev compose may hold it")
     if len(check_config({"deploy/.env.prod.example": "AUTH_DEV_SEED_EMAIL=x\n"})) != 1:
         failures.append("self-test dev seed in production: AUTH_DEV_SEED_EMAIL in deploy/.env.prod.example must be one problem")
     if check_config({"deploy/.env.prod.example": "AUTH_PORT=8080\n", "deploy/docker-compose.prod.yml": "image: x\n"}):

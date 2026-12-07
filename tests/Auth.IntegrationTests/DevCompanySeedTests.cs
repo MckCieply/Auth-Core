@@ -415,4 +415,17 @@ public sealed class DevCompanySeedTests(PostgresFixture postgres, KeyMaterialFix
 
         Assert.Equal(("Development", "user"), await MembershipOfAsync(host, MemberEmail));
     }
+
+    [Fact]
+    public async Task Member_keys_without_the_opt_in_seed_nothing()
+    {
+        await using var host = Factory(UniqueDatabase())
+            .WithSetting(DevSeedSettings.EnabledKey, "false")
+            .WithSetting(DevSeedSettings.MemberEmailKey, MemberEmail)
+            .WithSetting(DevSeedSettings.MemberPasswordKey, MemberPassword);
+        _ = host.CreateClient();
+
+        Assert.Null(await MembershipOfAsync(host, MemberEmail));
+        Assert.Equal(0, await InDbAsync(host, db => db.Users.CountAsync(TestContext.Current.CancellationToken)));
+    }
 }

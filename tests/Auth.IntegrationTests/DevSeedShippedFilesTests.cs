@@ -72,6 +72,11 @@ public sealed class DevSeedShippedFilesTests
     [InlineData("deploy/docker-compose.prod.yml")]
     [InlineData("deploy/.env.prod.example")]
     [InlineData("scripts/prod-test.compose.yml")]
+    [InlineData("deploy/auth.yaml")]
+    [InlineData("samples/notes-api/auth.yaml")]
+    [InlineData("samples/notes-api/compose.yml")]
+    [InlineData("samples/notes-web/compose.yml")]
+    [InlineData("tests/Auth.FakeOidc/compose.yml")]
     public void A_production_file_names_no_seed_key(string relative)
     {
         var text = File.ReadAllText(RepositoryFile(relative));
@@ -92,6 +97,8 @@ public sealed class DevSeedShippedFilesTests
         Assert.Contains("ASPNETCORE_ENVIRONMENT: Development", block);
         Assert.Contains("Auth__DevSeed__Enabled: \"true\"", block);
         Assert.Single(lines, l => l.Contains("Auth__DevSeed__Enabled", StringComparison.Ordinal));
+        Assert.Contains("Auth__DevSeed__MemberEmail: ${AUTH_DEV_SEED_MEMBER_EMAIL:-}", block);
+        Assert.Contains("Auth__DevSeed__MemberPassword: ${AUTH_DEV_SEED_MEMBER_PASSWORD:-}", block);
     }
 
     [Fact]
