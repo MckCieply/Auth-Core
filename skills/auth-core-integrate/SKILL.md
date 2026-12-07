@@ -1,0 +1,70 @@
+---
+name: auth-core-integrate
+description: >-
+  Connects a product's backend and frontend to Auth-Core: token checks and permissions in FastAPI, sign-in, the session and
+  the mail-link screens in Angular, several companies, API keys for programs, and a smoke test against the development
+  stack. Use when the user wants to add sign-in to the app, protect endpoints, show a company picker, accept API keys, or
+  connect another stack to Auth-Core.
+license: MIT
+compatibility: Auth-Core server 0.7.0. The official paths are FastAPI and Angular; other stacks are best effort.
+metadata:
+  auth-core-version: "0.7.0"
+---
+
+# Auth-Core integration
+
+This skill connects the product's backend and frontend to Auth-Core, from the guides and samples at the skill's tag. Run
+`auth-core-setup` first: it writes the manifest this skill reads.
+
+## Before you start
+
+1. This skill's version is its `metadata.auth-core-version`: 0.7.0.
+2. Find the project's server version, in this order; stop at the first that gives one:
+   - `server_version` in `.auth-core/kit.json`;
+   - `AUTH_CORE_VERSION` in a file of the project named `auth-core*.env.example` (never read `.env`: it holds secrets);
+   - the tag of an `image: ghcr.io/mckcieply/auth-core:<tag>` line in a compose file of the project. A tag written with
+     `${AUTH_CORE_VERSION:-<v>}` means `<v>`, the default after `:-`; without a default it means `AUTH_CORE_VERSION` of the
+     second source;
+   - the version the developer stated in the request;
+   - else ask the developer which version they run; this skill's version is the default.
+3. Compare them. Drop a leading `v` from each. A version is three numbers, `MAJOR.MINOR.PATCH`, with an optional suffix after a
+   hyphen (`0.7.0-rc.1`).
+   - The same text: go on.
+   - Two different versions: say in one sentence which two differ, give the install command of the server's version
+     (`npx skills add https://github.com/MckCieply/Auth-Core/tree/v<server version>/skills`), and ask whether to go on anyway.
+   - A server older than 0.7.0 (the three numbers compared one by one, the suffix ignored): say that it has no skills of its
+     own version and that the manifest check cannot run against it, and ask whether to go on.
+   - Text that is not a version (`latest`, `main`, a digest, a local tag, an unresolved `${...}`): say that you cannot
+     compare it and ask whether to go on.
+
+MCP authorization (AI agents signing in to the product on a person's behalf) is not covered by this version of the skills; a later skill update covers it.
+
+## Steps
+
+1. **Read the manifest** (the paths in `manifests` of `.auth-core/kit.json`, else `auth.yaml`). Note: self-service sign-up
+   (company or private), `org_creation`, `providers`, `api_keys`. Without a manifest, run `auth-core-setup` first.
+2. **Find the stack.** FastAPI: `fastapi` in `pyproject.toml` or a `requirements*.txt`. Angular: an `angular.json`. Anything
+   else: read [other stacks](references/other-stacks.md) and say its first sentence before you change a file.
+3. **Backend**, for FastAPI: follow [FastAPI](references/fastapi.md).
+4. **Frontend**, for Angular: follow [Angular](references/angular.md).
+5. **Several companies**, always (any account may be invited into a second company): follow
+   [several companies](references/companies.md).
+6. **API keys**, only when the manifest says `api_keys: enabled: true`: follow [API keys](references/api-keys.md). Ask which
+   routes are program routes; no other route takes a key.
+7. **Errors**: follow [errors and documentation](references/errors-and-docs.md). When you meet an Auth-Core error while you
+   work, read its section before you change code.
+8. **The smoke test**: write it from [the smoke test](references/smoke-test.md).
+9. **Test against the development stack**: follow [the development stack](references/dev-stack.md). Ask before you start
+   containers.
+10. **End** with the list of the files you wrote or changed, one line each, and the commands that run the product's tests and
+    the smoke test.
+
+## Never
+
+- Put the access token anywhere but memory: never in `localStorage`, `sessionStorage`, a cookie of the app or a URL.
+- Add the token to a request for another origin.
+- Turn on CORS with credentials for `/auth`.
+- Write a secret value into any file git tracks.
+- Take a company id from anywhere but the token's `org_id`.
+- Let a key reach a route the developer did not name.
+- Change files of an Auth-Core clone.
