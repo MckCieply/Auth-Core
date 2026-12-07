@@ -1,3 +1,4 @@
+using Auth.Server.Api;
 using Auth.Server.Tenancy;
 using Microsoft.Net.Http.Headers;
 
@@ -22,21 +23,21 @@ public static class AccountResults
     public static IResult Done() => new NoStoreResult(StatusCodes.Status204NoContent, null);
 
     public static IResult InvalidRequest() =>
-        new NoStoreResult(StatusCodes.Status400BadRequest, new { error = InvalidRequestError });
+        new NoStoreResult(StatusCodes.Status400BadRequest, new { error = InvalidRequestError, docs_url = ErrorCatalog.DocsUrl(InvalidRequestError) });
 
     /// <summary>One answer for a token that is unknown, used, expired or replaced.</summary>
     public static IResult InvalidToken() =>
-        new NoStoreResult(StatusCodes.Status400BadRequest, new { error = InvalidTokenError });
+        new NoStoreResult(StatusCodes.Status400BadRequest, new { error = InvalidTokenError, docs_url = ErrorCatalog.DocsUrl(InvalidTokenError) });
 
     public static IResult WeakPassword(IReadOnlyList<string> rules) =>
-        new NoStoreResult(StatusCodes.Status400BadRequest, new { error = WeakPasswordError, rules });
+        new NoStoreResult(StatusCodes.Status400BadRequest, new { error = WeakPasswordError, rules, docs_url = ErrorCatalog.DocsUrl(WeakPasswordError) });
 
     public static IResult EmailNotVerified() =>
-        new NoStoreResult(StatusCodes.Status403Forbidden, new { error = EmailNotVerifiedError });
+        new NoStoreResult(StatusCodes.Status403Forbidden, new { error = EmailNotVerifiedError, docs_url = ErrorCatalog.DocsUrl(EmailNotVerifiedError) });
 
     /// <summary>403: the password is right and the email confirmed, but the account belongs to no company (spec 0005).</summary>
     public static IResult NoMembership() =>
-        new NoStoreResult(StatusCodes.Status403Forbidden, new { error = NoMembershipError });
+        new NoStoreResult(StatusCodes.Status403Forbidden, new { error = NoMembershipError, docs_url = ErrorCatalog.DocsUrl(NoMembershipError) });
 
     internal sealed class NoStoreResult(int statusCode, object? body) : IResult
     {

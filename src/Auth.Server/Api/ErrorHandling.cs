@@ -7,13 +7,13 @@ namespace Auth.Server.Api;
 
 /// <summary>
 /// The outermost handler (spec 0008 → Unhandled errors): whatever the pipeline throws is answered here, in every environment
-/// (the developer exception page included, since this catches first) with <c>500 {"error":"internal_error"}</c>, and the exception
+/// (the developer exception page included, since this catches first) with <c>500 {"error":"internal_error","docs_url":"&lt;address&gt;"}</c>, and the exception
 /// is logged. Kestrel's own <c>500</c> would drop every header set so far, the security headers with them. A refresh that fails
 /// because the database cannot be reached (a transient <see cref="DbException"/>, a <see cref="TimeoutException"/> or a
-/// <see cref="SocketException"/> at any depth) is <c>503 {"error":"temporarily_unavailable"}</c> with <c>Retry-After: 5</c> and no
+/// <see cref="SocketException"/> at any depth) is <c>503 {"error":"temporarily_unavailable","docs_url":"&lt;address&gt;"}</c> with <c>Retry-After: 5</c> and no
 /// cookie, so that the person stays signed in (Decision 4). A request the server itself rejected while a body was read (a
 /// <see cref="BadHttpRequestException"/>: too large, or malformed chunks) is answered with the server's own status (<c>413</c>,
-/// <c>400</c>) and <c>{"error":"invalid_request"}</c>, logged as information: the client's fault, not ours. A request the client
+/// <c>400</c>) and <c>{"error":"invalid_request","docs_url":"&lt;address&gt;"}</c>, logged as information: the client's fault, not ours. A request the client
 /// has abandoned is not answered, and an exception after the response has started ends the connection (it is logged here once).
 /// </summary>
 public sealed partial class ErrorHandlingMiddleware(RequestDelegate next, ILogger<ErrorHandlingMiddleware> logger)
@@ -66,16 +66,16 @@ public sealed partial class ErrorHandlingMiddleware(RequestDelegate next, ILogge
             context.Response.Headers[HeaderNames.Pragma] = "no-cache";
             if (rejected is not null)
             {
-                await Results.Json(new { error = InvalidRequest }, statusCode: rejected.StatusCode).ExecuteAsync(context);
+                await Results.Json(new { error = InvalidRequest, docs_url = ErrorCatalog.DocsUrl(InvalidRequest) }, statusCode: rejected.StatusCode).ExecuteAsync(context);
             }
             else if (outage)
             {
                 context.Response.Headers[HeaderNames.RetryAfter] = RefreshRetryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                await Results.Json(new { error = TemporarilyUnavailable }, statusCode: StatusCodes.Status503ServiceUnavailable).ExecuteAsync(context);
+                await Results.Json(new { error = TemporarilyUnavailable, docs_url = ErrorCatalog.DocsUrl(TemporarilyUnavailable) }, statusCode: StatusCodes.Status503ServiceUnavailable).ExecuteAsync(context);
             }
             else
             {
-                await Results.Json(new { error = InternalError }, statusCode: StatusCodes.Status500InternalServerError).ExecuteAsync(context);
+                await Results.Json(new { error = InternalError, docs_url = ErrorCatalog.DocsUrl(InternalError) }, statusCode: StatusCodes.Status500InternalServerError).ExecuteAsync(context);
             }
         }
     }

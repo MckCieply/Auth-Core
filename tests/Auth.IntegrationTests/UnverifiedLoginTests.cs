@@ -11,7 +11,7 @@ namespace Auth.IntegrationTests;
 public sealed class UnverifiedLoginTests(PostgresFixture postgres, KeyMaterialFixture keys) : MailTestBase(postgres, keys)
 {
     private const string Email = "new@example.com";
-    private const string NotVerified = """{"error":"email_not_verified"}""";
+    private static readonly string NotVerified = ErrorJson.Of("email_not_verified");
 
     private static async Task AssertNotVerifiedAsync(HttpResponseMessage response)
     {

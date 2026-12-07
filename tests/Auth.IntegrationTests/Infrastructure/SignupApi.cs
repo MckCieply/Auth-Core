@@ -11,8 +11,8 @@ public static class SignupApi
     public const string PreviewPath = "/auth/signup/preview";
     public const string CompletePath = "/auth/signup/complete";
 
-    public const string Disabled = """{"error":"signup_disabled"}""";
-    public const string AlreadyRegistered = """{"error":"already_registered"}""";
+    public static readonly string Disabled = ErrorJson.Of("signup_disabled");
+    public static readonly string AlreadyRegistered = ErrorJson.Of("already_registered");
 
     public static Task<HttpResponseMessage> Options(HttpClient client) => client.GetAsync(OptionsPath);
 

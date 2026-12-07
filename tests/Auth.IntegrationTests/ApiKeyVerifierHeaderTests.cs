@@ -25,7 +25,7 @@ public sealed class ApiKeyVerifierHeaderTests(PostgresFixture postgres, KeyMater
         using var response = await VerifyAsync("not json at all", headers);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        Assert.Equal("{\"error\":\"invalid_verifier\"}", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(ErrorJson.Of("invalid_verifier"), await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(0, Lookups.Count);
     }
 
@@ -78,7 +78,7 @@ public sealed class ApiKeyUnavailableTests(PostgresFixture postgres, KeyMaterial
         using var response = await VerifyAsync(new { key = "x" }, ["too-short"]);
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
-        Assert.Equal("{\"error\":\"api_keys_unavailable\"}", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(ErrorJson.Of("api_keys_unavailable"), await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.False(string.IsNullOrEmpty(await LoginApi.LoginToken(Client, Factory)));
     }
 }

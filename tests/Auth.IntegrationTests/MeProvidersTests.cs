@@ -73,7 +73,7 @@ public sealed class MeProvidersTests(PostgresFixture postgres, KeyMaterialFixtur
         using var login = await LoginApi.Login(Client, Ola, "Any-Passw0rd-1");
 
         Assert.Equal(HttpStatusCode.Unauthorized, login.StatusCode);
-        Assert.Equal("""{"error":"invalid_credentials"}""", await login.Content.ReadAsStringAsync());
+        Assert.Equal(ErrorJson.Of("invalid_credentials"), await login.Content.ReadAsStringAsync());
         Assert.Equal("unknown_address", AuditApi.Text(await SingleAsync(AuditKinds.LoginFailed), "reason"));
     }
 

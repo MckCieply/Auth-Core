@@ -209,7 +209,7 @@ public sealed class OrgMemberTests(PostgresFixture postgres, KeyMaterialFixture 
         }
 
         using var login = await LoginApi.Login(Client, "worker@acme.test", UserPassword);
-        Assert.Equal("""{"error":"invalid_credentials"}""", await login.Content.ReadAsStringAsync());   // the 401 of an unknown address
+        Assert.Equal(ErrorJson.Of("invalid_credentials"), await login.Content.ReadAsStringAsync());   // the 401 of an unknown address
         Assert.Equal(HttpStatusCode.Unauthorized, login.StatusCode);
     }
 

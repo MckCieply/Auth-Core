@@ -1,4 +1,5 @@
 using System.Globalization;
+using Auth.Server.Api;
 using Microsoft.Net.Http.Headers;
 
 namespace Auth.Server.Lockout;
@@ -22,7 +23,7 @@ public sealed class TooManyAttemptsResult(TimeSpan retryAfter) : IResult
         httpContext.Response.Headers[HeaderNames.CacheControl] = "no-store";
         httpContext.Response.Headers[HeaderNames.Pragma] = "no-cache";
         httpContext.Response.Headers[HeaderNames.RetryAfter] = seconds.ToString(CultureInfo.InvariantCulture);
-        return Results.Json(new { error = Error, retry_after_seconds = seconds }, statusCode: StatusCodes.Status429TooManyRequests)
+        return Results.Json(new { error = Error, retry_after_seconds = seconds, docs_url = ErrorCatalog.DocsUrl(Error) }, statusCode: StatusCodes.Status429TooManyRequests)
             .ExecuteAsync(httpContext);
     }
 }

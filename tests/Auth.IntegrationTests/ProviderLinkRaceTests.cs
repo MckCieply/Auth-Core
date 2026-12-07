@@ -75,7 +75,7 @@ public sealed class ProviderLinkRaceTests(PostgresFixture postgres, KeyMaterialF
         using var response = await LinkWhileLockedAsync(ticket, held => held.DeleteAccountAsync(user.Id));
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        Assert.Equal("""{"error":"invalid_credentials"}""", await response.Content.ReadAsStringAsync());
+        Assert.Equal(ErrorJson.Of("invalid_credentials"), await response.Content.ReadAsStringAsync());
         Assert.False(response.Headers.Contains("Set-Cookie"));
         Assert.Equal(0, await LoginCountAsync());
         Assert.Equal(1, await TicketCountAsync());
@@ -95,7 +95,7 @@ public sealed class ProviderLinkRaceTests(PostgresFixture postgres, KeyMaterialF
             s => s.SetProperty(u => u.PasswordHash, changed), TestContext.Current.CancellationToken)));
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        Assert.Equal("""{"error":"invalid_credentials"}""", await response.Content.ReadAsStringAsync());
+        Assert.Equal(ErrorJson.Of("invalid_credentials"), await response.Content.ReadAsStringAsync());
         Assert.False(response.Headers.Contains("Set-Cookie"));
         Assert.Equal(0, await LoginCountAsync());
         Assert.Equal(1, await TicketCountAsync());

@@ -44,7 +44,7 @@ public sealed class SignInRaceTests : AuditTestBase
 
         Assert.True(_race.Fired);
         Assert.Equal(HttpStatusCode.Unauthorized, login.StatusCode);
-        Assert.Equal("""{"error":"invalid_credentials"}""", await login.Content.ReadAsStringAsync());
+        Assert.Equal(ErrorJson.Of("invalid_credentials"), await login.Content.ReadAsStringAsync());
         Assert.Equal(0, await SessionRowsAsync(worker));
         Assert.DoesNotContain(await AuditAsync(AuditKinds.LoginSucceeded), row => row.SubjectUserId == worker);   // the admin's own login is there
         Assert.Equal("unknown_address", AuditApi.Text(await SingleAsync(AuditKinds.LoginFailed), "reason"));

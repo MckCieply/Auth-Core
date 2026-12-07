@@ -12,8 +12,8 @@ public static class AccountApi
     public const string ResetPath = "/auth/password/reset";
     public const string VerifyPath = "/auth/email/verify";
 
-    public const string InvalidRequest = """{"error":"invalid_request"}""";
-    public const string InvalidToken = """{"error":"invalid_token"}""";
+    public static readonly string InvalidRequest = ErrorJson.Of("invalid_request");
+    public static readonly string InvalidToken = ErrorJson.Of("invalid_token");
 
     public static Task<HttpResponseMessage> Forgot(HttpClient client, string email) =>
         client.PostAsJsonAsync(ForgotPath, new { email });

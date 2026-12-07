@@ -12,7 +12,7 @@ namespace Auth.IntegrationTests;
 
 public sealed class TenantClaimsTests(PostgresFixture postgres, KeyMaterialFixture keys) : TenancyTestBase(postgres, keys)
 {
-    private const string NoMembership = """{"error":"no_membership"}""";
+    private static readonly string NoMembership = ErrorJson.Of("no_membership");
 
     private static readonly string[] EveryPermission =
         ["members:manage", "org:delete", "org:manage", "reports:approve", "reports:read", "roles:manage", "templates:manage"];
@@ -179,7 +179,7 @@ public sealed class TenantClaimsTests(PostgresFixture postgres, KeyMaterialFixtu
 
         using var response = await LoginApi.Login(Client, "both@example.com", UserPassword);
 
-        Assert.Equal("""{"error":"email_not_verified"}""", await response.Content.ReadAsStringAsync());
+        Assert.Equal(ErrorJson.Of("email_not_verified"), await response.Content.ReadAsStringAsync());
     }
 
     [Fact]

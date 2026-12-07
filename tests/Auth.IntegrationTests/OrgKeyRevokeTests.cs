@@ -241,6 +241,6 @@ public sealed class OrgKeyRevokeTests(PostgresFixture postgres, KeyMaterialFixtu
     private static async Task AssertNotFoundAsync(HttpResponseMessage response)
     {
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        Assert.Equal("""{"error":"not_found"}""", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(ErrorJson.Of("not_found"), await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 }

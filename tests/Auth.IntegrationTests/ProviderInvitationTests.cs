@@ -612,7 +612,7 @@ public sealed class ProviderInvitationTests(PostgresFixture postgres, KeyMateria
         using var response = await ProviderApi.Exchange(Client, ticket);
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
-        Assert.Equal("""{"error":"internal_error"}""", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(ErrorJson.Of("internal_error"), await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.False(response.Headers.Contains("Set-Cookie"));   // no refresh cookie, auth_pt not cleared
         Assert.Equal(0, await AccountsAsync());
         await AssertRefusedAsync(before, invite, token);   // no account, login, membership; the invitation, the ticket and the audit rows as they were (invite.accepted too)

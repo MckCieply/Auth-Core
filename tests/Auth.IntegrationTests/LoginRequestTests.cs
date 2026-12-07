@@ -151,7 +151,7 @@ public sealed class LoginRequestTests : IAsyncLifetime
             LoginPathWithSlash, new { email = _factory.SeedEmail, password = "definitely-wrong" });
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        Assert.Equal("""{"error":"invalid_credentials"}""", await response.Content.ReadAsStringAsync());
+        Assert.Equal(ErrorJson.Of("invalid_credentials"), await response.Content.ReadAsStringAsync());
     }
 
     [Fact]

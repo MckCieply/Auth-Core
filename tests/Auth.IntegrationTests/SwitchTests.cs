@@ -174,7 +174,7 @@ public sealed class SwitchTests : AuditTestBase
 
         var expected = await SeenAsync(ofOthers);
         Assert.StartsWith("404\n", expected, StringComparison.Ordinal);
-        Assert.EndsWith("""{"error":"not_found"}""", expected, StringComparison.Ordinal);
+        Assert.EndsWith(ErrorJson.Of("not_found"), expected, StringComparison.Ordinal);
         Assert.False(ofOthers.Headers.Contains("Set-Cookie"));
         Assert.Equal(expected, await SeenAsync(unknown));
         Assert.Equal(expected, await SeenAsync(personal));
@@ -220,7 +220,7 @@ public sealed class SwitchTests : AuditTestBase
         Assert.Equal(["private"], AccessTokens.Array(switched.AccessToken, "roles"));
         Assert.Equal(["reports:approve", "reports:read"], AccessTokens.Array(switched.AccessToken, "permissions"));
         using var company = await TenancyApi.Get(Client, "/auth/org", switched.AccessToken);
-        Assert.Equal("""{"error":"forbidden"}""", await TenancyApi.ReadAsync(company, HttpStatusCode.Forbidden));
+        Assert.Equal(ErrorJson.Of("forbidden"), await TenancyApi.ReadAsync(company, HttpStatusCode.Forbidden));
     }
 
     [Fact]

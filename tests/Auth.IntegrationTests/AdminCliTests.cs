@@ -206,7 +206,7 @@ public sealed class AdminCliTests(PostgresFixture postgres, KeyMaterialFixture k
         await SessionApi.AssertInvalidGrantAsync(refresh);
         Assert.Null(await InDbAsync(db => db.Users.SingleOrDefaultAsync(u => u.Id == worker, TestContext.Current.CancellationToken)));   // spec 0010
         using var login = await LoginApi.Login(Client, "worker@acme.test", UserPassword);
-        Assert.Equal("""{"error":"invalid_credentials"}""", await login.Content.ReadAsStringAsync());
+        Assert.Equal(ErrorJson.Of("invalid_credentials"), await login.Content.ReadAsStringAsync());
     }
 
     [Fact]

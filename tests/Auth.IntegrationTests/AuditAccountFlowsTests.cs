@@ -115,7 +115,7 @@ public sealed class AuditAccountFlowsTests(PostgresFixture postgres, KeyMaterial
         using var response = await LoginFromAsync(Factory.SeedEmail, Factory.SeedPassword);
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
-        Assert.Equal("""{"error":"internal_error"}""", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(ErrorJson.Of("internal_error"), await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.False(response.Headers.Contains("Set-Cookie"), "no refresh cookie may leave for a session that was rolled back");
         Assert.Equal(tokensBefore, await TokenCountAsync());   // OpenIddict's authorization and token entries were rolled back with it
         Assert.Equal(0, await InDbAsync(db => db.Database.SqlQueryRaw<int>("""SELECT count(*)::int AS "Value" FROM "OpenIddictAuthorizations" """)

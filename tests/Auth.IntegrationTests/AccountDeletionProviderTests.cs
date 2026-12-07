@@ -579,7 +579,7 @@ public sealed class AccountDeletionProviderTests : ProviderTestBase
 
         Assert.True(_fault.Fired, "The deletion never reached the delete of the account.");
         Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
-        Assert.Equal("""{"error":"internal_error"}""", await failed.Content.ReadAsStringAsync());
+        Assert.Equal(ErrorJson.Of("internal_error"), await failed.Content.ReadAsStringAsync());
         Assert.False(failed.Headers.Contains("Set-Cookie"));   // neither auth_rt nor auth_pt is cleared
         Assert.Equal(1, await UsersAsync(userId));
         Assert.Equal(1, await InDbAsync(db => db.UserLogins.CountAsync(l => l.UserId == userId, TestContext.Current.CancellationToken)));

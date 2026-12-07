@@ -47,7 +47,7 @@ public sealed class SignInLockOrderTests(PostgresFixture postgres, KeyMaterialFi
         using var response = await login;
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        Assert.Equal("""{"error":"invalid_credentials"}""", await response.Content.ReadAsStringAsync());
+        Assert.Equal(ErrorJson.Of("invalid_credentials"), await response.Content.ReadAsStringAsync());
         Assert.False(response.Headers.Contains("Set-Cookie"));
         Assert.Equal(0, await SessionRowsAsync(user));
     }
@@ -74,7 +74,7 @@ public sealed class SignInLockOrderTests(PostgresFixture postgres, KeyMaterialFi
         {
             // As for an account gone: the path's own answer, nothing written.
             Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-            Assert.Equal("""{"error":"invalid_credentials"}""", await response.Content.ReadAsStringAsync());
+            Assert.Equal(ErrorJson.Of("invalid_credentials"), await response.Content.ReadAsStringAsync());
             Assert.False(response.Headers.Contains("Set-Cookie"));
         }
 

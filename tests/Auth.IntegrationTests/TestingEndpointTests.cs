@@ -43,7 +43,7 @@ public sealed class TestingEndpointTests : TenancyTestBase
         using var noToken = await SettingsApi.PostAs(Client, SettingsApi.EndConfirmationPath, null, session.RefreshToken, null);
 
         Assert.Equal(HttpStatusCode.Unauthorized, noCookie.StatusCode);
-        Assert.Equal("""{"error":"session_required"}""", await noCookie.Content.ReadAsStringAsync());
+        Assert.Equal(ErrorJson.Of("session_required"), await noCookie.Content.ReadAsStringAsync());
         await TenancyApi.AssertUnauthorizedAsync(noToken);
         Assert.NotNull(await SettingsApi.ConfirmedUntilAsync(Client, session));
     }
@@ -100,9 +100,9 @@ public sealed class TestingEndpointTests : TenancyTestBase
         using (var garbage = await SettingsApi.PostAs(Client, SettingsApi.EndConfirmationPath, mine.AccessToken, "not-a-token-at-all", null))
         {
             Assert.Equal(HttpStatusCode.Unauthorized, foreign.StatusCode);
-            Assert.Equal("""{"error":"session_required"}""", await foreign.Content.ReadAsStringAsync());
+            Assert.Equal(ErrorJson.Of("session_required"), await foreign.Content.ReadAsStringAsync());
             Assert.Equal(HttpStatusCode.Unauthorized, garbage.StatusCode);
-            Assert.Equal("""{"error":"session_required"}""", await garbage.Content.ReadAsStringAsync());
+            Assert.Equal(ErrorJson.Of("session_required"), await garbage.Content.ReadAsStringAsync());
         }
 
         using (var logout = await SessionApi.Logout(Client, mine.RefreshToken))
@@ -113,7 +113,7 @@ public sealed class TestingEndpointTests : TenancyTestBase
         using (var revoked = await SettingsApi.EndConfirmation(Client, mine))
         {
             Assert.Equal(HttpStatusCode.Unauthorized, revoked.StatusCode);
-            Assert.Equal("""{"error":"session_required"}""", await revoked.Content.ReadAsStringAsync());
+            Assert.Equal(ErrorJson.Of("session_required"), await revoked.Content.ReadAsStringAsync());
         }
 
         Assert.NotNull(await SettingsApi.ConfirmedUntilAsync(Client, theirs));   // nobody's window was ended

@@ -13,7 +13,7 @@ public sealed class SignupCompleteTests(PostgresFixture postgres, KeyMaterialFix
 {
     // Spelled out, so that the escape written into a request body is not read as an escape of this file.
     private const string Backslash = "\\";
-    private const string WeakRules = """{"error":"weak_password","rules":["too_short","requires_upper","requires_digit"]}""";
+    private static readonly string WeakRules = ErrorJson.WeakPassword("""["too_short","requires_upper","requires_digit"]""");
 
     public static TheoryData<string> MalformedBodies => new()
     {

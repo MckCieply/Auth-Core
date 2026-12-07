@@ -60,7 +60,7 @@ public sealed class LoginTimingTests : SessionTestBase
         using var response = await LoginApi.Login(Client, "invited@example.com", LockoutApi.WrongPassword);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        Assert.Equal("""{"error":"invalid_credentials"}""", await response.Content.ReadAsStringAsync());
+        Assert.Equal(ErrorJson.Of("invalid_credentials"), await response.Content.ReadAsStringAsync());
         Assert.Equal([Decoy], _hasher.VerifiedHashes.ToArray());
     }
 

@@ -199,5 +199,5 @@ public static class ApiKeyEndpoints
         return Inactive;
     }
 
-    private static AccountResults.NoStoreResult Error(int status, string code) => new AccountResults.NoStoreResult(status, new { error = code });
+    private static AccountResults.NoStoreResult Error(int status, string code) => new AccountResults.NoStoreResult(status, new { error = code, docs_url = ErrorCatalog.DocsUrl(code) });
 }

@@ -377,7 +377,7 @@ public sealed class ProviderFinishTests(PostgresFixture postgres, KeyMaterialFix
         using var response = await ProviderApi.Finish(Client, ticket, "private");
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
-        Assert.Equal("""{"error":"internal_error"}""", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(ErrorJson.Of("internal_error"), await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.False(response.Headers.Contains("Set-Cookie"));   // no refresh cookie, auth_pt not cleared
         Assert.Equal(0, await AccountsAsync("NEW@GMAIL.TEST"));
         Assert.Equal(before, await CountsAsync());   // no account, space, membership or login; the ticket and the audit rows as they were
