@@ -5,10 +5,11 @@ import assert from 'node:assert/strict';
 import { secretShaped } from './support/testkit.mjs';
 import { fill, isEdit, isPre, letThrough, loadFixtures, project, refused, run, toolName } from './support/fixtures.mjs';
 
-test('there is at least one fixture, and the Claude Code ones are recorded', () => {
-  const all = loadFixtures();
-  assert.ok(all.some((x) => x.tool === 'claude'), 'no Claude Code fixture');
-  for (const x of all.filter((y) => y.tool === 'claude')) assert.equal(x.fixture._verified, true, x.file);
+// fixtures.test.mjs checks that every Claude Code fixture is recorded (_verified, RECORDED.json); this file only needs them to exist.
+// Task 16 adds the other tools' fixtures; it also adds the assertions that need them: at least one Cursor fixture (the last test
+// is empty without it), and a non-edit payload in each tool's own shape (the "not an edit tool" test sends Claude's shape to all).
+test('there is at least one Claude Code fixture', () => {
+  assert.ok(loadFixtures().some((x) => x.tool === 'claude'), 'no Claude Code fixture');
 });
 
 test('the guard: a secret in an edit is refused in the tool\'s shape, harmless text passes, both path forms', async () => {

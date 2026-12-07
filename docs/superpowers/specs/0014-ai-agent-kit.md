@@ -909,9 +909,12 @@ variables, an empty `CLAUDE_CONFIG_DIR`):
    **names** (never values) of its environment variables and `process.version` to a file named for the case, prints
    nothing and exits 0.
 2. Runs, one at a time, `claude -p "<case prompt>" --setting-sources project --permission-mode acceptEdits
-   --max-budget-usd 0.50 --output-format json` with these cases: create `note.txt` holding `__TEXT__`; change `__TEXT__`
-   in it to `__NEW__`; change two places in one file in one edit (`replace_all`); read a file (no recording expected).
-   `--setting-sources project` keeps the developer's own user-level hooks and plugins out of the run.
+   --allowedTools "Read,Write,Edit,MultiEdit" --disallowedTools Bash --max-budget-usd 0.50 --output-format json` with
+   these cases: create `note.txt` holding `__TEXT__` (`write`); change `__TEXT__` in it to `__NEW__` (`edit`); change two
+   places in one file in one edit (`replace_all`); change two lines of one file through the `MultiEdit` tool, or in one edit
+   when the tool does not exist (`multiedit`); read a file (`read`, no recording expected). `--allowedTools` and
+   `--disallowedTools Bash` let the run read and edit files and nothing else. `--setting-sources project` keeps the
+   developer's own user-level hooks and plugins out of the run.
 3. Runs `node tests/skills-hooks/support/normalise-fixtures.mjs <recordings folder> tests/skills-hooks/fixtures/claude/`,
    which keeps every field name, the nesting and the type of every value and replaces local data with fixed text: the
    project folder with `/__PROJECT__` (every slash form and drive letter), the home folder with `/__HOME__`, a user or host

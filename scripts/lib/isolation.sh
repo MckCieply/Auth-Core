@@ -4,7 +4,7 @@
 
 # The variables that CI services set. A script that spends money refuses when any of them is non-empty (P3-4). Most services also
 # set CI, but not all: Jenkins sets JENKINS_URL and BUILD_NUMBER only.
-CI_VARIABLES=(CI GITHUB_ACTIONS GITLAB_CI JENKINS_URL BUILD_NUMBER TF_BUILD CIRCLECI BUILDKITE TEAMCITY_VERSION TRAVIS CODEBUILD_BUILD_ID)
+CI_VARIABLES=(CI GITHUB_ACTIONS GITLAB_CI JENKINS_URL BUILD_NUMBER TF_BUILD CIRCLECI BUILDKITE TEAMCITY_VERSION TRAVIS CODEBUILD_BUILD_ID BITBUCKET_BUILD_NUMBER DRONE APPVEYOR SEMAPHORE BUILD_ID)
 
 # refuse_ci <script name> <why>: exit 2, before anything else, when a CI variable is set.
 refuse_ci() {
@@ -35,7 +35,11 @@ pick_login() {
     *) echo "$script: --login is api-key or oauth" >&2; exit 2 ;;
   esac
   if [ -z "${!LOGIN_NAME:-}" ]; then
-    echo "$script: set ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN (made once with claude setup-token)" >&2
+    if [ -n "$choice" ]; then
+      echo "$script: --login $choice needs $LOGIN_NAME, and it is not set" >&2
+    else
+      echo "$script: set ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN (made once with claude setup-token)" >&2
+    fi
     exit 2
   fi
   echo "$script: login from $LOGIN_NAME"
@@ -52,7 +56,7 @@ env_value() { env | sed -n "s/^$1=//Ip" | head -n 1; }
 run_isolated() {
   local dir="$1" login="$2" name value
   shift 2
-  mkdir -p "$dir/home" "$dir/config" "$dir/tmp"
+  mkdir -p "$dir/home" "$dir/config" "$dir/tmp" || return 1
   local vars=("PATH=$PATH" "HOME=$dir/home" "USERPROFILE=$(native "$dir/home")" "CLAUDE_CONFIG_DIR=$(native "$dir/config")"
     "TMPDIR=$dir/tmp" "TEMP=$(native "$dir/tmp")" "TMP=$(native "$dir/tmp")" "LANG=${LANG:-C.UTF-8}"
     "npm_config_cache=$NPM_CACHE")
@@ -62,7 +66,7 @@ run_isolated() {
   done
   if [ "$login" = yes ]; then
     env -i "${vars[@]}" ${EXTRA_VARS[@]+"${EXTRA_VARS[@]}"} \
-      bash -c 'IFS= read -r -d "" value <&3 || true; exec 3<&-; export "$0=$value"; exec "$@"' "$LOGIN_NAME" "$@" \
+      bash -c 'IFS= read -r -d "" value <&3 || true; exec 3<&-; [ -n "$value" ] || { echo "run_isolated: the login value did not arrive" >&2; exit 1; }; export "$0=$value"; exec "$@"' "$LOGIN_NAME" "$@" \
       3< <(printf '%s' "${!LOGIN_NAME}")
   else
     env -i "${vars[@]}" ${EXTRA_VARS[@]+"${EXTRA_VARS[@]}"} "$@"
