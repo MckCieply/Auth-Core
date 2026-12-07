@@ -12,3 +12,7 @@ Caddyfile text eol=lf
 Dockerfile text eol=lf
 docs/api/*.json text eol=lf
 site/openapi/*.json text eol=lf
+# The AI-agent kit, its Node tests and the eval fixtures: LF on every platform (spec 0014).
+skills/** text eol=lf
+tests/skills-hooks/** text eol=lf
+tests/skills-eval/** text eol=lf
