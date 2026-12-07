@@ -34,7 +34,7 @@ public static class ErrorCatalog
         { ApiKeyErrors.InvalidLabel, new[] { 400 } },
         { ApiKeyErrors.InvalidPermissions, new[] { 400 } },
         { ApiKeyErrors.InvalidLifetime, new[] { 400 } },
-        { "invalid_grant", new[] { 400, 401 } },   // 400 from OpenIddict on the login paths, 401 the uniform refresh and switch answer
+        { "invalid_grant", new[] { 401 } },   // the uniform refresh and switch answer (SessionResponseHandler); a refresh grant sent to the login or provider endpoints gets invalid_request (InvalidGrantProbeTests)
         // 401
         { TenancyErrors.SessionRequired, new[] { 401 } },
         { LoginEndpoint.InvalidCredentialsError, new[] { 401 } },

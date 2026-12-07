@@ -98,8 +98,8 @@ Since: 0.1.0
 ### forbidden
 
 Status: 403
-Cause: The access token is valid, but its role does not hold the permission the endpoint needs.
-Fix: Show "You don't have access to this." and do not retry. Give the person a role that holds the permission if they should have it.
+Cause: The access token is valid, but the request is not one it may make: its role does not hold the permission the endpoint needs, a personal-space token calls a company endpoint, the token's subject cannot be used, or an account that only belongs to companies calls `DELETE /auth/account`.
+Fix: Show "You don't have access to this." and do not retry. Give the person a role that holds the permission if they should have it; company accounts are removed by a company admin.
 Since: 0.1.0
 
 ### internal_error
@@ -118,16 +118,16 @@ Since: 0.1.0
 
 ### invalid_grant
 
-Status: 400, 401
-Cause: A token request carried a grant that the server does not accept: a refresh token or session that is unknown, expired, revoked, already used, or whose account or company is gone. The refresh and the company switch answer `401`; the sign-in grants answer `400`.
-Fix: Treat the session as ended: drop the access token and send the person to sign in again. Do not retry the same grant.
+Status: 401
+Cause: `POST /auth/refresh` or `POST /auth/switch` was refused: the refresh cookie is missing, or its session is unknown, expired, revoked or already used, or the account or company it names is gone, or a switch names a company that is not the caller's.
+Fix: Treat the session as ended: drop the access token and send the person to sign in again. Do not retry the same cookie.
 Since: 0.1.0
 
 ### invalid_label
 
 Status: 400
-Cause: The `label` of a new API key is not an acceptable name: it is empty, too long, or holds characters a name may not.
-Fix: Ask for a short plain-text label and send the request again.
+Cause: The `label` of a new API key is not an acceptable name: it is empty, longer than 100 characters, has a space or other white space at either end, or holds a control character, an invisible formatting character (such as a zero-width space) or an invalid Unicode sequence.
+Fix: Ask for a plain label of 1 to 100 characters with no space at either end, and send the request again.
 Since: 0.5.0
 
 ### invalid_lifetime
@@ -140,8 +140,8 @@ Since: 0.5.0
 ### invalid_permissions
 
 Status: 400
-Cause: The `permissions` of a new API key were empty, or named something that is not in the product's permission catalog, or a built-in permission a key may not hold.
-Fix: Offer only the product permissions the member holds, as checkboxes, and send at least one.
+Cause: The `permissions` of a new API key were empty, named something that is not in the product's permission catalog, named the same permission twice, or used `*`.
+Fix: Offer only the product permissions the member holds, as checkboxes, each once, and send at least one.
 Since: 0.5.0
 
 ### invalid_request
@@ -196,8 +196,8 @@ Since: 0.6.0
 ### last_login
 
 Status: 409
-Cause: The person tried to unlink the only way they have to sign in: the provider they unlink is the last one and the account has no password.
-Fix: Ask them to set a password first (through the password reset mail) or to link another provider, then unlink this one.
+Cause: The person tried to unlink the only way they have to sign in: the account has no password and no other linked provider that the manifest still offers (a provider taken out of the manifest does not count).
+Fix: Ask them to set a password first (through the password reset mail) or to link another offered provider, then unlink this one.
 Since: 0.4.0
 
 ### last_manager
@@ -259,8 +259,8 @@ Since: 0.2.0
 ### permission_not_held
 
 Status: 403
-Cause: The caller tried to give a role, an invitation or an API key a permission that the caller does not hold themselves.
-Fix: Offer only the permissions the caller holds (read `GET /auth/me`). Someone who holds more has to make the change.
+Cause: The caller tried to give a role, an invitation or an API key a permission the caller does not hold, or to delete a role, cancel or resend an invitation, or delete the company while that role, invitation or a member holds a permission the caller lacks.
+Fix: For a new role, invitation or key, offer only the permissions the caller holds (`GET /auth/me`). For a change to something that holds more, ask someone who holds those permissions to make it.
 Since: 0.1.0
 
 ### permissions_changed
@@ -371,8 +371,8 @@ Since: 0.1.0
 ### unsupported_media_type
 
 Status: 415
-Cause: The request had a body that is not `application/json` in UTF-8.
-Fix: Send `Content-Type: application/json` and a UTF-8 body.
+Cause: The request declared `Content-Type: application/json` with a charset other than UTF-8, for example `charset=utf-16`. A body with another media type, or none, is not a `415`; it gets `400 invalid_request`.
+Fix: Send the body as UTF-8, and either leave the charset out of the header or set it to `utf-8`.
 Since: 0.1.0
 
 ### weak_password
