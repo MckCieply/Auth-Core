@@ -1,11 +1,14 @@
 // The secret guard's work (spec 0014, "Secret guard"): which files, which text, which detectors, the message. Loaded by
 // secret-guard.mjs, which answers on its own when this module cannot load or fails.
 import { readFileSync, statSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { allow, deny, readTargets } from './hook-io.mjs';
-import { ROOT, insideWorkTree, isIgnored, linkRef, printable, readKit, realpathNearest, resolveInside, trace } from './project.mjs';
+import { ROOT, configuredTools, insideWorkTree, isIgnored, linkRef, printable, readKit, realpathNearest, resolveInside, selfTest, trace } from './project.mjs';
 import { findSecrets, findSecretsInLines } from './secrets.mjs';
 
 export { stopChildren } from './project.mjs';
+
+const BACKSLASH = String.fromCharCode(92);
 
 /** A refusal names at most this many files (T3-M13). */
 const MAX_FILES = 5;
@@ -145,4 +148,38 @@ export async function run({ tool, payload }) {
   const texts = blocks.slice(0, MAX_FILES).map((b) => guardMessage(b.rel, b.findings, kit));
   if (blocks.length > MAX_FILES) texts.push(`and ${blocks.length - MAX_FILES} more files`);
   return deny(tool, texts.join('\n\n'));
+}
+
+/** node .auth-core/hooks/secret-guard.mjs --check [--no-git] <file>...: exit 1 when a file holds a finding, else 0. */
+export async function check(args) {
+  const noGit = args[0] === '--no-git';
+  const files = noGit ? args.slice(1) : args;
+  const root = realpathNearest(ROOT);
+  const out = [await selfTest(root, configuredTools(root))];
+  if (files.length === 0 || files.some((file) => file.startsWith('-'))) {
+    out.push('usage: node .auth-core/hooks/secret-guard.mjs --check [--no-git] <file>...');
+    return { code: 3, stdout: out.join('\n') + '\n', stderr: '' };
+  }
+  const { kit } = readKit(root);
+  const work = noGit || (await insideWorkTree(root));
+  let found = false;
+  for (const file of files) {
+    let rel = file.split(BACKSLASH).join('/');
+    if (!noGit) {
+      const inside = resolveInside(root, file, process.cwd());
+      if (inside === null || inside.rel === '') { out.push(`${printable(file)}: outside the project, not checked`); continue; }
+      if (!work) { out.push(`${printable(file)}: not in a git work tree, not checked`); continue; }
+      if (await isIgnored(root, inside.rel)) { out.push(`${printable(inside.rel)}: ignored by git, not checked`); continue; }
+      rel = inside.rel;
+    }
+    const target = resolve(process.cwd(), file);
+    // Like scanTarget: a folder, a pipe or a device is not read (a pipe would block for ever).
+    if (!statSync(target).isFile()) throw Object.assign(new Error('not a regular file'), { name: 'NotRegularFile' });
+    const findings = findSecrets(readFileSync(target, 'utf8'), rel);
+    if (findings.length > 0) {
+      found = true;
+      out.push(guardMessage(rel, findings, kit, noGit));
+    }
+  }
+  return { code: found ? 1 : 0, stdout: out.join('\n') + '\n', stderr: '' };
 }

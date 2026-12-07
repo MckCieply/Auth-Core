@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { errorClass } from './error-class.mjs';
+import { CONFIG_FILES, TOOLS } from './hook-io.mjs';
 
 /** <root>/.auth-core/hooks: the root is two folders up from this file, wherever the project is. */
 export const HOOKS_DIR = dirname(fileURLToPath(import.meta.url));
@@ -51,13 +52,22 @@ export function resolveInside(root, path, cwd) {
 /** git in the project root, without a shell. Rejects when git cannot be started (ENOENT): the caller fails closed. */
 export function git(root, args) {
   return new Promise((resolvePromise, reject) => {
-    const child = spawn('git', args, { cwd: root, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
-    children.add(child);
+    const child = startTracked('git', args, { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] });
     let stdout = '';
     child.stdout.setEncoding('utf8').on('data', (chunk) => { stdout += chunk; });
-    child.on('error', (error) => { children.delete(child); reject(error); });
-    child.on('close', (code) => { children.delete(child); resolvePromise({ code, stdout }); });
+    child.on('error', (error) => { reject(error); });
+    child.on('close', (code) => { resolvePromise({ code, stdout }); });
   });
+}
+
+/** Starts a program without a shell and keeps it in the set stopChildren() kills at an entry's deadline. */
+export function startTracked(command, args, options) {
+  const child = spawn(command, args, { ...options, windowsHide: true });
+  children.add(child);
+  const forget = () => children.delete(child);
+  child.on('close', forget);
+  child.on('error', forget);
+  return child;
 }
 
 /** Kills the git processes still running; the entry calls it at its deadline. */
@@ -162,9 +172,9 @@ export const IMAGE_RULE = /^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,254}$/;
 export { errorClass };
 
 /** The first 12 hex digits of the SHA-256 of the .mjs files of the hooks folder, read in name order. */
-export function hooksHash() {
+export function hooksHash(dir = HOOKS_DIR) {
   const hash = createHash('sha256');
-  for (const name of readdirSync(HOOKS_DIR).filter((n) => n.endsWith('.mjs')).sort()) hash.update(readFileSync(join(HOOKS_DIR, name)));
+  for (const name of readdirSync(dir).filter((n) => n.endsWith('.mjs')).sort()) hash.update(readFileSync(join(dir, name)));
   return hash.digest('hex').slice(0, 12);
 }
 
@@ -205,4 +215,59 @@ export function printable(text, max = 200) {
     out += piece;
   }
   return out;
+}
+
+/**
+ * The tools whose configuration file exists in the project root and names .auth-core/hooks/ (M6); with none, the four.
+ * The installer passes the tools it configured instead.
+ */
+export function configuredTools(root) {
+  const found = TOOLS.filter((tool) => {
+    try { return readFileSync(join(root, ...CONFIG_FILES[tool].split('/')), 'utf8').includes('.auth-core/hooks/'); } catch { return false; }
+  });
+  return found.length === 0 ? [...TOOLS] : found;
+}
+
+const SELF_TEST_LIMIT_MS = 20_000;
+
+function selfTestPayload(root, tool) {
+  const file = join(root, '.auth-core', 'selftest.txt');
+  if (tool === 'copilot') return { cwd: root, tool_name: 'create', tool_input: { path: file, file_text: 'ok' } };
+  return { cwd: root, tool_name: 'Write', tool_input: { file_path: file, content: 'ok' } };
+}
+
+function expectedAnswer(tool, hook) {
+  return hook === 'secret-guard' && tool === 'cursor' ? '{"permission":"allow"}\n' : '';
+}
+
+/** Runs one entry with the harmless payload; null when it answers as expected, else "<tool> <hook>: <stage>, <class>". */
+function selfTestOne(root, hooksDir, tool, hook) {
+  return new Promise((resolvePromise) => {
+    let stdout = '';
+    let stderr = '';
+    let done = false;
+    const end = (failure) => { if (!done) { done = true; clearTimeout(timer); resolvePromise(failure); } };
+    const child = startTracked(process.execPath, [join(hooksDir, `${hook}.mjs`), '--tool', tool], { cwd: root, stdio: ['pipe', 'pipe', 'pipe'] });
+    const timer = setTimeout(() => { child.kill('SIGKILL'); end(`${tool} ${hook}: ran out of time, Deadline`); }, SELF_TEST_LIMIT_MS);
+    child.stdout.setEncoding('utf8').on('data', (chunk) => { stdout += chunk; });
+    child.stderr.setEncoding('utf8').on('data', (chunk) => { stderr += chunk; });
+    child.on('error', (error) => end(`${tool} ${hook}: failed, ${errorClass(error)}`));
+    child.on('close', (code) => {
+      const named = /could not run \(([^,()]+), ([A-Za-z0-9_]+)\)/.exec(stdout + stderr);
+      if (named !== null) return end(`${tool} ${hook}: ${named[1]}, ${named[2]}`);
+      if (code !== 0 || stdout !== expectedAnswer(tool, hook)) return end(`${tool} ${hook}: failed, UnexpectedAnswer`);
+      return end(null);
+    });
+    child.stdin.on('error', () => {});
+    child.stdin.end(JSON.stringify(selfTestPayload(root, tool)));
+  });
+}
+
+/** The self-test line(s): each entry once per tool with a write of "ok" to .auth-core/selftest.txt (never written). */
+export async function selfTest(root, tools, hooksDir = HOOKS_DIR) {
+  const runs = [];
+  for (const tool of tools) for (const hook of ['secret-guard', 'manifest-check']) runs.push(selfTestOne(root, hooksDir, tool, hook));
+  const failures = (await Promise.all(runs)).filter((failure) => failure !== null);
+  if (failures.length > 0) return failures.map((failure) => `hooks self-test: FAILED ${failure}`).join('\n');
+  return `hooks self-test: ok (kit ${shownVersion(readKit(root).kit?.kit_version)}, hooks ${hooksHash(hooksDir)})`;
 }

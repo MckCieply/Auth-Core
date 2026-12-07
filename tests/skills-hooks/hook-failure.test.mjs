@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { HOOKS_SOURCE, installHooks, makeProject, pathWith, pathWithoutGit, hangingGit, runNode } from './support/testkit.mjs';
+import { HOOKS_SOURCE, REPO, installHooks, makeProject, pathWith, pathWithoutGit, hangingGit, runNode } from './support/testkit.mjs';
 
 const MARKER = 'MARKERWORD' + 'TOLEAK';
 const TOOLS = ['claude', 'codex', 'copilot', 'cursor'];
@@ -16,6 +16,7 @@ export async function brokenProject(kind) {
   installHooks(p);
   const hooks = (name) => p.path(`.auth-core/hooks/${name}`);
   if (kind === 'module missing') rmSync(hooks('secrets.mjs'));
+  if (kind === 'shared module missing') rmSync(hooks('hook-io.mjs'));
   if (kind === 'error class missing') rmSync(hooks('error-class.mjs'));
   if (kind === 'throws when loaded') {
     // The module declares every name the real one exports, so that linking succeeds and the Error is thrown by evaluating it
@@ -119,4 +120,52 @@ test('the table of configuration files in the entry equals CONFIG_FILES of hook-
   assert.notEqual(table, null);
   const parsed = new Function(`return ${table[1]};`)();
   assert.deepEqual(parsed, { ...CONFIG_FILES });
+});
+
+const CHECK_KINDS = [
+  { kind: 'input not JSON', stage: 'could not read its input', cls: 'SyntaxError' },
+  { kind: 'shared module missing', stage: 'could not load its code', cls: 'ERR_MODULE_NOT_FOUND' },
+  { kind: 'throws when loaded', stage: 'could not load its code', cls: 'Error' },
+  { kind: 'rejects', stage: 'failed', cls: 'TypeError' },
+];
+
+for (const tool of TOOLS) {
+  test(`the manifest check fails open for ${tool}`, async () => {
+    for (const c of CHECK_KINDS) {
+      const p = await brokenProject(c.kind);
+      const input = c.kind === 'input not JSON' ? `{"${MARKER}": ` : { cwd: p.root, tool_name: 'Write', tool_input: { file_path: p.path('auth.yaml'), content: 'x' } };
+      const result = await runNode(p.path('.auth-core/hooks/manifest-check.mjs'), ['--tool', tool], { input, cwd: p.root });
+      assert.equal(result.code, 0, c.kind);
+      assert.ok(!(result.stdout + result.stderr).includes(MARKER), 'the error message leaked');
+      const answer = JSON.parse(result.stdout);
+      const text = answer.additional_context ?? answer.additionalContext ?? answer.hookSpecificOutput.additionalContext;
+      assert.ok(text.startsWith(`Auth-Core manifest check: could not run (${c.stage}, ${c.cls}); `), text);
+      assert.equal(answer.permission, undefined);
+      if (c.kind !== 'input not JSON') assert.match(text, /auth\.yaml was not validated\. Run node \.auth-core\/hooks\/manifest-check\.mjs --check .*auth\.yaml to see why\.$/);
+    }
+  });
+}
+
+test('with --check the same failures exit 3', async () => {
+  for (const kind of ['shared module missing', 'throws when loaded', 'rejects']) {
+    const p = await brokenProject(kind);
+    for (const script of ['secret-guard.mjs', 'manifest-check.mjs']) {
+      const result = await runNode(p.path(`.auth-core/hooks/${script}`), ['--check', 'auth.yaml'], { cwd: p.root });
+      assert.equal(result.code, 3, `${kind} ${script}`);
+      assert.match(result.stdout, /could not run \(/);
+      assert.ok(!result.stdout.includes(MARKER));
+    }
+  }
+});
+
+test('a broken entry makes the self-test say FAILED', async () => {
+  const p = await makeProject();
+  installHooks(p);
+  writeFileSync(p.path('.auth-core/hooks/secret-guard-run.mjs'),
+    `export async function run() { throw new RangeError('${MARKER}'); }\nexport async function check() { return { code: 0, stdout: '', stderr: '' }; }\nexport function stopChildren() {}\n`);
+  const env = { ...process.env, AUTH_CORE_DOCKER: JSON.stringify([process.execPath, join(REPO, 'tests', 'skills-hooks', 'support', 'docker-stub.mjs')]) };
+  const result = await runNode(p.path('.auth-core/hooks/manifest-check.mjs'), ['--check', 'notes.txt'], { cwd: p.root, env });
+  const lines = result.stdout.split('\n');
+  for (const tool of TOOLS) assert.ok(lines.includes(`hooks self-test: FAILED ${tool} secret-guard: failed, RangeError`), tool);
+  assert.ok(!result.stdout.includes(MARKER));
 });
