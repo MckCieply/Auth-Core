@@ -1,0 +1,176 @@
+// What both hooks share: the project root, paths inside it, git, .auth-core/kit.json and its version rule, the image rule, the
+// error class of a failure, the hash of the hooks, the trace and the printable escaping of text quoted to the agent (spec 0014).
+import { appendFileSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { errorClass } from './error-class.mjs';
+
+/** <root>/.auth-core/hooks: the root is two folders up from this file, wherever the project is. */
+export const HOOKS_DIR = dirname(fileURLToPath(import.meta.url));
+export const ROOT = dirname(dirname(HOOKS_DIR));
+
+const BACKSLASH = String.fromCharCode(92);
+const children = new Set();
+
+/** realpath of the nearest ancestor that exists, with the rest appended as it is; throws when even that fails. */
+export function realpathNearest(path) {
+  let current = resolve(path);
+  const rest = [];
+  for (;;) {
+    try {
+      const real = realpathSync.native(current);
+      return rest.length === 0 ? real : join(real, ...rest.reverse());
+    } catch (error) {
+      if (error?.code !== 'ENOENT' && error?.code !== 'ENOTDIR') throw error;
+      const parent = dirname(current);
+      if (parent === current) throw error;
+      rest.push(basename(current));
+      current = parent;
+    }
+  }
+}
+
+function fold(path) {
+  return process.platform === 'win32' ? path.toLowerCase() : path;
+}
+
+/** The path made absolute against cwd (the root when there is none), resolved, and its path inside root; null outside. */
+export function resolveInside(root, path, cwd) {
+  const absolute = isAbsolute(path) ? path : resolve(cwd || root, path);
+  const real = realpathNearest(absolute);
+  const rel = relative(fold(root), fold(real));
+  if (rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel)) return null;
+  if (rel === '') return { abs: real, rel: '' };
+  return { abs: real, rel: real.slice(root.length).replace(/^[\\/]+/, '').split(sep).join('/') };
+}
+
+/** git in the project root, without a shell. Rejects when git cannot be started (ENOENT): the caller fails closed. */
+export function git(root, args) {
+  return new Promise((resolvePromise, reject) => {
+    const child = spawn('git', args, { cwd: root, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+    children.add(child);
+    let stdout = '';
+    child.stdout.setEncoding('utf8').on('data', (chunk) => { stdout += chunk; });
+    child.on('error', (error) => { children.delete(child); reject(error); });
+    child.on('close', (code) => { children.delete(child); resolvePromise({ code, stdout }); });
+  });
+}
+
+/** Kills the git processes still running; the entry calls it at its deadline. */
+export function stopChildren() {
+  for (const child of children) child.kill();
+  children.clear();
+}
+
+export async function insideWorkTree(root) {
+  const result = await git(root, ['rev-parse', '--is-inside-work-tree']);
+  return result.code === 0 && result.stdout.trim() === 'true';
+}
+
+/** True only for a file git does not track and an ignore rule matches. */
+export async function isIgnored(root, rel) {
+  const result = await git(root, ['check-ignore', '-q', '--', rel]);
+  if (result.code === 0) return true;
+  if (result.code === 1) return false;
+  const error = new Error('git check-ignore failed');
+  error.name = 'GitError';
+  throw error;
+}
+
+/** A kit.json above 64 KiB is not usable: the installer writes a few hundred bytes, and its text reaches messages (P1-6). */
+const KIT_LIMIT = 64 * 1024;
+
+/** .auth-core/kit.json, trusted for nothing: usable only with the four fields of the right types. */
+export function readKit(root) {
+  try {
+    const file = join(root, '.auth-core', 'kit.json');
+    if (statSync(file).size > KIT_LIMIT) return { usable: false, kit: null };
+    let text = readFileSync(file, 'utf8');
+    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+    const kit = JSON.parse(text);
+    const usable = kit !== null && typeof kit === 'object' && !Array.isArray(kit)
+      && typeof kit.kit_version === 'string' && typeof kit.server_version === 'string' && typeof kit.image === 'string'
+      && Array.isArray(kit.manifests) && kit.manifests.every((entry) => typeof entry === 'string');
+    return { usable, kit: usable ? kit : null };
+  } catch {
+    return { usable: false, kit: null };
+  }
+}
+
+/** A version: three numbers, an optional suffix of 1 to 32 characters, at most 64 characters in all (P1-6). */
+export const VERSION = /^v?([0-9]+)\.([0-9]+)\.([0-9]+)(?:-[0-9A-Za-z.-]{1,32})?$/;
+const VERSION_LIMIT = 64;
+
+const isVersion = (text) => typeof text === 'string' && text.length <= VERSION_LIMIT && VERSION.test(text);
+
+/** The version without its leading v, or null when the text is not a version. */
+export function asVersion(text) {
+  return isVersion(text) ? text.replace(/^v/, '') : null;
+}
+
+/** Older than 0.7.0 by the three numbers; the suffix is ignored. Not a version: false. */
+export function olderThan070(text) {
+  const match = isVersion(text) ? VERSION.exec(text) : null;
+  return match !== null && Number(match[1]) === 0 && Number(match[2]) < 7;
+}
+
+export function shownVersion(text) {
+  return asVersion(text) ?? 'not a version';
+}
+
+export function linkRef(kit) {
+  const version = asVersion(kit?.kit_version);
+  return version === null ? 'main' : `v${version}`;
+}
+
+export const IMAGE_RULE = /^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,254}$/;
+
+export { errorClass };
+
+/** The first 12 hex digits of the SHA-256 of the .mjs files of the hooks folder, read in name order. */
+export function hooksHash() {
+  const hash = createHash('sha256');
+  for (const name of readdirSync(HOOKS_DIR).filter((n) => n.endsWith('.mjs')).sort()) hash.update(readFileSync(join(HOOKS_DIR, name)));
+  return hash.digest('hex').slice(0, 12);
+}
+
+/** For tests only: one JSON line per hook run when AUTH_CORE_HOOK_TRACE names a file. Never a value or a reason. */
+export function trace(record) {
+  const file = process.env.AUTH_CORE_HOOK_TRACE;
+  if (!file) return;
+  try { appendFileSync(file, JSON.stringify(record) + '\n'); } catch { /* the trace never changes an answer */ }
+}
+
+function escaped(code) {
+  return BACKSLASH + 'u' + code.toString(16).toUpperCase().padStart(4, '0');
+}
+
+/**
+ * The server's printable escaping (ManifestParser.Printable): control and format characters, line and paragraph separators
+ * and lone surrogates become a backslash, u and four upper-case hex digits. A surrogate pair stays, unless its code point is a
+ * format, private-use or unassigned character (the tag characters U+E0000-U+E007F among them, which a reader cannot see): then
+ * both halves are escaped. Here the hook is stricter than the server on purpose (M3, P1-4). The two quote marks of the
+ * check's frame (U+00AB, U+00BB) are escaped too. Cut at max characters, then "...", never inside an escape or a pair.
+ */
+export function printable(text, max = 200) {
+  let out = '';
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text.charCodeAt(i);
+    let piece;
+    if (c >= 0xD800 && c <= 0xDBFF && i + 1 < text.length && text.charCodeAt(i + 1) >= 0xDC00 && text.charCodeAt(i + 1) <= 0xDFFF) {
+      const pair = text.slice(i, i + 2);
+      piece = /[\p{Cf}\p{Co}\p{Cn}]/u.test(pair) ? escaped(c) + escaped(text.charCodeAt(i + 1)) : pair;
+      i += 1;
+    } else if (c < 0x20 || (c >= 0x7F && c <= 0x9F) || c === 0x2028 || c === 0x2029 || (c >= 0xD800 && c <= 0xDFFF)
+      || c === 0xAB || c === 0xBB || /\p{Cf}/u.test(text[i])) {
+      piece = escaped(c);
+    } else {
+      piece = text[i];
+    }
+    if (out.length + piece.length > max) return out + '...';
+    out += piece;
+  }
+  return out;
+}
