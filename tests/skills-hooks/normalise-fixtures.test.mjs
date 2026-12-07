@@ -127,8 +127,8 @@ test('an empty project folder, a user name that is a word of the fixtures, and i
   for (const [label, options, pattern] of [
     ['empty project', { context: { ...CONTEXT, project: '' }, payloads: [payloadOf()] }, /no project folder/],
     ['one-character project', { context: { ...CONTEXT, project: '/' }, payloads: [payloadOf()] }, /no project folder/],
-    ['a user named like the tool', { context: { ...CONTEXT, names: ['write'] }, payloads: [payloadOf()] }, /equals a word the fixtures need/],
-    ['a user named like a field', { context: { ...CONTEXT, names: ['Tool_Input'] }, payloads: [payloadOf()] }, /equals a word the fixtures need/],
+    ['a user named like the tool', { context: { ...CONTEXT, names: ['write'] }, payloads: [payloadOf()] }, /equals a word the fixtures need.*Edit "names" in CONTEXT\.json of the kept recordings folder.*no second paid run/],
+    ['a user named like a field', { context: { ...CONTEXT, names: ['Tool_Input'] }, payloads: [payloadOf()] }, /equals a word the fixtures need.*Edit "names" in CONTEXT\.json of the kept recordings folder.*no second paid run/],
     ['input that is not JSON', { payloads: ['not json'] }, /not JSON/],
   ]) {
     const run = normalise(options);

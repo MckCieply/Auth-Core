@@ -67,6 +67,7 @@ tests/Auth.IntegrationTests/DevSeedGuardTests.cs:generic-api-key:75
 tests/Auth.IntegrationTests/DevSeedGuardTests.cs:generic-api-key:76
 docs/superpowers/plans/0022-ai-readable-docs-and-dev-stack.md:generic-api-key:328
 docs/superpowers/plans/0022-ai-readable-docs-and-dev-stack.md:generic-api-key:329
+# 0014 spec: 1503 is the line in the history (commit f0b64ce), 1506 the same line in the working tree.
 docs/superpowers/specs/0014-ai-agent-kit.md:generic-api-key:1503
 docs/superpowers/specs/0014-ai-agent-kit.md:generic-api-key:1506
 docs/superpowers/plans/0014-acceptance-map.md:generic-api-key:49

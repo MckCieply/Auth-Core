@@ -61,7 +61,10 @@ git_clean() {
 # short <folder>: the 8.3 form of a folder on Windows, or nothing.
 short() { if command -v cygpath > /dev/null 2>&1; then cygpath -d "$1" 2> /dev/null || true; fi; }
 
-VERSION="$(clean claude --version)"
+if ! VERSION="$(clean claude --version 2>&1)"; then
+  echo "FAIL claude --version: the command failed ($(printf '%s' "$VERSION" | head -n 1 | cut -c1-120))" >&2
+  exit 1
+fi
 VERSION="${VERSION%%$'\n'*}"
 
 git_clean init -q "$PROJECT"

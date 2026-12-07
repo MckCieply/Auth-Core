@@ -27,6 +27,7 @@ const STUB = `#!/usr/bin/env bash
 here="$(cd "$(dirname "$0")" && pwd)"
 mode="$(cat "$here/mode")"
 if [ "\${1:-}" = --version ]; then
+  if [ "$mode" = versionfail ]; then echo "stub: cannot start" >&2; exit 1; fi
   env | cut -d= -f1 | sort > "$here/names-version"
   echo "9.9.9 (Claude Code stub)"
   exit 0
@@ -161,6 +162,17 @@ test('the script\'s own commands and the run are isolated; only the run has the 
     assert.ok(!list.includes('GIT_AUTHOR_NAME'), 'a git variable of the parent does not reach the child');
   }
   assert.equal(readFileSync(join(ws.stubs, 'author'), 'utf8').trim(), 'Fixture Recorder', 'the commit was made with the project\'s own configuration only');
+});
+
+test('claude --version failing stops the script with a FAIL line that names the command', options, () => {
+  const ws = workspace('versionfail');
+  try {
+    const result = script(ws, [], environment(ws, { ANTHROPIC_API_KEY: FAKE }));
+    assert.equal(result.status, 1, `${result.stdout}${result.stderr}`);
+    assert.match(result.stderr, /FAIL claude --version: the command failed \(stub: cannot start\)/);
+    assert.ok(!existsSync(join(ws.fixtures, 'RECORDED.json')));
+    removeKept(result.stderr);
+  } finally { ws.done(); }
 });
 
 test('a case that leaves no recording fails by name, and RECORDED is not printed', options, () => {

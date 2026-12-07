@@ -117,7 +117,7 @@ const records = readdirSync(recordings).filter((f) => f.endsWith('.json') && f !
 const words = new Set(NEEDED_WORDS);
 for (const { payload } of records) collectWords(payload, words);
 for (const name of names) {
-  if (words.has(name.toLowerCase())) fail(`the user or host name "${name}" equals a word the fixtures need; record under another user name`);
+  if (words.has(name.toLowerCase())) fail(`the user or host name "${name}" equals a word the fixtures need. Edit "names" in CONTEXT.json of the kept recordings folder (the recording script prints its path) and run this command again; no second paid run is needed`);
 }
 
 mkdirSync(output, { recursive: true });
