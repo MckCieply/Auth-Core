@@ -160,6 +160,11 @@ seconds (`REQUEST_TIMEOUT_MS` in `auth.interceptor.ts`) fails the same way, so t
 take longer, such as an upload. Giving up cancels the request in flight and ends the whole chain (no second try; a refresh that was
 already running goes on, and if it ends the session the person still goes to `/login`): the interceptor is built from observables, not promises, for that reason; keep it so if you change it.
 
+Every error body of Auth-Core also carries `docs_url`, the address of the code's section of the [error page](errors.md), for example
+`{"error":"no_membership","docs_url":"https://mckcieply.github.io/Auth-Core/developers/errors/#no_membership"}`. Show `error`, or the
+message your table maps it to; log `docs_url` or put it behind a "details" link; never parse it or branch on it. Only `error` and the status
+are the contract.
+
 The `403 permissions_changed` and `503 auth_unavailable` answers are what Auth-Core's company API and a product's backend (the Python
 package, for one) answer; see the specs [0005](../superpowers/specs/0005-tenancy-and-rbac.md) and
 [0006](../superpowers/specs/0006-python-consumer-package.md). The messages are drawn by the shell

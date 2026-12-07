@@ -198,4 +198,10 @@ public sealed class ErrorCatalogTests(PostgresFixture postgres, KeyMaterialFixtu
         Assert.False(ErrorCatalog.TryGetDocsUrl("not_a_code", out _));
         Assert.False(ErrorCatalog.TryGetDocsUrl(null, out _));
     }
+
+    [Fact]
+    public void No_CliOnly_code_has_a_section_of_the_error_page()
+    {
+        Assert.Empty(ErrorDocsTests.Sections().Select(s => s.Code).Intersect(ErrorCatalog.CliOnly));
+    }
 }
