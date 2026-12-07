@@ -24,7 +24,7 @@ Docs an agent can read, errors that link the fix, and a development stack in one
 ### Changed
 
 - The development seeder runs only on a Development host with `Auth__DevSeed__Enabled=true`; `deploy/docker-compose.yml` sets it. It now
-  also seeds a member with the plain role and an unverified user. With seed values but no opt-in it seeds nothing and logs a warning.
+  also seeds a member with the plain role. With seed values but no opt-in it seeds nothing and logs a warning.
 - The OpenAPI document's error schemas have the `docs_url` property.
 
 ### Upgrading
