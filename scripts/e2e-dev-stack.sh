@@ -42,10 +42,12 @@ trap cleanup EXIT
 
 fail() { echo "FAIL $*" >&2; exit 1; }
 pass() { echo "PASS $*"; }
+BS_R="$(printf '\r')"
 py=python3; "$py" -c '' 2> /dev/null || py=python
 
 held() { # held <port>: 0 when something accepts a connection on 127.0.0.1:<port>
   local rc=0
+  # 5 seconds: a refused connection takes about 2 on Windows, and a shorter limit would make every free port look held
   curl -s -o /dev/null --max-time 5 "http://127.0.0.1:$1/" || rc=$?
   [[ "$rc" != "7" ]]
 }
@@ -86,6 +88,15 @@ grep -qx "AUTH_DEV_SEED_MEMBER_EMAIL=member@example.com" "$tmp/out" || fail "ste
 rc=0; DEV_STACK_ENV_FILE="$tmp/crlf.env" PATH="$tmp/bin:$PATH" bash "$root/scripts/dev-stack.sh" up > "$tmp/out" 2>&1 || rc=$?
 grep -q "lacks" "$tmp/out" && fail "step 1: a .env with CRLF line ends lost its member lines"
 [[ -e "$DOCKER_CALLS" ]] || fail "step 1: a .env with CRLF line ends did not reach the port check"
+rm -f "$DOCKER_CALLS"
+
+# A CRLF .env: accounts prints the values of .env.example without a CR (no Docker needed: the stand-in fails, so no stack is seen)
+rc=0; DEV_STACK_ENV_FILE="$tmp/crlf.env" PATH="$tmp/bin:$PATH" bash "$root/scripts/dev-stack.sh" accounts > "$tmp/accounts" 2>&1 || rc=$?
+[[ "$rc" == "0" ]] || fail "step 1: accounts failed on a .env with CRLF line ends"
+if grep -q "$BS_R" "$tmp/accounts"; then fail "step 1: accounts printed a CR from a .env with CRLF line ends"; fi
+ex() { local l; l="$(grep -E "^$1=" "$root/.env.example" | tail -n1)"; printf '%s' "${l#*=}" | tr -d '\r'; }
+grep -q "^  admin        $(ex AUTH_DEV_SEED_EMAIL) / $(ex AUTH_DEV_SEED_PASSWORD)   " "$tmp/accounts" || fail "step 1: accounts shows another admin than .env.example"
+grep -qx "  member       $(ex AUTH_DEV_SEED_MEMBER_EMAIL) / $(ex AUTH_DEV_SEED_MEMBER_PASSWORD)   role \"user\" in \"Development\"" "$tmp/accounts" || fail "step 1: accounts shows another member than .env.example"
 rm -f "$DOCKER_CALLS"
 pass "step 1: auth-core refused and a .env without the member lines refused, both before any docker call; a CRLF .env passes the .env step"
 fi

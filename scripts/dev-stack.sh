@@ -47,13 +47,14 @@ cli() { # cli <args>: the operator CLI in a one-off container (--rm: no stopped 
   printf '%s\n' "${out//$'\r'/}"
 }
 
-held_by_other() { # held_by_other <port>: 0 when a program or a container of another project holds 127.0.0.1:<port>   # curl needs the 5 seconds: a refused connection takes about 2 on Windows
+held_by_other() { # held_by_other <port>: 0 when a program or a container of another project holds 127.0.0.1:<port>
   local projects rc=0
   projects="$(docker ps --filter "publish=$1" --format '{{.Label "com.docker.compose.project"}}' | tr -d '\r' | sort -u)"
   if [[ -n "$projects" ]]; then
     [[ "$projects" != "$COMPOSE_PROJECT_NAME" ]]
     return
   fi
+  # 5 seconds: a refused connection takes about 2 on Windows, and a shorter limit would make every free port look held
   curl -s -o /dev/null --max-time 5 "http://127.0.0.1:$1/" || rc=$?
   [[ "$rc" != "7" ]]   # 7: connection refused, nobody listens
 }
@@ -65,6 +66,13 @@ wait_ok() { # wait_ok <url> <seconds>: until the URL answers 200
     sleep 1
   done
   [[ "$(curl -s -o /dev/null --max-time 3 -w '%{http_code}' "$1" || true)" == "200" ]]
+}
+
+use_example_env_if_missing() { # down and reset only name the project: without .env, Compose reads .env.example for the variables it requires
+  if [[ ! -f "$env_file" ]]; then
+    echo "dev-stack: $env_file is missing: using .env.example to address project $COMPOSE_PROJECT_NAME (the same project only)" >&2
+    env_file="$root/.env.example"
+  fi
 }
 
 check_env() { # step 1
@@ -111,7 +119,7 @@ print_block() { # print_block [<list-keys line>]
   local line="${1:-}" second unverified key expiry
   second="$(env_get AUTH_DEV_SEED_SECOND_ORG_NAME)"
   unverified="$(env_get AUTH_DEV_SEED_UNVERIFIED_EMAIL)"
-  key="$(tr -d '\r\n' < "$key_file" 2> /dev/null || true)"
+  key=""; if [[ -f "$key_file" ]]; then key="$(tr -d '\r\n' < "$key_file")"; fi
   echo
   echo "Development values from .env; never use them elsewhere."
   echo "  App          http://localhost:8088/"
@@ -170,9 +178,11 @@ case "$command" in
     print_block "$line"
     ;;
   down)
+    use_example_env_if_missing
     compose down
     ;;
   reset)
+    use_example_env_if_missing
     compose down -v
     rm -f "$key_file"
     ;;
