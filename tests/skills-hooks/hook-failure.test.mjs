@@ -26,8 +26,8 @@ export async function brokenProject(kind) {
     writeFileSync(hooks('project.mjs'), `throw new Error('${MARKER}');\nexport var ${[...names, 'errorClass'].join(', ')};\n`);
   }
   if (kind === 'rejects') {
-    writeFileSync(hooks('secret-guard-run.mjs'), `export async function run() { Promise.reject(new TypeError('${MARKER}')); await new Promise(() => {}); }\nexport function stopChildren() {}\n`);
-    writeFileSync(hooks('manifest-check-run.mjs'), `export async function run() { Promise.reject(new TypeError('${MARKER}')); await new Promise(() => {}); }\nexport function stopChildren() {}\n`);
+    writeFileSync(hooks('secret-guard-run.mjs'), `export async function run() { Promise.reject(new TypeError('${MARKER}')); await new Promise(() => {}); }\nexport async function check() { Promise.reject(new RangeError('${MARKER}')); await new Promise(() => {}); }\nexport function stopChildren() {}\n`);
+    writeFileSync(hooks('manifest-check-run.mjs'), `export async function run() { Promise.reject(new TypeError('${MARKER}')); await new Promise(() => {}); }\nexport async function check() { Promise.reject(new RangeError('${MARKER}')); await new Promise(() => {}); }\nexport function stopChildren() {}\n`);
   }
   return p;
 }
@@ -153,6 +153,7 @@ test('with --check the same failures exit 3', async () => {
       const result = await runNode(p.path(`.auth-core/hooks/${script}`), ['--check', 'auth.yaml'], { cwd: p.root });
       assert.equal(result.code, 3, `${kind} ${script}`);
       assert.match(result.stdout, /could not run \(/);
+      if (kind === 'rejects') assert.match(result.stdout, /could not run \(failed, RangeError\)/, script);
       assert.ok(!result.stdout.includes(MARKER));
     }
   }
@@ -168,4 +169,30 @@ test('a broken entry makes the self-test say FAILED', async () => {
   const lines = result.stdout.split('\n');
   for (const tool of TOOLS) assert.ok(lines.includes(`hooks self-test: FAILED ${tool} secret-guard: failed, RangeError`), tool);
   assert.ok(!result.stdout.includes(MARKER));
+});
+
+const stubDocker = { ...process.env, AUTH_CORE_DOCKER: JSON.stringify([process.execPath, join(REPO, 'tests', 'skills-hooks', 'support', 'docker-stub.mjs')]) };
+const selfTested = async (p, env = stubDocker) => (await runNode(p.path('.auth-core/hooks/secret-guard.mjs'), ['--check', 'notes.txt'], { cwd: p.root, env })).stdout.split('\n');
+
+test('the self-test says UnexpectedAnswer for an entry that answers something else', async () => {
+  const p = await makeProject();
+  installHooks(p);
+  writeFileSync(p.path('.auth-core/hooks/manifest-check-run.mjs'),
+    `export async function run() { return { code: 0, stdout: 'not the answer', stderr: '' }; }\nexport async function check() { return { code: 0, stdout: '', stderr: '' }; }\nexport function stopChildren() {}\n`);
+  const lines = await selfTested(p);
+  for (const tool of TOOLS) assert.ok(lines.includes(`hooks self-test: FAILED ${tool} manifest-check: failed, UnexpectedAnswer`), tool);
+});
+
+test('the self-test says Deadline for an entry that never answers, and a broken manifest check names its class', async () => {
+  const p = await makeProject();
+  installHooks(p);
+  writeFileSync(p.path('.auth-core/hooks/manifest-check.mjs'), 'setInterval(() => {}, 1000);\n');
+  const lines = await selfTested(p, { ...stubDocker, AUTH_CORE_SELFTEST_LIMIT_MS: '1500' });
+  for (const tool of TOOLS) assert.ok(lines.includes(`hooks self-test: FAILED ${tool} manifest-check: ran out of time, Deadline`), tool);
+  const q = await makeProject();
+  installHooks(q);
+  writeFileSync(q.path('.auth-core/hooks/manifest-check-run.mjs'),
+    `export async function run() { throw new RangeError('${MARKER}'); }\nexport async function check() { return { code: 0, stdout: '', stderr: '' }; }\nexport function stopChildren() {}\n`);
+  const broken = await selfTested(q);
+  for (const tool of TOOLS) assert.ok(broken.includes(`hooks self-test: FAILED ${tool} manifest-check: failed, RangeError`), tool);
 });

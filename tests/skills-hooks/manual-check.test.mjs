@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { REPO, installHooks, makeProject, runNode, secretShaped } from './support/testkit.mjs';
@@ -76,4 +76,66 @@ test('secret-guard --check --no-git checks a folder without git', async () => {
   assert.match(result.stdout, /assigned secret at line 1/);
   assert.match(result.stdout, /is not checked against git \(--no-git\), and the new text holds a secret value:/);
   assert.ok(!result.stdout.includes('tracked by git'));
+});
+
+const MANIFEST_USAGE = /usage: node \.auth-core\/hooks\/manifest-check\.mjs --check <path>/;
+const GUARD_USAGE = /usage: node \.auth-core\/hooks\/secret-guard\.mjs --check \[--no-git\] <file>\.\.\./;
+
+test('--check with the wrong arguments prints the usage line and exits 3', async () => {
+  const p = await project();
+  const env = docker({ exit: 0, stdout: 'valid\n' });
+  for (const args of [[], ['auth.yaml', 'other.yaml'], ['-x']]) {
+    const result = await manifest(p, args, env);
+    assert.equal(result.code, 3, args.join(' '));
+    assert.match(result.stdout, MANIFEST_USAGE);
+  }
+  for (const args of [[], ['-x'], ['--no-git']]) {
+    const result = await guard(p, args);
+    assert.equal(result.code, 3, args.join(' '));
+    assert.match(result.stdout, GUARD_USAGE);
+  }
+});
+
+test('manifest --check without a usable kit.json, or with a path Docker cannot take, exits 3 with the reason', async () => {
+  const bare = await makeProject();
+  installHooks(bare, { kit: null });
+  bare.write('auth.yaml', 'default_roles:\n  a: ["*"]\n');
+  const noKit = await manifest(bare, ['auth.yaml'], docker({ exit: 0, stdout: 'valid\n' }));
+  assert.equal(noKit.code, 3);
+  assert.match(noKit.stdout, /no usable \.auth-core\/kit\.json; run the auth-core-setup skill\./);
+  assert.match(noKit.stdout, /hooks self-test: ok \(kit not a version,/);
+  const p = await project();
+  p.write('a,b/auth.yaml', 'default_roles:\n  a: ["*"]\n');
+  const comma = await manifest(p, ['a,b/auth.yaml'], docker({ exit: 0, stdout: 'valid\n' }));
+  assert.equal(comma.code, 3);
+  assert.match(comma.stdout, /holds a comma, a quote or a control character/);
+});
+
+test('--check on a file that does not exist or is a folder says so plainly and exits 3', async () => {
+  const p = await project();
+  mkdirSync(p.path('folder'));
+  const env = docker({ exit: 0, stdout: 'valid\n' });
+  const missing = await manifest(p, ['gone.yaml'], env);
+  assert.equal(missing.code, 3);
+  assert.match(missing.stdout, /gone\.yaml could not be checked: the file does not exist\./);
+  const folder = await manifest(p, ['folder'], env);
+  assert.equal(folder.code, 3);
+  assert.match(folder.stdout, /folder could not be checked: it is not a file\./);
+  const guardMissing = await guard(p, ['gone.ini']);
+  assert.equal(guardMissing.code, 3);
+  assert.match(guardMissing.stdout, /gone\.ini: the file does not exist/);
+  assert.ok(!guardMissing.stdout.includes('Run node'));
+  const guardFolder = await guard(p, ['folder']);
+  assert.equal(guardFolder.code, 3);
+  assert.match(guardFolder.stdout, /could not run \(failed, NotRegularFile\)/);
+});
+
+test('neither --check form writes a trace line, and the self-test does not either', async () => {
+  const p = await project();
+  p.write('clean.ini', 'A=1\n');
+  const trace = join(mkdtempSync(join(tmpdir(), 'auth-core-trace-')), 'trace.jsonl');
+  const env = { ...docker({ exit: 0, stdout: 'valid\n' }), AUTH_CORE_HOOK_TRACE: trace };
+  assert.equal((await manifest(p, ['auth.yaml'], env)).code, 0);
+  assert.equal((await guard(p, ['clean.ini'], env)).code, 0);
+  assert.equal(existsSync(trace), false);
 });

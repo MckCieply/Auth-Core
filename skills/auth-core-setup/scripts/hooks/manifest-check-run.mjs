@@ -1,6 +1,6 @@
 // The manifest check's work (spec 0014, "Manifest check"): which files, which server, the docker run, what the agent is told.
 // It never blocks: the edit is done. Loaded by manifest-check.mjs, which answers on its own when this module cannot load or fails.
-import { readFileSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, readSync, statSync } from 'node:fs';
 import { basename, isAbsolute } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
@@ -54,9 +54,16 @@ function runDocker(args, limit) {
     let stdout = '';
     let stderr = '';
     let done = false;
+    let timer = null;
     const end = (result) => { if (!done) { done = true; clearTimeout(timer); resolvePromise(result); } };
-    const child = startTracked(program, [...prefix, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
-    const timer = setTimeout(() => { child.kill(); end({ limit: true }); }, limit);
+    let child;
+    try {
+      child = startTracked(program, [...prefix, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (error) {
+      // spawn throws at once for a file that is not a program (EFTYPE, EACCES, EPERM); that is "Docker is not available" too.
+      return end({ spawnError: error });
+    }
+    timer = setTimeout(() => { child.kill('SIGKILL'); end({ limit: true }); }, limit);
     child.stdout.setEncoding('utf8').on('data', (chunk) => { if (stdout.length < 65_536) stdout += chunk; });
     child.stderr.setEncoding('utf8').on('data', (chunk) => { if (stderr.length < 65_536) stderr += chunk; });
     child.on('error', (error) => end({ spawnError: error }));
@@ -68,8 +75,8 @@ function runDocker(args, limit) {
 export function outcomeOf(result) {
   if (result.limit) return { kind: 'limit' };
   if (result.spawnError) {
-    if (result.spawnError.code === 'ENOENT') return { kind: 'no-docker' };
-    throw result.spawnError;
+    // A program that cannot be started for any reason (not found, not allowed to run) is no Docker for this check.
+    return { kind: 'no-docker' };
   }
   const out = result.stdout.split(/\r?\n/);
   const err = result.stderr.split(/\r?\n/);
@@ -100,9 +107,29 @@ function listed(root, kit, rel) {
   });
 }
 
+/** Only a regular file is opened (a pipe would block), and only its first 64 KiB are read. */
+const HEAD_BYTES = 65_536;
+
 function looksLikeManifest(abs) {
   if (!same(basename(abs), 'auth.yaml')) return false;
-  try { return /^default_roles:/m.test(readFileSync(abs, 'utf8')); } catch { return false; }
+  let fd = null;
+  try {
+    if (!statSync(abs).isFile()) return false;
+    fd = openSync(abs, 'r');
+    if (!fstatSync(fd).isFile()) return false;
+    const buffer = Buffer.alloc(HEAD_BYTES);
+    const read = readSync(fd, buffer, 0, HEAD_BYTES, 0);
+    return /^default_roles:/m.test(buffer.toString('utf8', 0, read));
+  } catch {
+    return false;
+  } finally {
+    if (fd !== null) closeSync(fd);
+  }
+}
+
+/** What a docker run that gave no result says; a client killed by a signal has no exit code. */
+export function noResultText(code) {
+  return code === null ? 'the docker client was stopped by a signal.' : `the image answered with exit code ${code} and no result.`;
 }
 
 const quote = (reason) => `${LEFT}${printable(reason)}${RIGHT}`;
@@ -146,7 +173,7 @@ async function checkOne({ usable, kit }, inside) {
       : `the image ${kit.image} is not on this machine. Build or pull ${kit.image} yourself.`);
     case 'refused': return couldNot('refused', 'Docker refused the run (exit 125).');
     case 'limit': return couldNot('limit', `the check took longer than ${Math.ceil(limit / 1000)} seconds.`);
-    default: return couldNot('other', `the image answered with exit code ${o.code} and no result.`);
+    default: return couldNot('other', noResultText(o.code));
   }
 }
 
@@ -190,8 +217,13 @@ export async function check(args) {
     return done(3, `Auth-Core manifest check: ${printable(args[0])} could not be checked: it is outside the project ${printable(root)}.`);
   }
   const state = readKit(root);
+  // A hand check is not a hook run: it writes no trace line.
+  let kind = null;
+  try { kind = statSync(inside.abs).isFile() ? 'file' : 'other'; } catch (error) { if (error?.code !== 'ENOENT' && error?.code !== 'ENOTDIR') throw error; }
+  if (kind !== 'file') {
+    return done(3, `Auth-Core manifest check: ${printable(inside.rel)} could not be checked: ${kind === null ? 'the file does not exist' : 'it is not a file'}.`);
+  }
   const result = await checkOne(state, inside);
-  trace({ hook: 'manifest-check', tool: 'check', path: inside.rel, outcome: result.outcome, detectors: [] });
   if (result.outcome === 'valid') {
     return done(0, `Auth-Core manifest check: ${printable(inside.rel)} is valid for Auth-Core ${shownVersion(state.kit.server_version)}.`);
   }

@@ -3,12 +3,10 @@
 import { readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { allow, deny, readTargets } from './hook-io.mjs';
-import { ROOT, configuredTools, insideWorkTree, isIgnored, linkRef, printable, readKit, realpathNearest, resolveInside, selfTest, trace } from './project.mjs';
+import { BACKSLASH, ROOT, configuredTools, insideWorkTree, isIgnored, linkRef, printable, readKit, realpathNearest, resolveInside, selfTest, trace } from './project.mjs';
 import { findSecrets, findSecretsInLines } from './secrets.mjs';
 
 export { stopChildren } from './project.mjs';
-
-const BACKSLASH = String.fromCharCode(92);
 
 /** A refusal names at most this many files (T3-M13). */
 const MAX_FILES = 5;
@@ -163,6 +161,7 @@ export async function check(args) {
   const { kit } = readKit(root);
   const work = noGit || (await insideWorkTree(root));
   let found = false;
+  let missing = false;
   for (const file of files) {
     let rel = file.split(BACKSLASH).join('/');
     if (!noGit) {
@@ -173,13 +172,22 @@ export async function check(args) {
       rel = inside.rel;
     }
     const target = resolve(process.cwd(), file);
+    let stat;
+    try {
+      stat = statSync(target);
+    } catch (error) {
+      if (error?.code !== 'ENOENT' && error?.code !== 'ENOTDIR') throw error;
+      missing = true;
+      out.push(`${printable(file)}: the file does not exist`);
+      continue;
+    }
     // Like scanTarget: a folder, a pipe or a device is not read (a pipe would block for ever).
-    if (!statSync(target).isFile()) throw Object.assign(new Error('not a regular file'), { name: 'NotRegularFile' });
+    if (!stat.isFile()) throw Object.assign(new Error('not a regular file'), { name: 'NotRegularFile' });
     const findings = findSecrets(readFileSync(target, 'utf8'), rel);
     if (findings.length > 0) {
       found = true;
       out.push(guardMessage(rel, findings, kit, noGit));
     }
   }
-  return { code: found ? 1 : 0, stdout: out.join('\n') + '\n', stderr: '' };
+  return { code: found ? 1 : missing ? 3 : 0, stdout: out.join('\n') + '\n', stderr: '' };
 }

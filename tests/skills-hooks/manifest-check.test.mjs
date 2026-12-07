@@ -2,10 +2,12 @@
 // the version and image rules, every unusable kit.json, the path rule, the limit, the escaping of the quoted reason, the trace.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { REPO, installHooks, linkOut, makeProject, runNode } from './support/testkit.mjs';
+import { HOOKS_SOURCE, REPO, installHooks, linkOut, makeProject, runNode } from './support/testkit.mjs';
 
 const STUB = join(REPO, 'tests', 'skills-hooks', 'support', 'docker-stub.mjs');
 const MANIFEST = 'permissions: [a:read]\ndefault_roles:\n  admin: ["*"]\n';
@@ -256,4 +258,53 @@ test('the trace: one line per run, an outcome and no reason text; no file withou
   const before = existsSync(trace) ? readFileSync(trace, 'utf8') : '';
   await check(p, edited(p), env);
   assert.equal(readFileSync(trace, 'utf8'), before);
+});
+
+test('an error: line is not read as an unreachable Docker, whatever it quotes', async () => {
+  const p = await project();
+  const message = told(await check(p, edited(p), stubEnv({ exit: 3, stderr: 'error: Cannot connect to the Docker daemon is a file name\n' }).env));
+  assert.match(message, /could not be checked\. The checker reported: \u00ABCannot connect/);
+});
+
+test('the mount source is the resolved path of the file, and the user is uid:gid off Windows', async () => {
+  const p = await project();
+  const stub = stubEnv({ exit: 0, stdout: 'valid\n' });
+  await check(p, edited(p), stub.env);
+  const [call] = stub.calls();
+  assert.equal(call[call.indexOf('--mount') + 1], `type=bind,source=${realpathSync.native(p.path('auth.yaml'))},target=/manifest/auth.yaml,readonly`);
+  if (process.platform !== 'win32') assert.equal(call[call.indexOf('--user') + 1], `${process.getuid()}:${process.getgid()}`);
+});
+
+test('a docker program that cannot be started is Docker not available, not a failed run', async () => {
+  const p = await project();
+  const notAProgram = join(mkdtempSync(join(tmpdir(), 'auth-core-notaprogram-')), 'docker.txt');
+  writeFileSync(notAProgram, 'this is text, not a program');
+  const result = await check(p, edited(p), stubEnv({}, { AUTH_CORE_DOCKER: JSON.stringify([notAProgram]) }).env);
+  assert.match(told(result), /could not be checked: Docker is not available\./);
+});
+
+test('only the first 64 KiB of a file named auth.yaml is read to decide that it is a manifest', async () => {
+  const p = await project({ kit_version: '0.7.0', server_version: '0.7.0', image: 'ghcr.io/mckcieply/auth-core:0.7.0', manifests: [] });
+  p.write('late/auth.yaml', '# ' + 'x'.repeat(70 * 1024) + '\n' + MANIFEST);
+  const stub = stubEnv(INVALID);
+  assert.equal((await check(p, edited(p, 'late/auth.yaml'), stub.env)).stdout, '');
+  assert.equal(stub.calls().length, 0);
+  p.write('early/auth.yaml', MANIFEST + '# ' + 'x'.repeat(70 * 1024) + '\n');
+  assert.match(told(await check(p, edited(p, 'early/auth.yaml'), stub.env)), /early\/auth\.yaml is not valid/);
+});
+
+test('a pipe named auth.yaml is not opened', { skip: process.platform === 'win32' }, async () => {
+  const p = await project({ kit_version: '0.7.0', server_version: '0.7.0', image: 'ghcr.io/mckcieply/auth-core:0.7.0', manifests: [] });
+  mkdirSync(p.path('pipe'));
+  assert.equal(spawnSync('mkfifo', [p.path('pipe/auth.yaml')]).status, 0);
+  const stub = stubEnv(INVALID);
+  const result = await check(p, edited(p, 'pipe/auth.yaml'), stub.env);
+  assert.equal(result.stdout, '');
+  assert.ok(result.ms < 20_000, `answered after ${result.ms} ms`);
+});
+
+test('a client with no exit code says it was stopped by a signal', async () => {
+  const { noResultText } = await import(pathToFileURL(join(HOOKS_SOURCE, 'manifest-check-run.mjs')).href);
+  assert.equal(noResultText(null), 'the docker client was stopped by a signal.');
+  assert.equal(noResultText(139), 'the image answered with exit code 139 and no result.');
 });

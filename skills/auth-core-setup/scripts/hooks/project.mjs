@@ -12,7 +12,7 @@ import { CONFIG_FILES, TOOLS } from './hook-io.mjs';
 export const HOOKS_DIR = dirname(fileURLToPath(import.meta.url));
 export const ROOT = dirname(dirname(HOOKS_DIR));
 
-const BACKSLASH = String.fromCharCode(92);
+export const BACKSLASH = String.fromCharCode(92);
 const children = new Set();
 
 /** realpath of the nearest ancestor that exists, with the rest appended as it is; throws when even that fails. */
@@ -230,6 +230,12 @@ export function configuredTools(root) {
 
 const SELF_TEST_LIMIT_MS = 20_000;
 
+/** AUTH_CORE_SELFTEST_LIMIT_MS is for tests only. */
+function selfTestLimitMs() {
+  const value = Number(process.env.AUTH_CORE_SELFTEST_LIMIT_MS);
+  return Number.isInteger(value) && value > 0 ? value : SELF_TEST_LIMIT_MS;
+}
+
 function selfTestPayload(root, tool) {
   const file = join(root, '.auth-core', 'selftest.txt');
   if (tool === 'copilot') return { cwd: root, tool_name: 'create', tool_input: { path: file, file_text: 'ok' } };
@@ -240,6 +246,13 @@ function expectedAnswer(tool, hook) {
   return hook === 'secret-guard' && tool === 'cursor' ? '{"permission":"allow"}\n' : '';
 }
 
+/** The environment of a self-test run: the self-test is not a hook run, so it writes no trace line. */
+function quietEnv() {
+  const env = { ...process.env };
+  delete env.AUTH_CORE_HOOK_TRACE;
+  return env;
+}
+
 /** Runs one entry with the harmless payload; null when it answers as expected, else "<tool> <hook>: <stage>, <class>". */
 function selfTestOne(root, hooksDir, tool, hook) {
   return new Promise((resolvePromise) => {
@@ -247,8 +260,8 @@ function selfTestOne(root, hooksDir, tool, hook) {
     let stderr = '';
     let done = false;
     const end = (failure) => { if (!done) { done = true; clearTimeout(timer); resolvePromise(failure); } };
-    const child = startTracked(process.execPath, [join(hooksDir, `${hook}.mjs`), '--tool', tool], { cwd: root, stdio: ['pipe', 'pipe', 'pipe'] });
-    const timer = setTimeout(() => { child.kill('SIGKILL'); end(`${tool} ${hook}: ran out of time, Deadline`); }, SELF_TEST_LIMIT_MS);
+    const child = startTracked(process.execPath, [join(hooksDir, `${hook}.mjs`), '--tool', tool], { cwd: root, env: quietEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
+    const timer = setTimeout(() => { child.kill('SIGKILL'); end(`${tool} ${hook}: ran out of time, Deadline`); }, selfTestLimitMs());
     child.stdout.setEncoding('utf8').on('data', (chunk) => { stdout += chunk; });
     child.stderr.setEncoding('utf8').on('data', (chunk) => { stderr += chunk; });
     child.on('error', (error) => end(`${tool} ${hook}: failed, ${errorClass(error)}`));
