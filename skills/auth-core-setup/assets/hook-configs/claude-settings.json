@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Write|Edit|MultiEdit",
+        "hooks": [ { "type": "command", "command": "node",
+                     "args": ["${CLAUDE_PROJECT_DIR}/.auth-core/hooks/secret-guard.mjs", "--tool", "claude"],
+                     "timeout": 15 } ] }
+    ],
+    "PostToolUse": [
+      { "matcher": "Write|Edit|MultiEdit",
+        "hooks": [ { "type": "command", "command": "node",
+                     "args": ["${CLAUDE_PROJECT_DIR}/.auth-core/hooks/manifest-check.mjs", "--tool", "claude"],
+                     "timeout": 90 } ] }
+    ]
+  }
+}

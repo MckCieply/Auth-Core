@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [ { "command": "node .auth-core/hooks/secret-guard.mjs --tool cursor", "matcher": "Write", "timeout": 15 } ],
+    "postToolUse": [ { "command": "node .auth-core/hooks/manifest-check.mjs --tool cursor", "matcher": "Write", "timeout": 90 } ]
+  }
+}
