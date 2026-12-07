@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { HOOKS_SOURCE, REPO, linkOut, makeProject, runNode } from './support/testkit.mjs';
@@ -428,11 +428,18 @@ test('--manifest: a leading - or a trailing / is refused; ./ is stripped and // 
 // ---- Fix round 2 (T6-R1) ----
 
 test('the installer runs when started through a symlinked or junctioned skill folder (T6-R1)', async () => {
-  const link = join(mkdtempSync(join(tmpdir(), 'auth-core-skilllink-')), 'auth-core-setup');
-  symlinkSync(join(REPO, 'skills', 'auth-core-setup'), link, 'junction');
-  const p = await makeProject();
-  const result = await runNode(join(link, 'scripts', 'install-hooks.mjs'), ['--project', p.root, '--server-version', '0.7.0', '--manifest', 'auth.yaml'], { env: env(), cwd: p.root });
-  assert.equal(result.code, 0, result.stderr);
-  for (const rel of ['.auth-core/kit.json', '.claude/settings.json', '.codex/hooks.json', 'AGENTS.md']) assert.ok(existsSync(p.path(rel)), rel);
-  assert.ok(lines(result).at(-1).startsWith('hooks self-test: ok'), result.stdout);
+  const holder = mkdtempSync(join(tmpdir(), 'auth-core-skilllink-'));
+  const link = join(holder, 'auth-core-setup');
+  try {
+    symlinkSync(join(REPO, 'skills', 'auth-core-setup'), link, 'junction');
+    const p = await makeProject();
+    const result = await runNode(join(link, 'scripts', 'install-hooks.mjs'), ['--project', p.root, '--server-version', '0.7.0', '--manifest', 'auth.yaml'], { env: env(), cwd: p.root });
+    assert.equal(result.code, 0, result.stderr);
+    for (const rel of ['.auth-core/kit.json', '.claude/settings.json', '.codex/hooks.json', 'AGENTS.md']) assert.ok(existsSync(p.path(rel)), rel);
+    assert.ok(lines(result).at(-1).startsWith('hooks self-test: ok'), result.stdout);
+  } finally {
+    // The link goes first and without recursion, so the skill folder behind it is never touched.
+    rmSync(link, { force: true });
+    rmSync(holder, { recursive: true, force: true });
+  }
 });
