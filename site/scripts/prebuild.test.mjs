@@ -570,6 +570,12 @@ test('links: text inside code is not a link', () => {
   assert.deepEqual(brokenLinks({ 'index.html': html }, () => false, '/Auth-Core/'), []);
 });
 
+test('links: a broken link after a code span still fails', () => {
+  assert.deepEqual(brokenLinks({ 'index.html': '<code>x</code><a href="/Auth-Core/nope/">y</a>' }, () => false, '/Auth-Core/'), [
+    'index.html: the link /Auth-Core/nope/ leads to no file',
+  ]);
+});
+
 test('versions: compared by major, minor and patch as numbers', () => {
   assert.ok(compareVersions('0.10.0', '0.9.0') > 0);
   assert.ok(compareVersions('0.7.0', '0.7.1') < 0);

@@ -37,8 +37,11 @@ export default defineConfig({
         './src/styles/theme.css',
       ],
       sidebar: sidebarItems(),
-      // The dev-stack guide names the stack's localhost addresses; they are not links to check (spec 0022).
-      plugins: [starlightLinksValidator({ errorOnLocalLinks: false })],
+      // The dev-stack guide names the stack's localhost addresses. Only the developer pages may link to localhost; anywhere else the
+      // validator still reports it (spec 0022).
+      plugins: [starlightLinksValidator({
+        exclude: ({ link, slug }) => /(^|\/)developers\//.test(slug) && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(link),
+      })],
     }),
   ],
 });
