@@ -7,6 +7,7 @@ using Auth.Server.Signup;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Http;
 using OpenIddict.Server;
+using OpenIddict.Server.AspNetCore;
 
 namespace Auth.Server.Tokens;
 
@@ -22,6 +23,7 @@ public sealed class DocsUrlResponseHandler : IOpenIddictServerHandler<OpenIddict
 
     public static OpenIddictServerHandlerDescriptor Descriptor { get; } =
         OpenIddictServerHandlerDescriptor.CreateBuilder<OpenIddictServerEvents.ApplyTokenResponseContext>()
+            .AddFilter<OpenIddictServerAspNetCoreHandlerFilters.RequireHttpRequest>()
             .UseSingletonHandler<DocsUrlResponseHandler>()
             .SetOrder(LoginResponseShaper.Descriptor.Order + 100)
             .SetType(OpenIddictServerHandlerType.Custom)

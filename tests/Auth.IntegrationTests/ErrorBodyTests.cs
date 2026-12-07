@@ -8,8 +8,8 @@ using Auth.Server.Api;
 using Auth.Server.Providers;
 using Auth.Server.Sessions;
 using Auth.Server.Signup;
-using Auth.Server.Tokens;
 using Auth.Server.Tenancy;
+using Auth.Server.Tokens;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -261,7 +261,7 @@ public sealed class ErrorBodyTests(PostgresFixture postgres, KeyMaterialFixture 
     }
 
     [Fact]
-    public async Task Login_with_an_unknown_client_id_ignores_it()
+    public async Task Login_with_an_unknown_client_id()
     {
         using var response = await Client.PostAsync(
             "/auth/login", new StringContent("""{"email":"a@example.com","password":"x","client_id":"nobody"}""", Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
@@ -305,17 +305,24 @@ public sealed class ErrorBodyTests(PostgresFixture postgres, KeyMaterialFixture 
 
     // Observed on 0.6.0 (HTTP writers, changed in Task 4): signup completion 403 signup_disabled, exchange 400 invalid_request,
     // link 400 invalid_request, finish 403 signup_disabled. Unlink and password answer an empty 401 without a session (no body).
-    [Theory]
-    [InlineData(SignupCompleteEndpoint.Path, 403, "signup_disabled")]
-    [InlineData(ProviderPaths.Exchange, 400, "invalid_request")]
-    [InlineData(ProviderPaths.Link, 400, "invalid_request")]
-    [InlineData(ProviderPaths.Finish, 403, "signup_disabled")]
-    public async Task Token_paths_without_a_ticket(string path, int status, string code)
+    private async Task AssertTokenPathAnswerAsync(string path, int status, string code)
     {
         using var response = await Client.PostAsync(path, new StringContent("{}", Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
 
         await AssertBodyAsync(response, status, code);
     }
+
+    [Fact]
+    public Task Signup_complete_without_a_ticket() => AssertTokenPathAnswerAsync(SignupCompleteEndpoint.Path, 403, "signup_disabled");
+
+    [Fact]
+    public Task Provider_exchange_without_a_ticket() => AssertTokenPathAnswerAsync(ProviderPaths.Exchange, 400, "invalid_request");
+
+    [Fact]
+    public Task Provider_link_without_a_ticket() => AssertTokenPathAnswerAsync(ProviderPaths.Link, 400, "invalid_request");
+
+    [Fact]
+    public Task Provider_finish_without_a_ticket() => AssertTokenPathAnswerAsync(ProviderPaths.Finish, 403, "signup_disabled");
 
     [Theory]
     [InlineData(SettingsRequestHandler.UnlinkPath)]
