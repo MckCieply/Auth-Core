@@ -4,7 +4,8 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFi
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { copyFor } from '../src/lib/copy.mjs';
-import { buildOutputs } from '../src/lib/llms.mjs';
+import { TARGETS } from '../src/lib/locales.mjs';
+import { buildOutputs, unknownDirectories } from '../src/lib/llms.mjs';
 import { summariesFor } from '../src/lib/summaries.mjs';
 
 const site = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -21,6 +22,11 @@ function fail(message) {
 
 if (!existsSync(dist)) fail('dist/ is missing: run astro build first');
 if (!existsSync(developers)) fail('src/content/docs/developers/ is missing: run the prebuild first');
+try {
+  unknownDirectories(readdirSync(docs, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name), ['developers'], TARGETS);
+} catch (error) {
+  fail(error.message);
+}
 const pages = [];
 for (const name of readdirSync(docs).sort()) {
   if (/\.mdx?$/.test(name) && name !== '404.mdx') pages.push({ file: name, text: readFileSync(join(docs, name), 'utf8') });

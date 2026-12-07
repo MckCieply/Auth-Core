@@ -18,6 +18,7 @@ const ATTRIBUTE = /([A-Za-z][\w-]*)(?:="([^"]*)")?/g;
 const CODE_SPAN = /`[^`\n]*`/g;
 const IMPORT = /^import\s.+\sfrom\s+['"][^'"]+['"];?\s*$/;
 const SITE_LINK = /\]\((\/[^)\s]*)/g;
+const FRAGMENT_LINK = /\]\((#[^)\s]*)/g;
 const VERSION_FILE = /^(\d+\.\d+\.\d+)\.json$/;
 
 const lf = (text) => String(text).replace(/\r\n/g, '\n');
@@ -32,7 +33,13 @@ export function parseFrontMatter(page, text) {
     const pair = /^([A-Za-z][A-Za-z0-9_]*):[ \t]*(.*)$/.exec(line);
     if (!pair || pair[2].trim() === '') continue;
     const value = pair[2].trim();
-    if (value.startsWith('"')) data[pair[1]] = JSON.parse(value);
+    if (value.startsWith('"')) {
+      try {
+        data[pair[1]] = JSON.parse(value);
+      } catch {
+        throw new Error(page + ': the front matter value of ' + pair[1] + ' is not a valid quoted string');
+      }
+    }
     else if (value.startsWith("'")) data[pair[1]] = value.slice(1, -1).replaceAll("''", "'");
     else data[pair[1]] = value;
   }
@@ -103,6 +110,9 @@ function dedent(text) {
   return lines.map((line) => line.slice(Math.min(cut, /^ */.exec(line)[0].length))).join('\n');
 }
 
+// A Card's heading level depends on the heading before it, which is known only after the page is rendered (see cardHeadings).
+const CARD_MARK = '\u0001CARD ';
+
 const block = (text) => '\n\n' + text + '\n\n';
 
 function required(page, name, attributes, key) {
@@ -150,7 +160,7 @@ function startBento(page, context) {
 // One Markdown renderer per component the content pages use (A2). A component without one fails the build (criterion 3).
 export const RENDERERS = {
   CardGrid: (page, attributes, inner) => block(dedent(inner)),
-  Card: (page, attributes, inner) => block('## ' + required(page, 'Card', attributes, 'title') + '\n\n' + dedent(inner)),
+  Card: (page, attributes, inner) => block(CARD_MARK + required(page, 'Card', attributes, 'title') + '\n\n' + dedent(inner)),
   Picks: (page, attributes, inner) => block(dedent(inner)),
   LinkButton: (page, attributes, inner) => '[' + inner.trim() + '](' + required(page, 'LinkButton', attributes, 'href') + ')',
   CurrentVersion: (page, attributes, inner, context) => serverVersions(context.versions)[0].version,
@@ -174,13 +184,42 @@ function tidy(text) {
     .replace(/\n{3,}/g, '\n\n').replace(/^\n+/, '').replace(/\n*$/, '\n');
 }
 
-export function mdxToMarkdown(page, body, context) {
-  return tidy(render(page, tree(page, tokens(body)), context));
+// A Card becomes a heading one level below the nearest heading before it, or level 2 when there is none. Sibling cards share a level.
+function cardHeadings(markdown) {
+  let fenced = false;
+  let level = 1;
+  return markdown.split('\n').map((line) => {
+    if (FENCE.test(line)) {
+      fenced = !fenced;
+      return line;
+    }
+    if (fenced) return line;
+    if (line.startsWith(CARD_MARK)) return '#'.repeat(Math.min(level + 1, 6)) + ' ' + line.slice(CARD_MARK.length);
+    const heading = /^(#{1,6})\s/.exec(line);
+    if (heading) level = heading[1].length;
+    return line;
+  }).join('\n');
 }
 
-// A link to a site path: a page with a copy becomes the copy's absolute address, any other path an absolute address; the fragment
+export function mdxToMarkdown(page, body, context) {
+  return tidy(cardHeadings(render(page, tree(page, tokens(body)), context)));
+}
+
+// Text with the inline code spans left alone: fn is applied to the parts between them.
+function outsideSpans(line, fn) {
+  let out = '';
+  let last = 0;
+  for (const match of line.matchAll(CODE_SPAN)) {
+    out += fn(line.slice(last, match.index)) + match[0];
+    last = match.index + match[0].length;
+  }
+  return out + fn(line.slice(last));
+}
+
+// A link to a site path or, with only a fragment, to the page's own copy: a page with a copy becomes the copy's absolute address, any other path an absolute address; the fragment
 // and the title stay. A link to a root path outside the site fails. Code fences are left alone.
 export function absoluteLinks(page, markdown, slugs) {
+  const own = page.replace(/\.mdx?$/, '');
   let fenced = false;
   return markdown.split('\n').map((line) => {
     if (FENCE.test(line)) {
@@ -188,14 +227,15 @@ export function absoluteLinks(page, markdown, slugs) {
       return line;
     }
     if (fenced) return line;
-    return line.replace(SITE_LINK, (match, target) => {
+    return outsideSpans(line, (part) => part.replace(FRAGMENT_LINK, (match, fragment) => '](' + SITE + own + '.md' + fragment)
+      .replace(SITE_LINK, (match, target) => {
       if (!target.startsWith(BASE_PATH)) throw new Error(page + ': the link ' + target + ' is outside the site');
       const hash = target.indexOf('#');
       const path = (hash < 0 ? target : target.slice(0, hash)).slice(BASE_PATH.length).replace(/\/$/, '');
       const fragment = hash < 0 ? '' : target.slice(hash);
       const slug = path === '' ? 'index' : path;
       return '](' + (slugs.has(slug) ? SITE + slug + '.md' + fragment : ORIGIN + target);
-    });
+    }));
   }).join('\n');
 }
 
@@ -265,6 +305,35 @@ export function llmsFull(entries) {
   return entries.map((entry) => 'Source: ' + entry.url + '\n\n' + entry.text).join('\n---\n\n');
 }
 
+// The last check on every output: no component tag, no import line and no relative link outside code fences and code spans.
+export function scanOutputs(files) {
+  for (const [name, text] of Object.entries(files)) {
+    let fenced = false;
+    for (const [index, line] of lf(text).split('\n').entries()) {
+      if (FENCE.test(line)) {
+        fenced = !fenced;
+        continue;
+      }
+      if (fenced) continue;
+      const where = name + ':' + (index + 1) + ': ';
+      if (IMPORT.test(line)) throw new Error(where + 'an import line is left in the copy');
+      const plain = line.replace(CODE_SPAN, '');
+      const tag = /<[A-Z][A-Za-z0-9]*/.exec(plain);
+      if (tag) throw new Error(where + 'a component tag ' + tag[0] + ' is left in the copy');
+      const link = /\]\((?!https?:\/\/|mailto:)([^)\s]*)/.exec(plain);
+      if (link) throw new Error(where + 'the link ' + link[1] + ' is not absolute');
+    }
+  }
+}
+
+// The directories of src/content/docs/ that are neither a locale nor listed: a page there would be left out of llms.txt.
+export function unknownDirectories(directories, known, locales) {
+  const unknown = directories.filter((name) => !known.includes(name) && !locales.includes(name)).sort();
+  if (unknown.length) {
+    throw new Error('src/content/docs/' + unknown.join(', ') + ' is not read by site/scripts/llms.mjs: add it to llms.mjs or move it');
+  }
+}
+
 // pages: [{ file: 'pricing.mdx' | 'developers/errors.md', text }]; openapiNames: the names in site/openapi/.
 export function buildOutputs({ pages, versions, summaries, copy, summary, openapiNames }) {
   const paragraph = checkSummary(summary);
@@ -285,5 +354,6 @@ export function buildOutputs({ pages, versions, summaries, copy, summary, openap
     .sort((a, b) => compareVersions(VERSION_FILE.exec(b)[1], VERSION_FILE.exec(a)[1]));
   files['llms.txt'] = llmsTxt(order, paragraph, serverVersions(versions)[0].version, openapi);
   files['llms-full.txt'] = llmsFull(listed.map((entry) => ({ url: SITE + entry.slug + '.md', text: files[entry.slug + '.md'] })));
+  scanOutputs(files);
   return { files, openapi };
 }

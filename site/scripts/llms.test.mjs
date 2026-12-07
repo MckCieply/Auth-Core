@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { copyFor } from '../src/lib/copy.mjs';
 import {
-  SITE, SUMMARY_LIMIT, absoluteLinks, buildOutputs, checkSummary, copyOf, llmsFull, mdxToMarkdown, parseFrontMatter,
+  SITE, SUMMARY_LIMIT, absoluteLinks, buildOutputs, checkSummary, copyOf, llmsFull, mdxToMarkdown, parseFrontMatter, unknownDirectories,
 } from '../src/lib/llms.mjs';
 
 const VERSIONS = [
@@ -179,4 +179,34 @@ test('a developer page missing from the sources, or one not in DEVELOPER_PAGES, 
     /the developer page developers\/errors is missing/);
   assert.throws(() => buildOutputs(inputs({ pages: [...pages(), page('developers/extra.md', 'Extra', 'x\n')] })),
     /developers\/extra\.md is not in DEVELOPER_PAGES/);
+});
+
+test('mdx: a Card is one level below the heading before it, level 2 without one', () => {
+  const body = '## Why\n\n<CardGrid>\n  <Card title="A">\n    Text A.\n  </Card>\n  <Card title="B">\n    Text B.\n  </Card>\n</CardGrid>\n\n### Deep\n\n<Card title="C">\n  Text C.\n</Card>\n';
+  assert.equal(mdxToMarkdown('compare.mdx', body, CONTEXT), '## Why\n\n### A\n\nText A.\n\n### B\n\nText B.\n\n### Deep\n\n#### C\n\nText C.\n');
+  assert.equal(mdxToMarkdown('pricing.mdx', '<Card title="X">\n  Y.\n</Card>\n', CONTEXT), '## X\n\nY.\n');
+});
+
+test('links: a fragment-only link points at the own copy; a link in a code span is left alone', () => {
+  const slugs = new Set(['developers/api-keys']);
+  assert.equal(absoluteLinks('developers/api-keys.md', '[below](#keys) and `[x](/auth/login)` then [y](#z)', slugs),
+    '[below](' + SITE + 'developers/api-keys.md#keys) and `[x](/auth/login)` then [y](' + SITE + 'developers/api-keys.md#z)');
+});
+
+test('summary: exactly 400 characters passes', () => {
+  assert.equal(checkSummary('a'.repeat(SUMMARY_LIMIT - 1) + '.').length, SUMMARY_LIMIT);
+});
+
+test('the final scan fails on a component tag, an import line or a relative link, outside code', () => {
+  const withBody = (body) => inputs({ pages: [...pages().filter((p) => p.file !== 'zeta.md'), page('zeta.md', 'Zeta', body)] });
+  assert.throws(() => buildOutputs(withBody('Text <Mystery /> here.\n')), /zeta\.md:\d+: a component tag <Mystery is left/);
+  assert.throws(() => buildOutputs(withBody("import X from './x.astro';\n")), /zeta\.md:\d+: an import line is left/);
+  assert.throws(() => buildOutputs(withBody('See [x](other/page.md).\n')), /zeta\.md:\d+: the link other\/page\.md is not absolute/);
+  assert.doesNotThrow(() => buildOutputs(withBody('Code `<Mystery />` and [m](mailto:a@example.com).\n\n```\nimport X from "y";\n<Mystery>\n```\n')));
+});
+
+test('an unknown docs directory fails; locale and listed ones pass; a bad quoted front matter value names the page', () => {
+  assert.throws(() => unknownDirectories(['de', 'developers', 'guides'], ['developers'], ['de']), /src\/content\/docs\/guides is not read/);
+  assert.doesNotThrow(() => unknownDirectories(['de', 'developers'], ['developers'], ['de']));
+  assert.throws(() => parseFrontMatter('bad.md', '---\ntitle: "Open\ndescription: d\n---\n'), /bad\.md: the front matter value of title is not a valid quoted string/);
 });
