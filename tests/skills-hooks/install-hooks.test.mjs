@@ -3,10 +3,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
+import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { HOOKS_SOURCE, REPO, linkOut, makeProject, runNode } from './support/testkit.mjs';
+import { onPath } from '../../skills/auth-core-setup/scripts/install-hooks.mjs';
 
 const INSTALLER = join(REPO, 'skills', 'auth-core-setup', 'scripts', 'install-hooks.mjs');
 const STUB = join(REPO, 'tests', 'skills-hooks', 'support', 'docker-stub.mjs');
@@ -14,8 +15,8 @@ const SKILL_VERSION = /^\s*auth-core-version:\s*"?([^"\s]+)"?\s*$/m.exec(readFil
 const HOOK_FILES = readdirSync(HOOKS_SOURCE).filter((n) => n.endsWith('.mjs')).sort();
 
 /** A folder with a claude that prints "<version> (Claude Code)", or one that never answers. */
-function stubClaude(answer) {
-  const folder = mkdtempSync(join(tmpdir(), 'auth-core-claude-'));
+function stubClaude(answer, folderName = 'auth-core-claude-') {
+  const folder = mkdtempSync(join(tmpdir(), folderName));
   if (process.platform === 'win32') {
     const body = answer === 'hang' ? '@"%SystemRoot%\\System32\\ping.exe" -n 30 127.0.0.1 >nul\r\n' : `@echo ${answer} (Claude Code)\r\n`;
     writeFileSync(join(folder, 'claude.cmd'), body);
@@ -26,11 +27,11 @@ function stubClaude(answer) {
 }
 
 /** PATH = the stub claude, node and git only, so a claude.exe elsewhere on the machine is never found first. */
-function env({ claude = '2.1.259', docker = { exit: 0, stdout: 'sha256:1\n' } } = {}) {
+function env({ claude = '2.1.259', claudeFolder, docker = { exit: 0, stdout: 'sha256:1\n' } } = {}) {
   const git = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['git'], { encoding: 'utf8' }).stdout.split(/\r?\n/)[0].trim();
   const copy = { ...process.env };
   for (const key of Object.keys(copy)) if (key.toUpperCase() === 'PATH') delete copy[key];
-  copy.PATH = [stubClaude(claude), dirname(process.execPath), dirname(git)].join(delimiter);
+  copy.PATH = [stubClaude(claude, claudeFolder), dirname(process.execPath), dirname(git)].join(delimiter);
   copy.AUTH_CORE_DOCKER = JSON.stringify([process.execPath, STUB]);
   copy.DOCKER_STUB = JSON.stringify(docker);
   return copy;
@@ -144,6 +145,7 @@ test('a .claude or .auth-core folder linked out of the project is never written 
     assert.equal(result.code, 1, folder);
     assert.deepEqual(readdirSync(outside), [], folder);
     assert.ok(lines(result).some((l) => line.test(l)), `${folder}: ${result.stdout}`);
+    if (folder === '.auth-core') assert.equal(lines(result).at(-1), 'hooks self-test: skipped (a refused .auth-core path)');
   }
 });
 
@@ -236,7 +238,7 @@ test('claude is found by its full path on PATH: a claude in the project folder n
   if (process.platform === 'win32') writeFileSync(p.path('claude.cmd'), '@echo 2.1.295 (Claude Code)\r\n');
   else writeFileSync(p.path('claude'), '#!/bin/sh\necho "2.1.295 (Claude Code)"\n', { mode: 0o755 });
   const e = env({ claude: '2.1.259' });
-  e.PATH = ['.', '', e.PATH].join(delimiter);
+  e.PATH = ['.', '', 'bin', e.PATH].join(delimiter);
   const result = await runNode(INSTALLER, ['--project', p.root, '--server-version', '0.7.0', '--manifest', 'auth.yaml'], { env: e, cwd: p.root });
   assert.equal(json(p, '.claude/settings.json').hooks.PreToolUse[0].hooks[0].onFailure, undefined);
   assert.ok(lines(result).includes('claude: Claude Code 2.1.259 lets a write through when the guard cannot start (no node, a timeout); update to 2.1.295 or later and run the setup again'), result.stdout);
@@ -264,4 +266,161 @@ test('the image lines from the stub', async () => {
   assert.equal(b.code, 0);
   const present = await makeProject();
   assert.ok(!lines(await install(present)).some((line) => line.startsWith('image ') || line.startsWith('Docker is not')));
+});
+
+// ---- Fix round 1 (T6-I1, T6-M1 to T6-M8) ----
+
+const CLAUDE_NAMES = process.platform === 'win32' ? ['claude.exe', 'claude.cmd'] : ['claude'];
+const plant = (folder) => writeFileSync(join(folder, process.platform === 'win32' ? 'claude.cmd' : 'claude'), process.platform === 'win32' ? '@echo planted\r\n' : '#!/bin/sh\necho planted\n', { mode: 0o755 });
+
+test('onPath: only absolute PATH folders count; a relative or empty entry never finds the planted claude (T6-I1)', () => {
+  const planted = mkdtempSync(join(tmpdir(), 'auth-core-planted-'));
+  mkdirSync(join(planted, 'bin'));
+  plant(planted);
+  plant(join(planted, 'bin'));
+  const good = stubClaude('2.1.259');
+  const savedPath = process.env.PATH;
+  const savedCwd = process.cwd();
+  try {
+    process.chdir(planted);
+    process.env.PATH = ['.', '', 'bin', good].join(delimiter);
+    const found = onPath(CLAUDE_NAMES);
+    assert.ok(found !== null && isAbsolute(found), String(found));
+    assert.equal(dirname(found), good);
+    process.env.PATH = ['.', '', 'bin'].join(delimiter);
+    assert.equal(onPath(CLAUDE_NAMES), null);
+  } finally {
+    process.chdir(savedCwd);
+    process.env.PATH = savedPath;
+  }
+});
+
+test('onPath: on Windows a drive-relative PATH entry such as a rooted path without a drive is skipped (T6-M7)', { skip: process.platform !== 'win32' }, () => {
+  const planted = mkdtempSync(join(tmpdir(), 'auth-core-planted-'));
+  plant(planted);
+  const driveRelative = planted.replace(/^[A-Za-z]:/, '');
+  assert.ok(driveRelative.startsWith(String.fromCharCode(92)), driveRelative);
+  const saved = process.env.PATH;
+  try {
+    process.env.PATH = driveRelative;
+    assert.equal(onPath(CLAUDE_NAMES), null);
+    process.env.PATH = planted;
+    assert.equal(onPath(CLAUDE_NAMES), join(planted, 'claude.cmd'));
+  } finally {
+    process.env.PATH = saved;
+  }
+});
+
+test('writes leave no temporary file behind, also when a configuration is merged (T6-M1)', async () => {
+  const p = await makeProject();
+  p.write('.claude/settings.json', '{ "permissions": {} }\n');
+  await install(p);
+  const leftovers = [];
+  const walk = (folder) => {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      if (entry.name === '.git') continue;
+      if (entry.name.endsWith('.auth-core-tmp')) leftovers.push(entry.name);
+      if (entry.isDirectory()) walk(join(folder, entry.name));
+    }
+  };
+  walk(p.root);
+  assert.deepEqual(leftovers, []);
+});
+
+test('a configuration, AGENTS.md or CLAUDE.md that cannot be read is skipped with a line, exit 1, nothing else lost (T6-M2)', async () => {
+  const config = await makeProject();
+  mkdirSync(config.path('.cursor/hooks.json'), { recursive: true });
+  const a = await install(config);
+  assert.equal(a.code, 1);
+  assert.ok(lines(a).some((line) => line.startsWith('cursor: .cursor/hooks.json is not valid JSON, cannot be read')), a.stdout);
+  assert.ok(existsSync(config.path('.codex/hooks.json')));
+  const agents = await makeProject();
+  mkdirSync(agents.path('AGENTS.md'));
+  const b = await install(agents);
+  assert.equal(b.code, 1);
+  assert.ok(lines(b).includes('skipped AGENTS.md: it cannot be read; fix the file and run the setup again'), b.stdout);
+  const claudeMd = await makeProject();
+  mkdirSync(claudeMd.path('CLAUDE.md'));
+  const c = await install(claudeMd);
+  assert.equal(c.code, 1);
+  assert.ok(lines(c).includes('skipped CLAUDE.md: it cannot be read; fix the file and run the setup again'), c.stdout);
+  assert.ok(existsSync(claudeMd.path('AGENTS.md')));
+});
+
+test('a hooks.<event> that is not an array leaves the configuration alone (T6-M8)', async () => {
+  const p = await makeProject();
+  const text = JSON.stringify({ hooks: { PreToolUse: 'x' } });
+  p.write('.claude/settings.json', text);
+  const result = await install(p);
+  assert.equal(result.code, 1);
+  assert.equal(readFileSync(p.path('.claude/settings.json'), 'utf8'), text);
+  assert.ok(lines(result).some((line) => line.startsWith('claude: .claude/settings.json is not valid JSON')), result.stdout);
+});
+
+test('claude in a folder with a space, or with % or ! in its name, on Windows (T6-M8)', async () => {
+  for (const [name, runs] of [['auth core claude ', true], ['auth-core-claude-%!-', process.platform !== 'win32']]) {
+    const p = await makeProject();
+    const result = await install(p, [], { claude: '2.1.295', claudeFolder: name });
+    const settings = json(p, '.claude/settings.json');
+    assert.equal(settings.hooks.PreToolUse[0].hooks[0].onFailure, runs ? 'block' : undefined, name);
+    assert.ok(lines(result).includes(runs ? 'claude: nothing to do (Claude Code 2.1.295)'
+      : 'claude: Claude Code unknown lets a write through when the guard cannot start (no node, a timeout); update to 2.1.295 or later and run the setup again'), `${name}: ${result.stdout}`);
+  }
+});
+
+test('the self-test line says it was skipped when a .auth-core path was refused (T6-M3)', async () => {
+  const p = await makeProject();
+  linkOut(mkdtempSync(join(tmpdir(), 'auth-core-out-')), p.path('.auth-core'));
+  const result = await install(p);
+  assert.equal(lines(result).at(-1), 'hooks self-test: skipped (a refused .auth-core path)');
+});
+
+test('an entry that holds the user\'s own hook next to ours keeps the user\'s hook and gets ours once (T6-M4)', async () => {
+  const p = await makeProject();
+  const mine = { type: 'command', command: 'echo mine' };
+  const old = { type: 'command', command: 'node .auth-core/hooks/secret-guard.mjs --tool claude --old' };
+  p.write('.claude/settings.json', JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Write', hooks: [old, mine] }] } }, null, 2) + '\n');
+  await install(p);
+  const pre = json(p, '.claude/settings.json').hooks.PreToolUse;
+  assert.deepEqual(pre[0], { matcher: 'Write', hooks: [mine] });
+  assert.equal(pre.filter((e) => JSON.stringify(e).includes('secret-guard.mjs')).length, 1);
+  const again = await install(p);
+  assert.ok(!lines(again).some((line) => /^(created|changed) /.test(line)), again.stdout);
+});
+
+test('an older entry written with backslashes is recognised and replaced, not added twice (T6-M4)', async () => {
+  const p = await makeProject();
+  const bs = String.fromCharCode(92);
+  const old = { matcher: 'Write', hooks: [{ type: 'command', command: ['node .auth-core', 'hooks', 'secret-guard.mjs --tool claude'].join(bs) }] };
+  p.write('.claude/settings.json', JSON.stringify({ hooks: { PreToolUse: [old] } }, null, 2) + '\n');
+  await install(p);
+  const pre = json(p, '.claude/settings.json').hooks.PreToolUse;
+  assert.equal(pre.length, 1);
+  assert.equal(pre[0].matcher, 'Write|Edit|MultiEdit');
+});
+
+test('AGENTS.md names the manifest given in this run, not the oldest one in kit.json (T6-M5)', async () => {
+  const p = await makeProject();
+  await install(p);
+  await install(p, ['--manifest', 'other.yaml']);
+  const text = readFileSync(p.path('AGENTS.md'), 'utf8');
+  assert.match(text, /Its manifest is `auth\.yaml`\./);
+  const only = await runNode(INSTALLER, ['--project', p.root, '--server-version', '0.7.0', '--manifest', 'other.yaml'], { env: env(), cwd: p.root });
+  assert.equal(only.code, 0, only.stderr);
+  assert.match(readFileSync(p.path('AGENTS.md'), 'utf8'), /Its manifest is `other\.yaml`\./);
+  assert.deepEqual(json(p, '.auth-core/kit.json').manifests, ['auth.yaml', 'other.yaml']);
+});
+
+test('--manifest: a leading - or a trailing / is refused; ./ is stripped and // collapsed (T6-M6)', async () => {
+  for (const manifest of ['-x.yaml', 'dir/', './-x.yaml']) {
+    const p = await makeProject();
+    const result = await runNode(INSTALLER, ['--project', p.root, '--server-version', '0.7.0', '--manifest', manifest], { env: env(), cwd: p.root });
+    assert.equal(result.code, 2, manifest);
+    assert.match(result.stderr, /must not start with '-' or end with '\/'/, manifest);
+    assert.ok(!existsSync(p.path('.auth-core')), manifest);
+  }
+  const p = await makeProject();
+  const result = await runNode(INSTALLER, ['--project', p.root, '--server-version', '0.7.0', '--manifest', './auth.yaml', '--manifest', 'auth.yaml', '--manifest', 'a//b.yaml'], { env: env(), cwd: p.root });
+  assert.equal(result.code, 0, result.stderr);
+  assert.deepEqual(json(p, '.auth-core/kit.json').manifests, ['auth.yaml', 'a/b.yaml']);
 });

@@ -4,10 +4,10 @@
 // fixed string "claude --version" through cmd.exe on Windows when claude is an npm shim (M4).
 //   node install-hooks.mjs --project <root> --server-version <v> [--manifest <path>]... [--claude-hook-form exec|shell] [--claude-md add]
 // Exit 0: done. 1: a file it must not overwrite blocked part of it. 2: wrong arguments, checked before anything is written.
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import { CONFIG_FILES, TOOLS } from './hooks/hook-io.mjs';
 import { BACKSLASH, IMAGE_RULE, realpathNearest, resolveInside, selfTest } from './hooks/project.mjs';
@@ -20,6 +20,9 @@ const END = '<!-- auth-core:end -->';
 const ONFAILURE_FROM = [2, 1, 295];
 const UNREACHABLE = /cannot connect to the docker daemon|is the docker daemon running|error during connect/i;
 const USAGE = 'usage: node install-hooks.mjs --project <root> --server-version <v> [--manifest <path>]... [--claude-hook-form exec|shell] [--claude-md add]';
+// A rooted absolute path. On Windows a path like \tools is "absolute" to Node but resolves against the current drive, so a
+// drive letter with a separator, or a UNC prefix, is required there (T6-M7).
+const rooted = (path) => isAbsolute(path) && (process.platform !== 'win32' || /^([A-Za-z]:[\\/]|[\\/]{2})/.test(path));
 const same = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
 
 class UsageError extends Error {}
@@ -60,9 +63,13 @@ function manifestEntry(root, path) {
   const bad = path === '' || isAbsolute(path) || /^[A-Za-z]:/.test(path) || path.split(/[\\/]/).includes('..');
   const inside = bad ? null : resolveInside(root, path, root);
   if (inside === null || inside.rel === '') throw new UsageError(`--manifest ${JSON.stringify(path)} leaves the project`);
-  const clean = path.split(BACKSLASH).join('/');
+  const clean = path.split(BACKSLASH).join('/').replace(/\/{2,}/g, '/').replace(/^(\.\/)+/, '');
   if (!MANIFEST_CHARS.test(clean)) {
     throw new UsageError(`--manifest ${JSON.stringify(path)} may hold only letters, digits, '.', '_', '-' and '/'`);
+  }
+  // A leading '-' would read as an option in `manifest-check.mjs --check <path>`; a trailing '/' names a folder (T6-M6).
+  if (clean.startsWith('-') || clean.endsWith('/')) {
+    throw new UsageError(`--manifest ${JSON.stringify(path)} must not start with '-' or end with '/'`);
   }
   return clean;
 }
@@ -112,10 +119,10 @@ function runFor(command, args, limitMs, cwd, verbatim = false) {
  * The full path of a program, found in the absolute folders of PATH only. An empty or relative PATH entry is skipped, so a
  * program planted in the project folder is never run (M4, P1-10). null: not found.
  */
-function onPath(names) {
+export function onPath(names) {
   for (const entry of (process.env.PATH ?? '').split(delimiter)) {
     const folder = entry.replace(/^"(.*)"$/, '$1');
-    if (folder === '' || !isAbsolute(folder)) continue;
+    if (folder === '' || !rooted(folder)) continue;
     for (const name of names) {
       const full = join(folder, name);
       try { if (statSync(full).isFile()) return full; } catch { /* not in this folder */ }
@@ -127,7 +134,7 @@ function onPath(names) {
 /** cmd.exe by its full path: %ComSpec% when it is absolute, else System32 under %SystemRoot%. */
 function comSpec() {
   const named = process.env.ComSpec ?? '';
-  return isAbsolute(named) ? named : join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'cmd.exe');
+  return rooted(named) ? named : join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'cmd.exe');
 }
 
 /**
@@ -196,7 +203,15 @@ function makePut(fileLines, refused) {
     const data = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes, 'utf8');
     if (exists && Buffer.compare(readFileSync(file), data) === 0) return true;
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, data);
+    // Written beside the file and renamed over it, so a kill or a full disk never leaves a user's config truncated (T6-M1).
+    const temp = `${file}.auth-core-tmp`;
+    try {
+      writeFileSync(temp, data);
+      renameSync(temp, file);
+    } catch (error) {
+      rmSync(temp, { force: true });
+      throw error;
+    }
     fileLines.push(`${exists ? 'changed' : 'created'} ${rel}`);
     return true;
   };
@@ -224,7 +239,10 @@ function template(tool, { form, onFailure, gitRoot }) {
 }
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-const ours = (entry) => JSON.stringify(entry).includes('.auth-core/hooks/');
+// An Auth-Core hook runs one of our two scripts from .auth-core/hooks/; backslashes are read as slashes (T6-M4).
+const OUR_SCRIPT = /\.auth-core\/hooks\/(secret-guard|manifest-check)\.mjs/;
+const ourHook = (hook) => isObject(hook) && OUR_SCRIPT.test(JSON.stringify([hook.command, hook.args]).split(BACKSLASH + BACKSLASH).join('/'));
+const ours = (entry) => ourHook(entry) || (isObject(entry) && Array.isArray(entry.hooks) && entry.hooks.some(ourHook));
 
 /** The merged configuration, or null when the file's JSON has a shape the merge must not touch. */
 function merge(existing, wanted) {
@@ -238,8 +256,11 @@ function merge(existing, wanted) {
     const result = [];
     let placed = false;
     for (const entry of list) {
-      if (!ours(entry)) result.push(entry);
-      else if (!placed) { result.push(...entries); placed = true; }
+      if (!ours(entry)) { result.push(entry); continue; }
+      // The user's own hooks inside an entry of ours stay; only our hooks are replaced.
+      const rest = Array.isArray(entry.hooks) ? entry.hooks.filter((hook) => !ourHook(hook)) : [];
+      if (rest.length > 0) result.push({ ...entry, hooks: rest });
+      if (!placed) { result.push(...entries); placed = true; }
     }
     if (!placed) result.push(...entries);
     merged.hooks[event] = result;
@@ -253,7 +274,8 @@ function mergeConfig(root, tool, wanted, put) {
   const file = join(root, ...rel.split('/'));
   if (resolveInside(root, file, root) === null) return 'outside';
   if (!existsSync(file)) return put(root, rel, JSON.stringify(wanted, null, 2) + '\n');
-  let text = readFileSync(file, 'utf8');
+  let text;
+  try { text = readFileSync(file, 'utf8'); } catch { return false; }
   const bom = text.charCodeAt(0) === 0xFEFF ? text[0] : '';
   text = text.slice(bom.length);
   let existing;
@@ -288,11 +310,12 @@ function agentsSection(server, manifest) {
   return block[1].replaceAll('<server_version>', () => server).replaceAll('<manifest path>', () => manifest);
 }
 
-/** false when AGENTS.md holds one marker without the other (left alone). */
+/** true: done; false: AGENTS.md holds one marker without the other (left alone); 'unreadable': it cannot be read (left alone). */
 function writeAgents(root, section, put) {
   const file = join(root, 'AGENTS.md');
   if (!existsSync(file)) { put(root, 'AGENTS.md', section + '\n'); return true; }
-  const text = readFileSync(file, 'utf8');
+  let text;
+  try { text = readFileSync(file, 'utf8'); } catch { return 'unreadable'; }
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
   const body = section.split('\n').join(eol);
   const begin = text.search(/^<!-- auth-core:begin/m);
@@ -307,14 +330,20 @@ function writeAgents(root, section, put) {
   return true;
 }
 
+/** true: the file cannot be read (left alone). */
 function writeClaudeMd(root, add, put, otherLines) {
   const file = join(root, 'CLAUDE.md');
-  if (!existsSync(file)) { put(root, 'CLAUDE.md', '@AGENTS.md\n'); return; }
-  const text = readFileSync(file, 'utf8');
-  if (text.split(/\r?\n/).some((line) => line.trim() === '@AGENTS.md')) return;
-  if (!add) { otherLines.push('skipped CLAUDE.md: it does not import AGENTS.md'); return; }
+  if (!existsSync(file)) { put(root, 'CLAUDE.md', '@AGENTS.md\n'); return false; }
+  let text;
+  try { text = readFileSync(file, 'utf8'); } catch {
+    otherLines.push('skipped CLAUDE.md: it cannot be read; fix the file and run the setup again');
+    return true;
+  }
+  if (text.split(/\r?\n/).some((line) => line.trim() === '@AGENTS.md')) return false;
+  if (!add) { otherLines.push('skipped CLAUDE.md: it does not import AGENTS.md'); return false; }
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
   put(root, 'CLAUDE.md', text + (text === '' || /\r?\n$/.test(text) ? '' : eol) + '@AGENTS.md' + eol);
+  return false;
 }
 
 async function install(argv) {
@@ -377,15 +406,20 @@ async function install(argv) {
       tools.push(`${tool}: ${CONFIG_FILES[tool]} leads out of the project through a link; left alone, so ${tool} runs no Auth-Core hooks. Replace the link with a folder and run the setup again.`);
     } else {
       blocked = true;
-      tools.push(`${tool}: ${CONFIG_FILES[tool]} is not valid JSON (or not an object with a hooks object); left alone, so ${tool} runs no Auth-Core hooks. Fix the file and run the setup again.`);
+      tools.push(`${tool}: ${CONFIG_FILES[tool]} is not valid JSON, cannot be read, or has a hooks entry of another shape; left alone, so ${tool} runs no Auth-Core hooks. Fix the file and run the setup again.`);
     }
   }
 
-  if (!writeAgents(root, agentsSection(server, kept[0] ?? 'auth.yaml'), put)) {
+  // The section names the first manifest given in this run, else the oldest one kept in kit.json (T6-M5).
+  const written = writeAgents(root, agentsSection(server, manifests[0] ?? kept[0] ?? 'auth.yaml'), put);
+  if (written === false) {
     blocked = true;
     otherLines.push('skipped AGENTS.md: it holds an auth-core marker without its partner; fix the file and run the setup again');
+  } else if (written === 'unreadable') {
+    blocked = true;
+    otherLines.push('skipped AGENTS.md: it cannot be read; fix the file and run the setup again');
   }
-  writeClaudeMd(root, options.claudeMd, put, otherLines);
+  if (writeClaudeMd(root, options.claudeMd, put, otherLines)) blocked = true;
   for (const rel of refused.filter((r) => !Object.values(CONFIG_FILES).includes(r))) {
     blocked = true;
     otherLines.push(`refused ${rel}: it leads out of the project through a link; nothing written there`);
@@ -394,12 +428,17 @@ async function install(argv) {
   const out = [...fileLines, ...otherLines, ...tools];
   const line = await imageLine(image);
   if (line !== null) out.push(line);
-  out.push(await selfTest(root, configured, join(root, '.auth-core', 'hooks')));
+  // Files behind a refused link are not ours: the self-test must not run them (T6-M3).
+  out.push(refused.some((rel) => rel.startsWith('.auth-core/')) ? 'hooks self-test: skipped (a refused .auth-core path)'
+    : await selfTest(root, configured, join(root, '.auth-core', 'hooks')));
   process.stdout.write(out.join('\n') + '\n');
   return blocked ? 1 : 0;
 }
 
-install(process.argv.slice(2)).then(
-  (code) => { process.exitCode = code; },
-  (error) => { process.stderr.write(`install-hooks: failed (${error?.code ?? error?.name ?? 'Error'})\n`); process.exitCode = 1; },
-);
+// Run only as the entry point, so a test can import onPath (T6-I1).
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  install(process.argv.slice(2)).then(
+    (code) => { process.exitCode = code; },
+    (error) => { process.stderr.write(`install-hooks: failed (${error?.code ?? error?.name ?? 'Error'})\n`); process.exitCode = 1; },
+  );
+}
