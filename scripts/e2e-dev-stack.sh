@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end check of spec 0022, part C: scripts/dev-stack.sh (criteria 14, 15, 22). It runs dev-stack.sh as the Compose project
 # auth-core-dev-e2e with its own key file, so the developer's own stack and .secrets/dev-api-key are not touched. Steps:
-#   1. Refusals before any Docker call: COMPOSE_PROJECT_NAME=auth-core; a .env without the member lines. A .env with CRLF line ends
+#   1. Refusals before any Docker call: COMPOSE_PROJECT_NAME=auth-core and COMPOSE_PROJECT_NAME=other-project; a .env without the member lines. A .env with CRLF line ends
 #      passes the .env step. (A docker stand-in on PATH records any call.)
 #   2. Port 8088 held by a listener of this script (outside Compose): up stops naming the port and starts no container.
 #   3. up: exit 0 and the block; the admin and the member sign in; the member's token holds notes:read and notes:write and not
@@ -76,6 +76,10 @@ rc=0; COMPOSE_PROJECT_NAME=auth-core PATH="$tmp/bin:$PATH" bash "$root/scripts/d
 [[ "$rc" != "0" ]] || fail "step 1: COMPOSE_PROJECT_NAME=auth-core was not refused"
 grep -q "COMPOSE_PROJECT_NAME=auth-core" "$tmp/out" || fail "step 1: the refusal does not name the project"
 [[ ! -e "$DOCKER_CALLS" ]] || fail "step 1: docker was called before the project name was refused"
+rc=0; COMPOSE_PROJECT_NAME=other-project PATH="$tmp/bin:$PATH" bash "$root/scripts/dev-stack.sh" reset > "$tmp/out" 2>&1 || rc=$?
+[[ "$rc" != "0" ]] || fail "step 1: COMPOSE_PROJECT_NAME=other-project was not refused"
+grep -q "COMPOSE_PROJECT_NAME=other-project" "$tmp/out" || fail "step 1: the refusal of an unrelated name does not name it"
+[[ ! -e "$DOCKER_CALLS" ]] || fail "step 1: docker was called before the unrelated project name was refused"
 
 grep -v -E '^AUTH_DEV_SEED_MEMBER_(EMAIL|PASSWORD)=' "$root/.env" > "$tmp/no-member.env"
 rc=0; DEV_STACK_ENV_FILE="$tmp/no-member.env" PATH="$tmp/bin:$PATH" bash "$root/scripts/dev-stack.sh" up > "$tmp/out" 2>&1 || rc=$?

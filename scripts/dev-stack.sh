@@ -7,8 +7,10 @@
 #   scripts/dev-stack.sh down     stops the stack; the volumes stay
 #   scripts/dev-stack.sh reset    removes the stack with its volumes, and the key file
 #
-# Compose project: COMPOSE_PROJECT_NAME, else auth-core-dev. "auth-core" is refused: it is the plain development stack of
-# deploy/docker-compose.yml. Every stack of a clone binds the ports 8080, 8088, 8443, 8025 and 8099, so up stops when another one
+# Compose project: COMPOSE_PROJECT_NAME, else auth-core-dev. The name must be auth-core-dev or auth-core-dev-<suffix>; anything else
+# is refused before any Docker call, for every command ("auth-core" is the plain development stack of deploy/docker-compose.yml, and
+# a name of another project would make down and reset remove that project's containers and volumes). Every stack of a clone binds
+# the ports 8080, 8088, 8443, 8025 and 8099, so up stops when another one
 # holds them. .env is read line by line and never sourced. The script prints development passwords and a key: never run it against
 # a .env that holds real secrets, and never reuse a development volume or .env for anything else (docs/integration/dev-stack.md).
 # Test hooks: DEV_STACK_ENV_FILE (default .env) and DEV_STACK_KEY_FILE (default .secrets/dev-api-key); scripts/e2e-dev-stack.sh sets them.
@@ -24,8 +26,8 @@ ORG=Development   # the seed's default company name (Auth:DevSeed:OrgName); depl
 
 die() { echo "dev-stack: $*" >&2; exit 1; }
 
-[[ "$COMPOSE_PROJECT_NAME" != "auth-core" ]] \
-  || die "COMPOSE_PROJECT_NAME=auth-core is the plain development stack of deploy/docker-compose.yml; use another name"
+[[ "$COMPOSE_PROJECT_NAME" =~ ^auth-core-dev(-[a-z0-9][a-z0-9_-]*)?$ ]] \
+  || die "COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME is refused: the name must be auth-core-dev or auth-core-dev-<suffix> (unset the variable for the default); other names belong to other stacks or projects"
 
 compose() {
   docker compose -f "$root/deploy/docker-compose.yml" -f "$root/samples/notes-api/compose.yml" -f "$root/samples/notes-web/compose.yml" \

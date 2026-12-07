@@ -29,6 +29,9 @@ Development values from .env; never use them elsewhere.
 
 The script runs one Compose project, `auth-core-dev`, from four files: `deploy/docker-compose.yml`,
 `samples/notes-api/compose.yml`, `samples/notes-web/compose.yml` and `tests/Auth.FakeOidc/compose.yml`.
+If `COMPOSE_PROJECT_NAME` is set in your shell, the script uses it only when it is `auth-core-dev` or starts with `auth-core-dev-`; any
+other name (`auth-core` and the names of other projects included) is refused before Docker is called, so that `down` and `reset` never
+touch a stack that is not this one.
 
 | Address | What answers |
 | --- | --- |
