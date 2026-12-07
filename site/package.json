@@ -9,7 +9,7 @@
     "dev": "astro dev",
     "prebuild": "node --test ../tools/i18n/test/*.test.mjs scripts/*.test.mjs && node scripts/prebuild.mjs",
     "build": "astro build",
-    "postbuild": "node scripts/check-links.mjs",
+    "postbuild": "node scripts/check-links.mjs && node scripts/llms.mjs",
     "preview": "astro preview",
     "i18n": "node ../tools/i18n/cli.mjs --config i18n/config.json"
   },

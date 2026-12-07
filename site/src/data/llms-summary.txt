@@ -1,0 +1,1 @@
+Auth-Core is an authentication server for B2B apps that runs on your own server, in its own container with its own PostgreSQL database. It provides accounts, sign-in with a password or with Google, Microsoft and GitHub, companies with roles and permissions, and API keys for programs. A backend in any programming language checks its access tokens (JWT, RS256) against a JWKS.
