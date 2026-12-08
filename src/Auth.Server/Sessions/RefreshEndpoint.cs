@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Claims;
 using Auth.Infrastructure.Identity;
+using Auth.Server.Agents;
 using Auth.Server.Login;
 using Auth.Server.Tenancy;
 using Microsoft.AspNetCore.Authentication;
@@ -88,6 +89,14 @@ public static class RefreshEndpoint
         ArgumentNullException.ThrowIfNull(memberships);
 
         var result = await http.AuthenticateAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+
+        // Spec 0023 → The positive guard: an agent's refresh token is never a session, whatever claims it carries. It gets the answer of an
+        // unknown cookie, before the account is even looked up.
+        if (result.Principal is { } presented && AgentClaims.IsAgent(presented))
+        {
+            return SessionCheck.Failed();
+        }
+
         var subject = result.Principal?.GetClaim(Claims.Subject);
 
         var user = subject is null ? null : await users.FindByIdAsync(subject);

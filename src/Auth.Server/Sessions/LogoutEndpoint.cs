@@ -1,4 +1,5 @@
 using Auth.Infrastructure.Persistence;
+using Auth.Server.Agents;
 using Auth.Server.Audit;
 using Microsoft.Net.Http.Headers;
 using OpenIddict.Abstractions;
@@ -60,6 +61,13 @@ public static class LogoutEndpoint
     {
         var token = await tokens.FindByReferenceIdAsync(reference, cancellationToken);
         if (token is null || !await tokens.HasTypeAsync(token, TokenTypeIdentifiers.RefreshToken, cancellationToken))
+        {
+            return null;
+        }
+
+        // Spec 0023 → The positive guard: a logout ends the person's session only. An agent's refresh token in the cookie is no session:
+        // nothing is revoked or recorded, and the cookie is cleared as for an unknown one.
+        if (await AgentClaims.IsAgentTokenAsync(tokens, token, cancellationToken))
         {
             return null;
         }
