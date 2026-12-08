@@ -10,6 +10,7 @@ Exit 0 when every rule holds, 1 otherwise. One line per problem: <file>:<line>: 
 It does not load scripts/check-docs.py (Decision 18).
 """
 
+import hashlib
 import json
 import pathlib
 import posixpath
@@ -153,6 +154,10 @@ def read_frontmatter(text):
         indent, key, raw = len(match.group(1)), match.group(2), (match.group(3) or "").rstrip()
         if indent == 0:
             in_metadata = False
+            if key == "metadata" and raw != "":
+                problems.append((number, "metadata must be a block of indented keys, not a value on the key"))
+                i += 1
+                continue
         elif not in_metadata:
             problems.append((number, f"{key} is indented outside metadata"))
             i += 1
@@ -270,7 +275,7 @@ def rule_3(tree, guard):
     out = []
     for name in SKILLS:
         rel = f"skills/{name}/SKILL.md"
-        if tree.exists(rel) and len(tree.text(rel).split("\n")) >= 500:
+        if tree.exists(rel) and len(tree.text(rel).splitlines()) >= 500:
             out.append(f"{rel}:500: a SKILL.md must stay under 500 lines")
     block = agents_block(tree)
     if block is None:
@@ -311,7 +316,9 @@ def rule_4(tree, guard):
         for match in GITHUB.finditer(text):
             kind, ref, path = match.group(1), match.group(2), match.group(3).rstrip(".,;:")
             number = line_of(text, match.start())
-            if version is None or ref != "v" + version:
+            if version is None:
+                out.append(f"{rel}:{number}: the ref {ref} cannot be checked: {SETUP}/SKILL.md has no readable metadata.auth-core-version")
+            elif ref != "v" + version:
                 out.append(f"{rel}:{number}: the ref {ref} must be v{version} (metadata.auth-core-version)")
             folder = path.rstrip("/")
             if not (tree.exists(path) or (kind == "tree" and any(f.startswith(folder + "/") for f in tree.files))):
@@ -572,6 +579,8 @@ def rule_11(tree, guard):
     out = []
     for rel in tree.under("skills/"):
         data = tree.raw(rel)
+        if b"\0" in data:  # a binary asset has no line endings to check
+            continue
         if b"\r" in data:
             number = data[:data.index(b"\r")].count(b"\n") + 1
             out.append(f"{rel}:{number}: a carriage return (files under skills/ are LF)")
@@ -605,13 +614,18 @@ def rule_12(tree, guard):
     try:
         for info, body, _ in blocks:
             (pathlib.Path(folder) / info.split(" ", 1)[1]).write_text(body, encoding="utf-8", newline="\n")
-        result = subprocess.run(["node", str(guard), "--check", "--no-git", *TEMPLATES], cwd=folder, capture_output=True,
-                                text=True, encoding="utf-8", errors="replace", timeout=120)
+        try:
+            result = subprocess.run(["node", str(guard), "--check", "--no-git", *TEMPLATES], cwd=folder, capture_output=True,
+                                    text=True, encoding="utf-8", errors="replace", timeout=120)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            return out + [f"{rel}:1: the guard could not be run on the templates: {type(error).__name__}: {error}"]
     finally:
         shutil.rmtree(folder, ignore_errors=True)
     if result.returncode != 0:
+        # The guard's own words come first; the last line is a documentation link.
         lines = [line for line in (result.stdout + result.stderr).splitlines() if line.strip()]
-        out.append(f"{rel}:1: the guard refused a template (exit {result.returncode}): {lines[-1] if lines else 'no output'}")
+        said = " / ".join(lines[:2]) if lines else "no output"
+        out.append(f"{rel}:1: the guard refused a template (exit {result.returncode}): {said}")
     return out
 
 
@@ -817,23 +831,43 @@ def removed(path):
     return mutate
 
 
+def padded(path, count):
+    """The file with lines added at its end until it has exactly count lines."""
+    def mutate(files):
+        files[path] += "line\n" * (count - len(files[path].splitlines()))
+    return mutate
+
+
 SETUP_MD = f"{SETUP}/SKILL.md"
 BAD_CASES = [
     (1, "a fifth skill folder", added("skills/extra/SKILL.md", skill_file("extra")), "is not one of the four skills"),
+    (1, "no skills/LICENSE", removed("skills/LICENSE"), "skills/LICENSE:1: missing"),
+    (1, "a missing skill", removed("skills/auth-core-permissions/SKILL.md"), "auth-core-permissions/SKILL.md:1: missing"),
+    (1, "a SKILL.md at the root", added("SKILL.md", "---\nname: root\n---\n"), "no SKILL.md at the repository root"),
     (1, "an internal skill without internal: true", changed(".claude/skills/translate/SKILL.md", "  internal: true", "  owner: site"), "internal: true"),
     (2, "a name that is not the folder", changed(SETUP_MD, "name: auth-core-setup", "name: auth-core-set"), "name must equal the folder"),
     (2, "a comment line", changed(SETUP_MD, "license: MIT\n", "license: MIT\n# a note\n"), "a comment line"),
     (2, "a plain value with ': '", changed(SETUP_MD, "compatibility: Auth-Core server 0.7.0.", "compatibility: Auth-Core: 0.7.0"), "quote it"),
     (2, "another field", changed(SETUP_MD, "license: MIT\n", "license: MIT\nallowed-tools: Read\n"), "allowed-tools is not allowed"),
+    (2, "a description over 1024 characters", changed(SETUP_MD, "Use when the user asks for it.", "x" * 1100), "description must be 1-1024 characters"),
+    (2, "a compatibility over 500 characters", changed(SETUP_MD, "compatibility: Auth-Core server 0.7.0.", "compatibility: " + "x" * 501), "compatibility must be at most 500"),
+    (2, "a missing field", changed(SETUP_MD, "license: MIT\n", ""), "the field license is missing"),
+    (2, "a version that is not X.Y.Z", changed(SETUP_MD, '"0.7.0"', '"0.7"'), "must be a version X.Y.Z"),
+    (2, "another license", changed(SETUP_MD, "license: MIT", "license: GPL"), "license must be MIT"),
+    (2, "metadata with a value on the key", changed(SETUP_MD, "metadata:\n  auth-core-version: \"0.7.0\"\n", "metadata: foo\n"), "metadata must be a block"),
     (2, "two versions", changed("skills/auth-core-permissions/SKILL.md", '"0.7.0"', '"0.7.1"'), "differs between the skills"),
     (3, "a SKILL.md of 500 lines", changed(SETUP_MD, "## Steps\n", "## Steps\n" + "line\n" * 500), "under 500 lines"),
+    (3, "a SKILL.md of exactly 500 lines", padded(SETUP_MD, 500), "under 500 lines"),
+    (3, "an AGENTS.md of 8 KiB", added("AGENTS.md", "x" * 8192), "under 8 KiB"),
     (3, "a long AGENTS.md section", changed(f"{SETUP}/references/agents-section.md", "<!-- auth-core:end -->", "x" * 2100 + "\n<!-- auth-core:end -->"), "under 2 KiB"),
     (4, "a link out of the skill", changed(SETUP_MD, "(references/quiz.md)", "(../../docs/x.md)"), "leaves the skill's folder"),
     (4, "another ref", changed(SETUP_MD, "blob/v0.7.0/", "blob/v0.6.0/"), "must be v0.7.0"),
     (4, "a path that does not exist", changed(SETUP_MD, "deploy/auth.yaml", "deploy/nothing.yaml"), "is not a path of this repository"),
     (4, "a page that does not exist", changed(SETUP_MD, "developers/errors.md", "developers/nope.md"), "is not a page"),
+    (4, "no version in the setup skill", changed(SETUP_MD, '  auth-core-version: "0.7.0"\n', "  other: 1\n"), "has no readable metadata.auth-core-version"),
     (4, "an emoji", changed(SETUP_MD, "# auth-core-setup", "# auth-core-setup " + chr(0x2705)), "an emoji"),
     (5, "an unknown endpoint", changed(SETUP_MD, "GET /auth/org/keys/{id}", "GET /auth/org/nope"), "is not an operation"),
+    (5, "an unknown path under a star suffix", changed(SETUP_MD, "/auth/org/keys/*", "/auth/nope/*"), "/auth/nope/* is not an operation"),
     (5, "a wrong method", changed(SETUP_MD, "`POST /auth/login`", "`DELETE /auth/login`"), "that method is not the operation's"),
     (6, "an unknown variable", changed(SETUP_MD, "AUTH_ISSUER,", "AUTH_NOPE,"), "AUTH_NOPE is not a variable"),
     (6, "an unknown setting", changed(SETUP_MD, "Auth:Jwt:Issuer", "Auth:Jwt:Nope"), "Auth:Jwt:Nope: not a setting"),
@@ -849,17 +883,26 @@ BAD_CASES = [
     (8, "an import in secrets.mjs", changed(f"{SETUP}/scripts/hooks/secrets.mjs", "export const", "import './x.mjs';\nexport const"), "holds no import at all"),
     (8, "a hook entry that names no hook", changed(f"{SETUP}/assets/hook-configs/cursor-hooks.json", ".auth-core/hooks/secret-guard.mjs", "guard.mjs"), "names no .auth-core/hooks/"),
     (8, "an Angular copy that differs", changed("skills/auth-core-integrate/assets/angular/account-api.ts", "export", "export  "), "differs from"),
+    (9, "a missing file name", changed(SETUP_MD, ".auth-core/kit.json, then", "then"), "does not name .auth-core/kit.json"),
     (9, "no MCP line", changed(SETUP_MD, MCP_LINE, "MCP is later."), "MCP line"),
     (10, "an image digest the repository does not carry", changed(SETUP_MD, DIGEST, DIGEST.replace("a" * 64, "b" * 64)), "in no compose file"),
     (11, "a carriage return", changed(f"{SETUP}/references/quiz.md", "\n", "\r\n"), "a carriage return"),
     (12, "a template the guard refuses", changed(f"{SETUP}/references/env-templates.md", "AUTH_ISSUER=\n", "AUTH_ISSUER=BAD_SECRET\n"), "the guard refused"),
     (12, "a value the stack does not print", changed(f"{SETUP}/references/env-templates.md", "AUTH_DEV_SEED_PASSWORD=\n", "AUTH_API_KEYS_VERIFIER_SECRET=\n"), "scripts/dev-stack.sh does not print it"),
     (12, "a third block", changed(f"{SETUP}/references/env-templates.md", "# Templates\n", "# Templates\n\n```env extra.env\nX=1\n```\n"), "exactly two fenced blocks"),
+    (13, "no install line", added("docs/integration/python-fastapi.md", "nothing\n"), "names no @python-v<X.Y.Z>#subdirectory=clients/python install line"),
     (13, "another python tag", changed("skills/auth-core-integrate/references/fastapi.md", "python-v0.2.0", "python-v0.1.1"), "python-fastapi.md names python-v0.2.0"),
     (14, "a hand-written fixture marked verified", changed("tests/skills-hooks/fixtures/codex/write-pre.json", '"_verified": false', '"_verified": true'), 'needs "_verified": false'),
     (14, "a fixture citing another page", changed("tests/skills-hooks/fixtures/cursor/write-pre.json", "https://cursor.com/docs/hooks", "https://example.com/hooks"), "_source must be one of"),
     (14, "a README bullet without the mark", changed("README.md", "- **Copilot**: configured from its documentation, not verified yet.", "- **Copilot**: configured from its documentation."), 'Copilot fixtures are hand-written, so its bullet must say'),
     (14, "a recorded tool still marked", changed("README.md", "- **Claude Code**: tested.", "- **Claude Code**: tested, not verified yet."), 'Claude Code fixtures are recorded, so its bullet must not say'),
+]
+
+
+# (rule, name, mutation, text that must NOT be reported): a boundary the rules accept.
+GOOD_CASES = [
+    (3, "a SKILL.md of 499 lines", padded(SETUP_MD, 499), "under 500 lines"),
+    (11, "a binary asset under skills/", added("skills/auth-core-setup/assets/logo.bin", "a\0b\r\n"), "a carriage return"),
 ]
 
 
@@ -869,6 +912,46 @@ def write_tree(folder, files):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(text.encode("utf-8"))
     return Tree(folder, files.keys())
+
+
+def real_guard_cases(work):
+    """Rule 12 against the real secret guard (the stub of the other cases knows no flag): one clean sample, one with a
+    secret-shaped value built here at run time. Returns a failure text, or None; it skips with a message without the guard."""
+    guard = pathlib.Path(__file__).resolve().parent.parent / GUARD
+    if not guard.is_file():
+        print(f"SKIP rule 12 against the real guard: {GUARD} is absent")
+        return None
+    rel = f"{SETUP}/references/env-templates.md"
+    clean = rule_12(write_tree(work / "real-clean", dict(SAMPLE)), guard)
+    if clean:
+        return f"FAIL rule 12 with the real guard, the clean templates: {clean[0]}"
+    files = dict(SAMPLE)
+    secret = hashlib.sha256(b"check-skills self-test").hexdigest()
+    files[rel] = files[rel].replace("AUTH_ISSUER=\n", "AUTH_API_KEYS_VERIFIER_SECRET=" + secret + "\n")
+    refused = rule_12(write_tree(work / "real-secret", files), guard)
+    if not any("the guard refused a template" in line for line in refused):
+        return "FAIL rule 12 with the real guard: a secret-shaped value in a template was not refused"
+    if not any("secret value" in line for line in refused):
+        return "FAIL rule 12 with the real guard: the problem line does not carry the guard's own words"
+    if any(secret in line for line in refused):
+        return "FAIL rule 12 with the real guard: the problem line echoes the secret value"
+    return None
+
+
+def tool_missing_case(work):
+    """Rule 12 when node cannot be started or does not answer: a problem line, not a traceback."""
+    real = subprocess.run
+    for error in (FileNotFoundError("node"), subprocess.TimeoutExpired("node", 120)):
+        def broken(*args, **kwargs):
+            raise error
+        subprocess.run = broken
+        try:
+            problems = rule_12(write_tree(work / "no-node", dict(SAMPLE)), work / "stub-guard.mjs")
+        finally:
+            subprocess.run = real
+        if not any("the guard could not be run" in line for line in problems):
+            return f"FAIL rule 12 when {type(error).__name__} is raised: no problem line"
+    return None
 
 
 def self_test():
@@ -887,13 +970,26 @@ def self_test():
             if not any(expected in line for line in problems):
                 print(f"FAIL rule {number}, {name}: " + (f"expected {expected!r}, got {problems[0]}" if problems else "no problem was reported"))
                 return 1
+        for index, (number, name, mutate, absent) in enumerate(GOOD_CASES):
+            files = dict(SAMPLE)
+            mutate(files)
+            problems = run_rules(write_tree(work / f"good-{index}", files), guard, [RULES[number - 1]])
+            if any(absent in line for line in problems):
+                print(f"FAIL rule {number}, {name}: reported {absent!r}")
+                return 1
+        failed = tool_missing_case(work) or real_guard_cases(work)
+        if failed:
+            print(failed)
+            return 1
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    print(f"PASS the check-skills self-test ({len(BAD_CASES)} bad cases, rules 1-{len(RULES)})")
+    print(f"PASS the check-skills self-test ({len(BAD_CASES)} bad cases, {len(GOOD_CASES)} good cases, rules 1-{len(RULES)})")
     return 0
 
 
 def main(arguments):
+    # A problem line may echo non-ASCII text (a link target); a console in another encoding must not crash on it.
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if arguments == ["--self-test"]:
         return self_test()
     root = pathlib.Path(__file__).resolve().parent.parent
