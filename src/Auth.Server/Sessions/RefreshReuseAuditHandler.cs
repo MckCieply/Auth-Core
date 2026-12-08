@@ -19,6 +19,9 @@ namespace Auth.Server.Sessions;
 /// code before this version, which carries none, or not both claims readable, the space a sign-in would take. It changes nothing about the answer: once the token entry has been read, a failure to
 /// look up the company or to write the row is logged at <c>Warning</c> and swallowed, so that OpenIddict still decides the reuse and revokes
 /// the family.
+/// For the token of an agent's grant it also ends the grant (spec 0023, reason <c>ended</c>, one audit row) and revokes the grant's
+/// authorization, so the replay leaves no live grant behind; a failure to record the end is a <c>Warning</c> (the authorization revoke still
+/// runs), a failure to revoke the authorization an <c>Error</c>.
 /// </summary>
 public sealed partial class RefreshReuseAuditHandler(
     IOpenIddictTokenManager tokens, IOpenIddictAuthorizationManager authorizations, AgentGrantRevoker revoker, TimeProvider clock, AuditLog audit, AuthDbContext db, MembershipReader memberships,
@@ -143,7 +146,7 @@ public sealed partial class RefreshReuseAuditHandler(
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
                 {
-                    LogNotEnded(logger, exception);   // the bare authorization revoke below is the fallback
+                    LogEndNotRecorded(logger, exception);   // the bare authorization revoke below is the fallback
                 }
             }
 
@@ -155,8 +158,12 @@ public sealed partial class RefreshReuseAuditHandler(
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The authorization of an agent's grant could not be revoked after a replayed token; OpenIddict still revokes the tokens.")]
+    // Error: the replayed grant's authorization stays valid, which the person's connected-agents list then shows as a live grant.
+    [LoggerMessage(Level = LogLevel.Error, Message = "The authorization of an agent's grant could not be revoked after a replayed token; OpenIddict still revokes the tokens.")]
     private static partial void LogNotEnded(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The end of an agent's grant could not be recorded after a replayed token; the authorization is still revoked.")]
+    private static partial void LogEndNotRecorded(ILogger logger, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A reused refresh token could not be recorded in the audit log; the refresh is answered as usual.")]
     private static partial void LogNotRecorded(ILogger logger, Exception exception);

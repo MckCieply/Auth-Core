@@ -55,11 +55,11 @@ public sealed class AgentRefreshTests(PostgresFixture postgres, KeyMaterialFixtu
         var (signedIn, userId, session) = await PersonAsync();
         var company = await CreateCompanyAsync("Second");
         await AddLaterMembershipAsync(userId, company, "admin");
-        Assert.Equal(signedIn, (await TenantOfAsync(userId)).CompanyId);
         // The membership joins an hour later; a membership newer than the approval ends the grant at the second arrival, so the
         // clock moves past it and the person signs in again (the sign-in space is still the first company).
         Clock.Advance(TimeSpan.FromHours(2));
         session = await SessionApi.LoginAsync(Client, "person@acme.test", UserPassword);
+        Assert.Equal(signedIn, (await TenantOfAsync(userId)).CompanyId);
         var coded = await CodeAsync(session, company);
         var tokens = await TokensAsync(coded);
         using (await RefreshAsync(tokens.RefreshToken, coded.Started.ClientId))
@@ -70,6 +70,7 @@ public sealed class AgentRefreshTests(PostgresFixture postgres, KeyMaterialFixtu
         using var reuse = await RefreshAsync(tokens.RefreshToken, coded.Started.ClientId);
 
         Assert.Equal("invalid_grant", AgentFlows.ErrorOf(reuse));
+        Assert.False(await IsLiveAsync(tokens.GrantId));
         var row = await SingleAsync("refresh.reuse_detected");
         Assert.Equal(company, row.OrgId);
         Assert.NotEqual(signedIn, row.OrgId);

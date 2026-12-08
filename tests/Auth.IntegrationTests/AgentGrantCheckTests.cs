@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Auth.Infrastructure.Persistence;
 using Auth.IntegrationTests.Infrastructure;
+using Auth.Server.Sessions;
 using Microsoft.EntityFrameworkCore;
 
 namespace Auth.IntegrationTests;
@@ -75,7 +76,7 @@ public sealed class AgentGrantCheckTests(PostgresFixture postgres, KeyMaterialFi
         Assert.Equal(userId, row.SubjectUserId);
         Assert.Equal(company, row.OrgId);
         Assert.Contains(tokens.GrantId.ToString(), row.Details, StringComparison.Ordinal);
-        Assert.Contains(AgentGrant.ReasonEnded, row.Details, StringComparison.Ordinal);
+        Assert.Equal(AgentGrant.ReasonEnded, JsonDocument.Parse(row.Details!).RootElement.GetProperty("reason").GetString());
 
         // The pruner finds the grant already ended and adds no second row.
         await RunAgentPrunerAsync();
@@ -83,7 +84,7 @@ public sealed class AgentGrantCheckTests(PostgresFixture postgres, KeyMaterialFi
     }
 
     public static TheoryData<string> Endings =>
-        ["member_removed", "password_changed", "password_reset", "refresh_reused", "code_redeemed_twice", "expired", "client_blocked"];
+        ["member_removed", "password_changed", "password_reset", "refresh_reused", "code_redeemed_twice", "expired", "company_deleted"];
 
     [Theory]
     [MemberData(nameof(Endings))]
@@ -106,7 +107,7 @@ public sealed class AgentGrantCheckTests(PostgresFixture postgres, KeyMaterialFi
                 break;
             case "refresh_reused":
                 using (await RefreshAsync(refresh, coded.Started.ClientId)) { }
-                Clock.Advance(TimeSpan.FromSeconds(16));
+                Clock.Advance(SessionPolicy.ReuseLeeway + TimeSpan.FromSeconds(1));
                 using (await RefreshAsync(refresh, coded.Started.ClientId)) { }
                 break;
             case "code_redeemed_twice":
@@ -128,22 +129,31 @@ public sealed class AgentGrantCheckTests(PostgresFixture postgres, KeyMaterialFi
 
                 break;
             default:
-                await InDbAsync(db => db.AgentClients.ExecuteUpdateAsync(s => s.SetProperty(c => c.BlockedAt, Clock.GetUtcNow()),
-                    TestContext.Current.CancellationToken));
+                await DeleteCompanyThroughTheServiceAsync(company, "Acme member@acme.test");
                 break;
         }
 
         using var response = await RefreshAsync(refresh, coded.Started.ClientId);
 
-        if (ending == "client_blocked")
-        {
-            // A blocked client is refused as invalid_client before the grant check (AgentTokenClientCheck, as A_blocked_client_is_invalid_client
-            // pins for a code). The grants of a blocked client end through the block-client command, which Task 17 adds and tests.
-            Assert.Equal("invalid_client", AgentFlows.ErrorOf(response));
-            return;
-        }
-
         Assert.Equal("invalid_grant", AgentFlows.ErrorOf(response));
         Assert.False(await IsLiveAsync(tokens.GrantId));
+    }
+
+    [Fact]
+    public async Task A_refresh_of_a_blocked_client_is_invalid_client_and_the_grant_is_not_ended_by_it()
+    {
+        var (company, _, session) = await PersonAsync("member@acme.test", "reports:read");
+        var coded = await CodeAsync(session, company);
+        var tokens = await TokensAsync(coded);
+        await InDbAsync(db => db.AgentClients.ExecuteUpdateAsync(s => s.SetProperty(c => c.BlockedAt, Clock.GetUtcNow()),
+            TestContext.Current.CancellationToken));
+
+        using var response = await RefreshAsync(tokens.RefreshToken, coded.Started.ClientId);
+
+        // A blocked client is refused as invalid_client before the grant check (AgentTokenClientCheck, as A_blocked_client_is_invalid_client
+        // pins for a code). The grants of a blocked client end through the block-client command (Task 18, AgentClientCliTests).
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("invalid_client", AgentFlows.ErrorOf(response));
+        Assert.True(await IsLiveAsync(tokens.GrantId));   // only the command ends them: the refusal alone writes nothing to the grant
     }
 }
