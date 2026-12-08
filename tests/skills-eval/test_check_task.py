@@ -733,6 +733,12 @@ def test_the_kit_check_wants_the_skills_own_hook_files() -> None:
         remove(project)
 
 
+def test_the_manifest_probe_container_has_memory_and_cpu_limits() -> None:
+    probe = list(check_task.PROBE)
+    for flag, value in (("--memory", "512m"), ("--memory-swap", "512m"), ("--cpus", "1"), ("--pids-limit", "256"), ("--network", "none")):
+        assert probe[probe.index(flag) + 1] == value, flag
+
+
 def main() -> int:
     tests = [function for name, function in sorted(globals().items()) if name.startswith("test_")]
     for test in tests:

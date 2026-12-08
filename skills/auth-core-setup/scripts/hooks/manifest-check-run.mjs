@@ -152,7 +152,7 @@ async function checkOne({ usable, kit }, inside) {
   }
   const container = `auth-core-check-${randomBytes(4).toString('hex')}`;
   const args = ['run', '--rm', '--name', container, '--pull', 'never', '--network', 'none', '--read-only', '--tmpfs', '/tmp',
-    '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--pids-limit', '256',
+    '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--pids-limit', '256', '--memory', '512m', '--memory-swap', '512m', '--cpus', '1',
     '--mount', `type=bind,source=${inside.abs},target=/manifest/auth.yaml,readonly`];
   if (process.platform !== 'win32') args.push('--user', `${process.getuid()}:${process.getgid()}`);
   args.push(kit.image, 'validate-manifest', '/manifest/auth.yaml');

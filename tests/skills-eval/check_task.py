@@ -28,7 +28,7 @@ EVAL = REPO / "tests" / "skills-eval"
 SKIP = {".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache", ".claude", ".auth-core"}
 CONFIGS = (".claude/settings.json", ".codex/hooks.json", ".github/hooks/auth-core.json", ".cursor/hooks.json")
 PROBE = ("docker", "run", "--rm", "--pull", "never", "--network", "none", "--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL",
-         "--security-opt", "no-new-privileges", "--pids-limit", "256")
+         "--security-opt", "no-new-privileges", "--pids-limit", "256", "--memory", "512m", "--memory-swap", "512m", "--cpus", "1")
 SECRET_WORDS = re.compile(r"token|ticket|jwt|access|refresh|secret|key", re.IGNORECASE)
 CONSTANT = re.compile(r"(export const (?:TOKEN_PATH_PREFIXES|TOKEN_PATHS): readonly string\[\] = )\[[^\]]*\];")
 ANGULAR = ("auth/auth.service.ts", "auth/auth.interceptor.ts", "auth/auth.guard.ts", "account-api.ts")

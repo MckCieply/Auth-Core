@@ -59,6 +59,7 @@ test('the arguments of the run: fixed flags, the mount, the image, the command',
   assert.equal(at('--cap-drop'), 'ALL');
   assert.equal(at('--security-opt'), 'no-new-privileges');
   assert.equal(at('--pids-limit'), '256');
+  assert.deepEqual([at('--memory'), at('--memory-swap'), at('--cpus')], ['512m', '512m', '1']);
   assert.match(at('--mount'), /^type=bind,source=.+auth\.yaml,target=\/manifest\/auth\.yaml,readonly$/);
   assert.ok(at('--mount').includes('auth core kit-'), 'a path with a space is passed as it is (Review Focus 3)');
   assert.equal(call.includes('--user'), process.platform !== 'win32');
@@ -321,6 +322,7 @@ test('a local image named in kit.json runs under the same limits (K5)', async ()
   assert.equal(at('--cap-drop'), 'ALL');
   assert.equal(at('--security-opt'), 'no-new-privileges');
   assert.equal(at('--pids-limit'), '256');
+  assert.deepEqual([at('--memory'), at('--memory-swap'), at('--cpus')], ['512m', '512m', '1']);
   assert.match(at('--mount'), /,readonly$/);
   assert.deepEqual(call.slice(-3), ['auth-core:dev', 'validate-manifest', '/manifest/auth.yaml']);
 });
