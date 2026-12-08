@@ -75,6 +75,8 @@ builder.Services.AddSingleton<McpFeature>();
 builder.Services.AddScoped<AgentClientStore>();
 builder.Services.AddScoped<ConsentService>();
 builder.Services.AddScoped<ConsentIssuer>();
+builder.Services.AddScoped<AgentGrantCheck>();
+builder.Services.AddScoped<AgentGrantRevoker>();
 MetadataHttpClient.Add(builder.Services);
 builder.Services.AddSingleton<ClientMetadataFetcher>();
 builder.Services.AddSingleton<ClientMetadataFlights>();
@@ -194,6 +196,7 @@ if (mcp.Enabled && mcp.Option.DynamicRegistration)
 if (mcp.Enabled)
 {
     app.MapGet(McpPaths.Authorize, AuthorizeEndpoint.HandleAsync).ExcludeFromDescription();
+    app.MapPost(McpPaths.Token, (HttpContext http, CancellationToken _) => AgentTokenEndpoint.HandleAsync(http)).ExcludeFromDescription();
     app.MapConsentApi();
 }
 if (testingSettings.WindowEndpoint)

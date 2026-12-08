@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Auth.IntegrationTests.Infrastructure;
@@ -218,6 +219,55 @@ public abstract class AgentTestBase : AuditTestBase
         using var response = await FollowAsync(approved.RedirectTo);
         var answer = AgentFlows.ClientAnswerOf(response, approved.Started.Query.RedirectUri);
         return new Coded(approved.Started, answer["code"].ToString(), company);
+    }
+
+    public sealed record AgentTokens(string AccessToken, string RefreshToken, Guid GrantId);
+
+    protected async Task<HttpResponseMessage> TokenAsync(IReadOnlyDictionary<string, string> form)
+    {
+        using var content = new FormUrlEncodedContent(form);
+        return await Agent.PostAsync(McpPaths.Token, content, TestContext.Current.CancellationToken);
+    }
+
+    protected static Dictionary<string, string> CodeForm(Coded coded) => new(StringComparer.Ordinal)
+    {
+        ["grant_type"] = "authorization_code",
+        ["code"] = coded.Code,
+        ["code_verifier"] = coded.Started.Query.Verifier!,
+        ["redirect_uri"] = coded.Started.Query.RedirectUri!,
+        ["client_id"] = coded.Started.ClientId,
+        ["resource"] = coded.Started.Query.Resource!,
+    };
+
+    protected async Task<AgentTokens> TokensAsync(Coded coded)
+    {
+        using var response = await TokenAsync(CodeForm(coded));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        var access = body.GetProperty("access_token").GetString()!;
+        var grantId = Guid.Parse(new JsonWebTokenHandler().ReadJsonWebToken(access).GetClaim("grant_id").Value);
+        return new AgentTokens(access, body.GetProperty("refresh_token").GetString()!, grantId);
+    }
+
+    protected Task<HttpResponseMessage> RefreshAsync(string refreshToken, string clientId, string? resource = null, string? scope = null)
+    {
+        var form = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["grant_type"] = "refresh_token",
+            ["refresh_token"] = refreshToken,
+            ["client_id"] = clientId,
+        };
+        if (resource is not null)
+        {
+            form["resource"] = resource;
+        }
+
+        if (scope is not null)
+        {
+            form["scope"] = scope;
+        }
+
+        return TokenAsync(form);
     }
 
     /// <summary>Gives a person another role in one company; the person also has a personal space, so the one-argument helper would not do.</summary>

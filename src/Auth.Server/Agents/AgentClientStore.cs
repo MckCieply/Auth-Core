@@ -119,6 +119,28 @@ public sealed class AgentClientStore(AuthDbContext db, IOpenIddictApplicationMan
         db.AgentClients.SingleOrDefaultAsync(c => c.ClientId == clientId, cancellationToken);
 
     /// <summary>
+    /// Spec 0023 → Operator commands: blocked by its id, or a host block over its metadata host or one of its redirect hosts. Read without
+    /// tracking: the grant check later reads the same row under its lock, and a tracked copy from here would answer that read with stale values.
+    /// </summary>
+    public async Task<bool> IsBlockedAsync(string clientId, CancellationToken cancellationToken)
+    {
+        var client = await db.AgentClients.AsNoTracking().SingleOrDefaultAsync(c => c.ClientId == clientId, cancellationToken);
+        if (client is null)
+        {
+            return false;   // OpenIddict answers an unknown client
+        }
+
+        if (client.BlockedAt is not null)
+        {
+            return true;
+        }
+
+        var application = await applications.FindByIdAsync(client.ApplicationId, cancellationToken);
+        var uris = application is null ? [] : await applications.GetRedirectUrisAsync(application, cancellationToken);
+        return await AnyHostBlockedAsync(ClientMetadataUrl.IsMetadataUrl(clientId) ? [.. uris, clientId] : uris, cancellationToken);
+    }
+
+    /// <summary>
     /// A metadata document fetched again: the application's name and redirect URIs, and the row, in one transaction. RegisteredAt becomes
     /// the fetch time: spec 0023, Storage counts the pruner's hour from the last fetch too (Task 17).
     /// </summary>

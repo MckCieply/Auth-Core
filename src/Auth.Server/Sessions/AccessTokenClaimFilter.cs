@@ -31,7 +31,7 @@ public sealed class AccessTokenClaimFilter : IOpenIddictServerHandler<OpenIddict
         // The descriptor's subject is a copy of the principal's claims: removing from the principal itself would be too late.
         if (context.TokenType == TokenTypeIdentifiers.AccessToken && context.SecurityTokenDescriptor?.Subject is { } subject)
         {
-            foreach (var claim in subject.FindAll(Claims.Private.AuthorizationId).ToList())
+            foreach (var claim in subject.FindAll(c => c.Type is Claims.Private.AuthorizationId or Claims.Private.Presenter).ToList())
             {
                 subject.RemoveClaim(claim);
             }

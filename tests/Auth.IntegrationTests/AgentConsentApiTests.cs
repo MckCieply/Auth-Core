@@ -377,4 +377,17 @@ public sealed class AgentConsentApiTests(PostgresFixture postgres, KeyMaterialFi
         Assert.Equal(userId, row.ActorUserId);
         Assert.Contains(started.ClientId, row.Details, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task An_agent_token_is_401()
+    {
+        var (company, _, session) = await PersonAsync();
+        var tokens = await TokensAsync(await CodeAsync(session, company));
+        var started = await StartAsync();
+
+        using var response = await ConsentAsync(HttpMethod.Get, RequestPath(started.Handle),
+            session with { AccessToken = tokens.AccessToken }, started);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
 }

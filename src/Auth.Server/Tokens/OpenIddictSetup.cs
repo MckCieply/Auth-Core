@@ -117,6 +117,9 @@ public static class OpenIddictSetup
                 options.AddEventHandler(McpAuthorizationSwitch.Descriptor)
                     .AddEventHandler(McpConfigurationSwitch.Descriptor)
                     .AddEventHandler(McpTokenSwitch.Descriptor)
+                    .AddEventHandler(OAuthFormRequestHandler.Descriptor)
+                    .AddEventHandler(AgentTokenClientCheck.Descriptor)
+                    .AddEventHandler(AgentTokenScopeHandler.Descriptor)
                     .AddEventHandler(McpMetadataWriter.Descriptor)
                     .AddEventHandler(McpMetadataTrimmer.Descriptor);
 

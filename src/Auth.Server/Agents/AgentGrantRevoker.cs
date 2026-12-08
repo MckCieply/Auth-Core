@@ -1,0 +1,76 @@
+using Auth.Infrastructure.Persistence;
+using Auth.Server.Audit;
+using Auth.Server.Email;
+using Microsoft.EntityFrameworkCore;
+using OpenIddict.Abstractions;
+
+namespace Auth.Server.Agents;
+
+/// <summary>
+/// Spec 0023 → Revocation: RevokedAt and the reason by one conditional update, the authorization and every token of it, and
+/// agent.grant_revoked. The caller owns the transaction, saves and commits.
+/// </summary>
+public sealed class AgentGrantRevoker(
+    AuthDbContext db, IOpenIddictAuthorizationManager authorizations, IOpenIddictTokenManager tokens, AuditLog audit, TimeProvider clock)
+{
+    public async Task<bool> RevokeAsync(Guid grantId, string reason, Guid? actorUserId, bool audited, CancellationToken cancellationToken)
+    {
+        var now = StorableTime.Now(clock);
+        var changed = await db.AgentGrants
+            .Where(g => g.Id == grantId && g.RevokedAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(g => g.RevokedAt, now).SetProperty(g => g.RevokedReason, reason), cancellationToken);
+        if (changed == 0)
+        {
+            return false;
+        }
+
+        var grant = await db.AgentGrants.AsNoTracking()
+            .Where(g => g.Id == grantId)
+            .Select(g => new
+            {
+                g.AuthorizationId, g.UserId, g.CompanyId,
+                ClientId = db.AgentClients.Where(c => c.ApplicationId == g.ApplicationId).Select(c => c.ClientId).FirstOrDefault(),
+                OrgName = db.Companies.Where(c => c.Id == g.CompanyId).Select(c => c.Name).FirstOrDefault(),
+            })
+            .SingleAsync(cancellationToken);
+        if (await authorizations.FindByIdAsync(grant.AuthorizationId, cancellationToken) is { } authorization)
+        {
+            await authorizations.TryRevokeAsync(authorization, cancellationToken);
+        }
+
+        await tokens.RevokeByAuthorizationIdAsync(grant.AuthorizationId, cancellationToken);
+        if (audited)
+        {
+            audit.Stage(new AuditEntry
+            {
+                Kind = AuditKinds.AgentGrantRevoked,
+                ActorUserId = actorUserId,
+                SubjectUserId = grant.UserId,
+                OrgId = grant.CompanyId,
+                OrgName = grant.OrgName,
+                Details = new Dictionary<string, object?> { ["grant_id"] = grantId, ["client_id"] = grant.ClientId, ["reason"] = reason },
+            });
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Decision 22: every other row of the same person, company, client and resource that the partial unique index covers (RevokedAt null,
+    /// FirstUsedAt set), live or not, is revoked with replaced before <paramref name="grant"/>'s FirstUsedAt is set.
+    /// </summary>
+    public async Task ReplaceOlderAsync(AgentGrant grant, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(grant);
+
+        var older = await db.AgentGrants.AsNoTracking()
+            .Where(g => g.Id != grant.Id && g.UserId == grant.UserId && g.CompanyId == grant.CompanyId
+                && g.ApplicationId == grant.ApplicationId && g.Resource == grant.Resource && g.RevokedAt == null && g.FirstUsedAt != null)
+            .Select(g => g.Id)
+            .ToListAsync(cancellationToken);
+        foreach (var id in older)
+        {
+            await RevokeAsync(id, AgentGrant.ReasonReplaced, grant.UserId, audited: true, cancellationToken);
+        }
+    }
+}

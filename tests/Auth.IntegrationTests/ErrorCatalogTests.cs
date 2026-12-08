@@ -23,8 +23,10 @@ public sealed class ErrorCatalogTests(PostgresFixture postgres, KeyMaterialFixtu
     /// The OpenIddict codes our token endpoints can answer, each with the reason. Our handlers' own context.Reject codes are
     /// invalid_request (JsonLoginRequestHandler, UnhandledTokenRequestGuard, RefreshRequestHandler, SwitchRequestHandler) and invalid_grant
     /// (RefreshRequestHandler, SwitchRequestHandler, and SessionResponseHandler's uniform 401).
-    /// invalid_client and unsupported_grant_type are not here: no request can produce them (see
-    /// A_client_id_or_a_grant_type_in_the_request_never_reaches_OpenIddict). server_error is not here either: GitHubReader's Reject is
+    /// invalid_client and unsupported_grant_type are not here: no request to these token endpoints can produce them (see
+    /// A_client_id_or_a_grant_type_in_the_request_never_reaches_OpenIddict). The agents' token endpoint /auth/oauth/token (spec 0023, MCP on)
+    /// answers both; its answers are OAuth's own and are not in the OpenAPI document.
+    /// server_error is not here either: GitHubReader's Reject is
     /// answered with the fragment code provider_error, and SessionResponseHandler turns a server_error on the session paths into 503.
     /// </summary>
     private static readonly Dictionary<string, string> OpenIddictCodes = new(StringComparer.Ordinal)

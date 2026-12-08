@@ -1,5 +1,6 @@
 using System.Buffers.Text;
 using System.Net;
+using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -82,6 +83,12 @@ public static class AgentFlows
         var location = response.Headers.Location!.OriginalString;
         Assert.StartsWith(redirectUri! + "?", location, StringComparison.Ordinal);
         return QueryHelpers.ParseQuery(new Uri(location).Query);
+    }
+
+    public static string ErrorOf(HttpResponseMessage response)
+    {
+        var body = response.Content.ReadFromJsonAsync<JsonElement>().GetAwaiter().GetResult();
+        return body.GetProperty("error").GetString()!;
     }
 }
 
