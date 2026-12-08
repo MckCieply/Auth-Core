@@ -12,12 +12,14 @@ import { AuthService, RENEWAL, errorCode, retryAfterOf } from './auth.service';
 
 /**
  * Paths that start like this get the access token. A product edits these two lists (guide, step 3). Spec 0023: the agent grants of one
- * person and the consent API's requests; /auth/org already covers /auth/org/agents. /auth/oauth/authorize and /auth/oauth/token never get it.
+ * person and the consent API's requests; /auth/org/ already covers /auth/org/agents. /auth/oauth/authorize and /auth/oauth/token never get it.
  */
-export const TOKEN_PATH_PREFIXES: readonly string[] = ['/api/', '/auth/org', '/auth/account/agents/', '/auth/oauth/requests/'];
+export const TOKEN_PATH_PREFIXES: readonly string[] = ['/api/', '/auth/org/', '/auth/account/agents/', '/auth/oauth/requests/'];
 /** Paths that are exactly this get it too (spec 0012: the four endpoints of the settings screen). */
 export const TOKEN_PATHS: readonly string[] = [
   '/auth/me',
+  '/auth/org',
+  '/auth/orgs',
   '/auth/account',
   '/auth/account/confirm',
   '/auth/providers/connect',

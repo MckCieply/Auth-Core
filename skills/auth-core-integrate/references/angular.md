@@ -22,7 +22,8 @@ Keep that layout: the files import each other by relative path.
 The only line you change in them is one constant at the top of `auth.interceptor.ts`, `TOKEN_PATH_PREFIXES`; `TOKEN_PATHS`
 stays as it is:
 
-- **Add** the product's API prefixes to `TOKEN_PATH_PREFIXES` (today `['/api/', '/auth/org']` in the guide; the skill's copy also holds two prefixes for the agent screens, see [AI agents](mcp.md)).
+- **Add** the product's API prefixes to `TOKEN_PATH_PREFIXES` (the skill's copy holds `['/api/', '/auth/org/', ...]`, with two
+  more prefixes for the agent screens, see [AI agents](mcp.md); `/auth/org` and `/auth/orgs` are exact entries of `TOKEN_PATHS`).
 - **Keep every `/auth` entry** of `TOKEN_PATH_PREFIXES` and of `TOKEN_PATHS`. Without them the interceptor sends no token to the
   company, member, role and key endpoints (`/auth/org...`) or to the account endpoints, and those screens answer `401`.
 
