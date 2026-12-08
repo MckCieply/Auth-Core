@@ -72,6 +72,7 @@ builder.Services.AddSingleton(AuditSettings.Load(builder.Configuration));
 builder.Services.AddSingleton(ApiKeySettings.Load(builder.Configuration));
 builder.Services.AddSingleton<ApiKeyFeature>();
 builder.Services.AddSingleton<McpFeature>();
+builder.Services.AddScoped<AgentClientStore>();
 builder.Services.AddSingleton<ApiKeyLimits>();
 builder.Services.AddScoped<IApiKeyStore, ApiKeyStore>();
 builder.Services.AddScoped<ApiKeyVerifier>();
@@ -173,6 +174,15 @@ if (app.Services.GetRequiredService<ApiKeyFeature>().Enabled)
 {
     app.MapApiKeyApi();
     app.MapOrgKeyApi();
+}
+// Spec 0023: the register path exists only while the feature is on and registration is dynamic; otherwise it is an unmapped path.
+var mcp = app.Services.GetRequiredService<McpFeature>();
+if (mcp.Enabled && mcp.Option.DynamicRegistration)
+{
+    app.MapPost(McpPaths.Register, RegistrationEndpoint.HandleAsync)
+        .ExcludeFromDescription()   // Task 18 replaces this with the OpenAPI metadata
+        .ProducesOAuthError(StatusCodes.Status400BadRequest, AgentErrors.InvalidRedirectUri, AgentErrors.InvalidClientMetadata)
+        .ProducesOAuthError(StatusCodes.Status503ServiceUnavailable, AgentErrors.TemporarilyUnavailable);
 }
 if (testingSettings.WindowEndpoint)
 {

@@ -91,6 +91,14 @@ public static class EndpointMetadata
         return builder.Produces<ErrorBody>(status, "application/json").WithMetadata(new ErrorCodesMetadata(status, codes));
     }
 
+    /// <summary>Plan 0023, M12: an OAuth-shaped error answer (<see cref="Agents.OAuthErrorBody"/>, no docs_url), declared for the catalog test.</summary>
+    public static RouteHandlerBuilder ProducesOAuthError(this RouteHandlerBuilder builder, int status, params string[] codes)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        return builder.Produces<Agents.OAuthErrorBody>(status).WithMetadata(new ErrorCodesMetadata(status, codes));
+    }
+
     /// <summary>
     /// The <c>400</c> of an endpoint that sets a password: <c>invalid_request</c> and <c>invalid_token</c> as everywhere, and
     /// <c>weak_password</c>, whose body also names the rules the password breaks.

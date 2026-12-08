@@ -1,0 +1,111 @@
+using Auth.Infrastructure.Persistence;
+using Auth.Server.Email;
+using Microsoft.EntityFrameworkCore;
+using OpenIddict.Abstractions;
+
+namespace Auth.Server.Agents;
+
+public sealed record NewAgentClient(
+    string ClientId, string Method, string Name, string? ClientUri, IReadOnlyList<string> RedirectUris, string? RegisteredFrom,
+    DateTimeOffset? MetadataExpiresAt);
+
+/// <summary>
+/// Spec 0023 → Client registration and Storage: makes the OpenIddict application of an agent's client and its <c>AgentClients</c> row, and
+/// answers the two caps and the host blocks.
+/// </summary>
+public sealed class AgentClientStore(AuthDbContext db, IOpenIddictApplicationManager applications, TimeProvider clock)
+{
+    public const int PerPrefixCap = 20;
+    public const int TotalCap = 1000;
+
+    public static readonly IReadOnlyList<string> ClientPermissions =
+    [
+        OpenIddictConstants.Permissions.Endpoints.Authorization,
+        OpenIddictConstants.Permissions.Endpoints.Token,
+        OpenIddictConstants.Permissions.GrantTypes.AuthorizationCode,
+        OpenIddictConstants.Permissions.GrantTypes.RefreshToken,
+        OpenIddictConstants.Permissions.ResponseTypes.Code,
+    ];
+
+    /// <summary>True when a new client from <paramref name="prefix"/> would pass a cap. Operator clients (prefix null) never count.</summary>
+    public async Task<bool> CapRefusalAsync(string? prefix, CancellationToken cancellationToken)
+    {
+        if (prefix is null)
+        {
+            return false;
+        }
+
+        var counting = db.AgentClients.Where(c => c.RegisteredFrom != null);
+        return await counting.CountAsync(c => c.RegisteredFrom == prefix, cancellationToken) >= PerPrefixCap
+            || await counting.CountAsync(cancellationToken) >= TotalCap;
+    }
+
+    public Task<bool> IsHostBlockedAsync(string host, CancellationToken cancellationToken)
+    {
+        var lowered = host.ToLowerInvariant();
+        return db.AgentClientHostBlocks.AnyAsync(b => b.Host == lowered, cancellationToken);
+    }
+
+    /// <summary>Whether any redirect URI's host, or the metadata URL's host, is blocked.</summary>
+    public async Task<bool> AnyHostBlockedAsync(IEnumerable<string> uris, CancellationToken cancellationToken)
+    {
+        foreach (var uri in uris)
+        {
+            if (Uri.TryCreate(uri, UriKind.Absolute, out var parsed) && await IsHostBlockedAsync(parsed.IdnHost, cancellationToken))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public async Task<AgentClient> CreateAsync(NewAgentClient client, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+
+        var descriptor = new OpenIddictApplicationDescriptor
+        {
+            ClientId = client.ClientId,
+            ClientType = OpenIddictConstants.ClientTypes.Public,
+            ConsentType = OpenIddictConstants.ConsentTypes.Explicit,
+            DisplayName = client.Name,
+        };
+        foreach (var permission in ClientPermissions)
+        {
+            descriptor.Permissions.Add(permission);
+        }
+
+        foreach (var redirect in client.RedirectUris)
+        {
+            descriptor.RedirectUris.Add(new Uri(redirect, UriKind.Absolute));
+        }
+
+        // The application and its row are one change: a failure between them must not leave an application without a row. The OpenIddict
+        // stores use this request's AuthDbContext, so they join the transaction. A caller that already holds one keeps it.
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        var application = await applications.CreateAsync(descriptor, cancellationToken);
+        var row = new AgentClient
+        {
+            ApplicationId = (await applications.GetIdAsync(application, cancellationToken))!,
+            ClientId = client.ClientId,
+            Method = client.Method,
+            Name = client.Name,
+            ClientUri = client.ClientUri,
+            RegisteredFrom = client.RegisteredFrom,
+            RegisteredAt = StorableTime.Now(clock),
+            MetadataExpiresAt = client.MetadataExpiresAt,
+        };
+        db.AgentClients.Add(row);
+        await db.SaveChangesAsync(cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        return row;
+    }
+
+    public Task<AgentClient?> FindByClientIdAsync(string clientId, CancellationToken cancellationToken) =>
+        db.AgentClients.SingleOrDefaultAsync(c => c.ClientId == clientId, cancellationToken);
+}

@@ -47,7 +47,7 @@ public sealed class ErrorCatalogTests(PostgresFixture postgres, KeyMaterialFixtu
 
     private async Task<(List<ErrorCodesMetadata> Metadata, List<string> Described)> SourcesAsync()
     {
-        await using var factory = new AuthAppFactory(postgres, keys).WithApiKeys();
+        await using var factory = new AuthAppFactory(postgres, keys).WithApiKeys().WithMcp();   // spec 0023: the register endpoint declares its codes
         using var client = factory.CreateClient();
         var metadata = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .SelectMany(e => e.Metadata.GetOrderedMetadata<ErrorCodesMetadata>())

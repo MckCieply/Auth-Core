@@ -51,13 +51,16 @@ public static class TenancyErrors
     public const string CompanyMember = "company_member";
     public const string CompanyLimitReached = "company_limit_reached";
 
+    // Spec 0023: the approval API's refusal; the OAuth endpoints' codes are in Agents.AgentErrors.
+    public const string RequestNotYours = Agents.AgentErrors.RequestNotYours;
+
     public static int StatusOf(string error) => error switch
     {
         SessionRequired => StatusCodes.Status401Unauthorized,
         InvalidRequest or InvalidToken or WeakPassword or UnknownPermission or InvalidTicket => StatusCodes.Status400BadRequest,
         Forbidden or PermissionsChanged or PermissionNotHeld or WrongPassword or SignupDisabled
             or NoEmail or NoAccount or AddressMismatch or PasswordRequired or ReauthRequired or ReauthFailed or EmailNotVerified or NoMembership
-            or ConfirmationRequired or PasswordNotSet or OrgCreationDisabled or CompanyMember
+            or ConfirmationRequired or PasswordNotSet or OrgCreationDisabled or CompanyMember or RequestNotYours
             => StatusCodes.Status403Forbidden,
         ApiKeyErrors.InvalidLabel or ApiKeyErrors.InvalidPermissions or ApiKeyErrors.InvalidLifetime => StatusCodes.Status400BadRequest,
         ApiKeyErrors.KeyLimitReached => StatusCodes.Status409Conflict,

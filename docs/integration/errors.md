@@ -109,6 +109,13 @@ Cause: Auth-Core hit a failure it did not expect while it handled the request, a
 Fix: Show a general "Something went wrong" message and let the person try again later. If it repeats, the operator reads the server log at the time of the request.
 Since: 0.1.0
 
+### invalid_client_metadata
+
+Status: 400
+Cause: The registration request of an agent was refused: the body is not a JSON object of at most 8 KiB, a field has the wrong type, `application_type` is missing or is not `native` or `web`, the name breaks the name rule, `client_uri` is not an https URL, a grant or response type is not allowed, or a host of the client is blocked. Answered by the OAuth endpoints of spec 0023 in the OAuth shape `{"error","error_description"}`, without `docs_url`.
+Fix: Fix the registration request as `error_description` says, and send it again.
+Since: 0.7.0
+
 ### invalid_credentials
 
 Status: 401
@@ -143,6 +150,13 @@ Status: 400
 Cause: The `permissions` of a new API key were empty, named something that is not in the product's permission catalog, named the same permission twice, or used `*`.
 Fix: Offer only the product permissions the member holds, as checkboxes, each once, and send at least one.
 Since: 0.5.0
+
+### invalid_redirect_uri
+
+Status: 400
+Cause: The registration request of an agent named no redirect URI, more than 5, or one that is not allowed: it must be https, or http on `127.0.0.1`, `[::1]` or `localhost` (not for `application_type` `web`), with no fragment, no user info and no dot segment, at most 2000 characters. Answered by the OAuth endpoints of spec 0023 in the OAuth shape `{"error","error_description"}`, without `docs_url`.
+Fix: Register 1 to 5 redirect URIs of the allowed form and send the request again.
+Since: 0.7.0
 
 ### invalid_request
 
@@ -311,6 +325,13 @@ Status: 403
 Cause: The account has no password, but the confirmation came as a password.
 Fix: Offer "Confirm with {Provider}" instead, and send its ticket as `ticket`.
 Since: 0.2.0
+
+### request_not_yours
+
+Status: 403
+Cause: The consent request is bound to another browser or account.
+Fix: Start the connection again from the agent.
+Since: 0.7.0
 
 ### role_in_use
 
