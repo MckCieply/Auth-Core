@@ -49,8 +49,9 @@ the buttons."
 "For example: a nightly import, a script of a customer, another service."
 
 An API key is for a program that calls the product's API on behalf of a company with no person at the keyboard. A person in a
-browser or an app always signs in and gets a token. An AI agent acting for a person is the case of question 4c. With keys on, a company admin who holds `keys:manage` makes and
-revokes the company's keys in the product's own screens, and the operator can make them with `admin create-key`. A key never holds `keys:manage` or another built-in permission.
+browser or an app always signs in and gets a token. An AI agent acting for a person is the case of question 4c. With keys on, a
+company admin who holds `keys:manage` makes and revokes the company's keys in the product's own screens, and the operator can make
+them with `admin create-key`. A key never holds `keys:manage` or another built-in permission.
 
 - yes: ask "How many days may a key live at most? (90 if you do not mind, at most 365)". Writes the block `api_keys:` with
   `enabled: true`, and `max_lifetime_days: <n>` only when it is not 90.

@@ -6,7 +6,8 @@ the Angular guide, "Agent consent screen (spec 0023)".
 The sample's working code: https://github.com/MckCieply/Auth-Core/blob/v0.7.0/samples/notes-api/src/notes_api/mcp.py
 
 An agent (an MCP client) calls the product's MCP server, and a person says yes on a screen of the product's own app. The agent
-then holds a token for that MCP server and one company. Auth-Core serves no page of its own for this. In this file `<issuer>` is `AUTH_ISSUER`, the address that ends
+then holds a token for that MCP server and one company. Auth-Core serves no page of its own for this. In this file `<issuer>` is
+`AUTH_ISSUER`, the address that ends
 in `/auth`.
 
 ## Settings
