@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Auth.Infrastructure.Persistence;
 using Auth.Server.Agents;
 using Auth.Server.Tenancy;
@@ -193,6 +194,44 @@ public abstract class AgentTestBase : AuditTestBase
 
     protected Task<HttpResponseMessage> DenyAsync(SessionApi.Session session, Started started) =>
         ConsentAsync(HttpMethod.Post, RequestPath(started.Handle) + "/deny", session, started);
+
+    public sealed record Approved(Started Started, string RedirectTo);
+
+    public sealed record Coded(Started Started, string Code, Guid Company);
+
+    protected async Task<Approved> ApprovedAsync(SessionApi.Session session, Guid company, AuthorizeQuery? query = null, params string[] permissions)
+    {
+        var started = await StartAsync(query);
+        using var response = await ApproveAsync(session, started, company, permissions);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        return new Approved(started, body.GetProperty("redirect_to").GetString()!);
+    }
+
+    /// <summary>The browser loads redirect_to: the issuer's host is not the test server's, so its path and query are sent.</summary>
+    protected Task<HttpResponseMessage> FollowAsync(string redirectTo, AgentBrowser? browser = null) =>
+        AuthorizeRawAsync(AgentFlows.PathAndQuery(redirectTo), browser);
+
+    protected async Task<Coded> CodeAsync(SessionApi.Session session, Guid company, AuthorizeQuery? query = null, params string[] permissions)
+    {
+        var approved = await ApprovedAsync(session, company, query, permissions);
+        using var response = await FollowAsync(approved.RedirectTo);
+        var answer = AgentFlows.ClientAnswerOf(response, approved.Started.Query.RedirectUri);
+        return new Coded(approved.Started, answer["code"].ToString(), company);
+    }
+
+    /// <summary>Gives a person another role in one company; the person also has a personal space, so the one-argument helper would not do.</summary>
+    protected Task SetRoleInAsync(Guid userId, Guid company, Guid roleId) =>
+        InDbAsync(db => db.Memberships.Where(m => m.UserId == userId && m.CompanyId == company)
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.RoleId, roleId), TestContext.Current.CancellationToken));
+
+    /// <summary>Deletes a company's memberships, roles and row in one transaction that holds the company's lock.</summary>
+    protected async Task DeleteCompanyAsync(Guid company)
+    {
+        await using var held = await HeldLock.CompanyAsync(Factory, company);
+        await held.DeleteCompanyAsync(company);
+        await held.ReleaseAsync();
+    }
 
     /// <summary>Opens a transaction on a separate context that holds the company's row lock until it is committed or disposed.</summary>
     protected async Task<(AuthDbContext Db, IDbContextTransaction Transaction)> HoldCompanyLockAsync(Guid company)

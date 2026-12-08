@@ -72,4 +72,33 @@ public sealed class BindingCookieCapTests(PostgresFixture postgres, KeyMaterialF
         Assert.Empty(Browser.BindingCookies);
         Assert.Equal(0, await InDbAsync(db => db.PendingAgentRequests.CountAsync(TestContext.Current.CancellationToken)));
     }
+
+    [Fact]
+    public async Task A_request_approved_in_one_tab_still_ends_with_a_code_after_a_new_one_starts()
+    {
+        var (company, _, session) = await PersonAsync();
+        var approved = await ApprovedAsync(session, company);
+
+        await StartAsync(Query(approved.Started.ClientId));
+        using var response = await FollowAsync(approved.RedirectTo);
+
+        Assert.False(string.IsNullOrEmpty(AgentFlows.ClientAnswerOf(response, approved.Started.Query.RedirectUri)["code"]));
+    }
+
+    [Fact]
+    public async Task The_cookie_of_a_consumed_ticket_is_deleted_by_the_next_request()
+    {
+        var (company, _, session) = await PersonAsync();
+        var approved = await ApprovedAsync(session, company);
+        var stale = BindingCookies.NameOf(approved.Started.Label);
+        var value = Browser.Cookies[stale];
+        using (await FollowAsync(approved.RedirectTo))
+        {
+        }
+
+        Browser.Set(stale, value, "/auth/oauth");   // a browser that kept it
+        var fresh = await StartAsync(Query(approved.Started.ClientId));
+
+        Assert.Equal([BindingCookies.NameOf(fresh.Label)], Browser.BindingCookies);
+    }
 }

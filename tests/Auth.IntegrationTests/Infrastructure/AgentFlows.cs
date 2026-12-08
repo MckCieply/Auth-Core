@@ -74,6 +74,15 @@ public static class AgentFlows
 
     /// <summary>Path and query of a URL on the test host (the issuer's host is not the test server's).</summary>
     public static string PathAndQuery(string url) => new Uri(url).PathAndQuery;
+
+    /// <summary>Asserts a 302 to the client's redirect URI and returns its query.</summary>
+    public static Dictionary<string, Microsoft.Extensions.Primitives.StringValues> ClientAnswerOf(HttpResponseMessage response, string? redirectUri)
+    {
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        var location = response.Headers.Location!.OriginalString;
+        Assert.StartsWith(redirectUri! + "?", location, StringComparison.Ordinal);
+        return QueryHelpers.ParseQuery(new Uri(location).Query);
+    }
 }
 
 /// <summary>The query of an authorization request. Null members are left out; Extra is appended as given (duplicates included).</summary>

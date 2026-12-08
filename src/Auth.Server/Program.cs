@@ -74,6 +74,7 @@ builder.Services.AddSingleton<ApiKeyFeature>();
 builder.Services.AddSingleton<McpFeature>();
 builder.Services.AddScoped<AgentClientStore>();
 builder.Services.AddScoped<ConsentService>();
+builder.Services.AddScoped<ConsentIssuer>();
 MetadataHttpClient.Add(builder.Services);
 builder.Services.AddSingleton<ClientMetadataFetcher>();
 builder.Services.AddSingleton<ClientMetadataFlights>();

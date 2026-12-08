@@ -1,8 +1,12 @@
 using Auth.Infrastructure.Persistence;
 using Auth.Server.Email;
 using Auth.Server.Tenancy;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore;
+using OpenIddict.Abstractions;
+using OpenIddict.Server.AspNetCore;
 
 namespace Auth.Server.Agents;
 
@@ -38,8 +42,7 @@ public static partial class AuthorizeEndpoint
         var query = http.Request.Query;
         if (query.ContainsKey(AuthorizeParameters.Approval))
         {
-            // Task 14 replaces this line with the second arrival.
-            return ConsentError(http, feature, AgentErrors.InvalidRequest);
+            return await SecondArrivalAsync(http, db, feature, environment, clock);
         }
 
         var cancellationToken = http.RequestAborted;
@@ -75,6 +78,58 @@ public static partial class AuthorizeEndpoint
         http.Response.Cookies.Append(BindingCookies.NameOf(label), binding, BindingCookies.Options(development));
         await TouchAsync(clients, client.ApplicationId, now, loggers);
         return Found(http, QueryHelpers.AddQueryString(feature.ConsentUrl.AbsoluteUri, "request", handle));
+    }
+
+    /// <summary>
+    /// Step 3. The ticket is consumed by one conditional update before anything is issued, so a second use finds nothing. Every failure is
+    /// invalid_request to the consent URL. The cookie is deleted in both answers of a decision.
+    /// </summary>
+    private static async Task<IResult> SecondArrivalAsync(
+        HttpContext http, AuthDbContext db, McpFeature feature, IWebHostEnvironment environment, TimeProvider clock)
+    {
+        var query = http.Request.Query;
+        var cancellationToken = http.RequestAborted;
+        var now = StorableTime.Now(clock);
+        var hash = AgentSecrets.Hash(query[AuthorizeParameters.Approval].ToString());
+        var request = await db.PendingAgentRequests.AsNoTracking()
+            .SingleOrDefaultAsync(r => r.TicketHash == hash && r.Decision != null && r.ConsumedAt == null && r.TicketExpiresAt > now, cancellationToken);
+        if (request is null
+            || !BindingCookies.IsOwnedBy(http.Request, request)
+            || !AuthorizeParameters.SameAs(request.Parameters, query))
+        {
+            return ConsentError(http, feature, AgentErrors.InvalidRequest);
+        }
+
+        var issuer = http.RequestServices.GetRequiredService<ConsentIssuer>();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await issuer.LockPersonalSpaceFirstAsync(request, cancellationToken);
+        var consumed = await db.PendingAgentRequests
+            .Where(r => r.Id == request.Id && r.ConsumedAt == null && r.TicketExpiresAt > now)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.ConsumedAt, now), cancellationToken);
+        if (consumed != 1)
+        {
+            return ConsentError(http, feature, AgentErrors.InvalidRequest);
+        }
+
+        BindingCookies.Delete(http.Response, request.CookieLabel, environment.IsDevelopment());
+        AgentAuthorizationErrorRedirect.MarkDecision(http);
+        var issue = request.Decision == PendingAgentRequest.Approved
+            ? await issuer.IssueAsync(request, cancellationToken)
+            : new ConsentIssue(null);
+        await transaction.CommitAsync(cancellationToken);
+
+        if (issue.Principal is null)
+        {
+            return Results.Forbid(
+                new AuthenticationProperties(new Dictionary<string, string?>
+                {
+                    [OpenIddictServerAspNetCoreConstants.Properties.Error] = OpenIddictConstants.Errors.AccessDenied,
+                    [OpenIddictServerAspNetCoreConstants.Properties.ErrorDescription] = "The person did not authorize this agent.",
+                }),
+                [OpenIddictServerAspNetCoreDefaults.AuthenticationScheme]);
+        }
+
+        return Results.SignIn(issue.Principal, null, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }
 
     /// <summary>
