@@ -1,0 +1,19 @@
+{
+  "_tool": "copilot",
+  "_case": "vscode-code",
+  "_event": "PreToolUse",
+  "_verified": false,
+  "_source": "https://code.visualstudio.com/docs/copilot/customization/hooks",
+  "_note": "Hand-written shape for a text under code; VS Code does not document its tool names or inputs (spec 0014, K2).",
+  "payload": {
+    "hook_event_name": "PreToolUse",
+    "session_id": "__ID__",
+    "timestamp": "__TIME__",
+    "cwd": "/__PROJECT__",
+    "tool_name": "insertCode",
+    "tool_input": {
+      "filePath": "/__PROJECT__/notes/new.txt",
+      "code": "__TEXT__"
+    }
+  }
+}

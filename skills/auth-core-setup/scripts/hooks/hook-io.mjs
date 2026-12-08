@@ -93,16 +93,46 @@ function codexTargets(toolName, input) {
 }
 
 /** Copilot: any tool whose input has a path field and a text field (M7); a JSON text input is parsed first. */
+const COPILOT_PATHS = ['path', 'file_path', 'filePath'];
+const COPILOT_BODIES = ['file_text', 'content', 'new_str', 'new_string', 'newString', 'code', 'text', 'contents', 'new_text', 'newText', 'replacement'];
+const COPILOT_PATCH = /^\s*\*\*\* Begin Patch/;
+
+/**
+ * Every entry of the input that holds a path and a text, however deep (three levels, 100 entries a list): a list of edits that
+ * share the path of the input, a `code` or `text` field, a patch under `input` or `patch`. The tool names are undocumented (K2),
+ * so an input with a path and a text in a shape the guard does not know must not be let through (S6).
+ */
+function copilotCollect(value, inherited, depth, out) {
+  if (value === null || typeof value !== 'object') return;
+  const path = first(value, COPILOT_PATHS) ?? inherited;
+  const body = first(value, COPILOT_BODIES);
+  if (path && body !== undefined) {
+    const old = first(value, ['old_str', 'old_string', 'oldString']);
+    out.targets.push(old === undefined ? { path, whole: body } : { path, edits: [{ old, new: body, all: false }] });
+  }
+  for (const key of ['input', 'patch']) {
+    if (typeof value[key] === 'string' && COPILOT_PATCH.test(value[key])) {
+      const patch = patchTargets(value[key]);
+      out.targets.push(...patch.targets);
+      out.refuse ??= patch.refuse;
+    }
+  }
+  if (depth >= 3) return;
+  for (const child of Object.values(value)) {
+    if (child === null || typeof child !== 'object') continue;
+    for (const entry of (Array.isArray(child) ? child.slice(0, 100) : [child])) copilotCollect(entry, path, depth + 1, out);
+  }
+}
+
 function copilotTargets(input) {
   let value = input;
+  const out = { targets: [], refuse: null };
   if (typeof value === 'string') {
-    try { value = JSON.parse(value); } catch { return []; }
+    if (COPILOT_PATCH.test(value)) return patchTargets(value);
+    try { value = JSON.parse(value); } catch { return out; }
   }
-  const path = first(value, ['path', 'file_path', 'filePath']);
-  const body = first(value, ['file_text', 'content', 'new_str', 'new_string', 'newString']);
-  if (!path || body === undefined) return [];
-  const old = first(value, ['old_str', 'old_string', 'oldString']);
-  return old === undefined ? [{ path, whole: body }] : [{ path, edits: [{ old, new: body, all: false }] }];
+  copilotCollect(value, undefined, 0, out);
+  return out;
 }
 
 /** Cursor: the Write tool, with its content or its edits. */
@@ -124,7 +154,7 @@ export function readTargets(tool, payload) {
       if (typeof payload.cursor_version === 'string') return { ignore: true, targets: [] };
       return { ignore: false, targets: claudeTargets(name, input) };
     case 'codex': return { ignore: false, ...codexTargets(name, input) };
-    case 'copilot': return { ignore: false, targets: copilotTargets(input) };
+    case 'copilot': return { ignore: false, ...copilotTargets(input) };
     case 'cursor': return { ignore: false, targets: cursorTargets(name, input) };
     default: return { ignore: false, targets: [] };
   }

@@ -1,0 +1,18 @@
+{
+  "_tool": "copilot",
+  "_case": "vscode-patch",
+  "_event": "PreToolUse",
+  "_verified": false,
+  "_source": "https://code.visualstudio.com/docs/copilot/customization/hooks",
+  "_note": "Hand-written shape for a patch under input; VS Code does not document its tool names or inputs (spec 0014, K2).",
+  "payload": {
+    "hook_event_name": "PreToolUse",
+    "session_id": "__ID__",
+    "timestamp": "__TIME__",
+    "cwd": "/__PROJECT__",
+    "tool_name": "applyPatch",
+    "tool_input": {
+      "input": "*** Begin Patch\n*** Add File: /__PROJECT__/notes/new.txt\n+__TEXT__\n*** End Patch\n"
+    }
+  }
+}

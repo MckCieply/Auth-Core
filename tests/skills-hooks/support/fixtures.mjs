@@ -5,7 +5,7 @@ import { REPO, installHooks, makeProject, runNode } from './testkit.mjs';
 
 export const FIXTURES = join(REPO, 'tests', 'skills-hooks', 'fixtures');
 /** The edit tools of the spec's input table; Copilot's are those whose input has a path and a text field (M7). */
-export const EDIT_TOOLS = { claude: ['Write', 'Edit', 'MultiEdit'], codex: ['apply_patch', 'Write', 'Edit'], copilot: ['create', 'edit', 'editFiles', 'createFile'], cursor: ['Write'] };
+export const EDIT_TOOLS = { claude: ['Write', 'Edit', 'MultiEdit'], codex: ['apply_patch', 'Write', 'Edit'], copilot: ['create', 'edit', 'editFiles', 'createFile', 'replaceInFiles', 'insertCode', 'applyPatch'], cursor: ['Write'] };
 
 /** What no fixture may hold (spec 0014: the five classes, plus the forms the review found: encoded, 8.3, temp, ISO time). */
 export const LOCAL_DATA = [
