@@ -89,7 +89,11 @@ through it.
 
 ## Connect the MCP Inspector
 
-1. Start the notes stack: `scripts/dev-stack.sh up`, or the compose files of `scripts/e2e-mcp.sh`.
+1. Start the notes stack with its frontend, which serves the consent screen on the same address as Auth-Core:
+   `scripts/dev-stack.sh up` (it needs the `.env` of the README's "Develop it"). The same compose files by hand, with `COMPOSE_PROJECT_NAME=auth-core-dev`:
+   `docker compose -f deploy/docker-compose.yml -f samples/notes-api/compose.yml -f samples/notes-web/compose.yml -f tests/Auth.FakeOidc/compose.yml --env-file .env up -d --build`.
+   The compose files of `scripts/e2e-mcp.sh` have no `samples/notes-web/compose.yml`, so there `/connect-agent` is a `404`; use
+   them only for that script.
 2. Run the MCP Inspector and point it at `http://localhost:8088/mcp`.
 3. Choose to connect with OAuth. The Inspector follows the `401`, registers and opens the browser.
 4. Sign in on the consent screen at `http://localhost:8088/connect-agent` and approve.

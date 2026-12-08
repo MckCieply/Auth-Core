@@ -1,3 +1,4 @@
+using Auth.Server.Tenancy;
 using static Auth.IntegrationTests.Infrastructure.DocsFiles;
 
 namespace Auth.IntegrationTests;
@@ -86,8 +87,9 @@ public sealed class McpDocsTests
         Assert.All(Routes, route => Assert.Contains(route, guide, StringComparison.Ordinal));
         foreach (var name in new[]
         {
-            "`Auth:Mcp:Resources`", "WWW-Authenticate", "resource_metadata", "insufficient_scope", "invalid_client", "MCP Inspector",
-            "passthrough", "PKCE", "S256", "`aud`", "grant_id", "Mcp-Method",
+            "`Auth:Mcp:Resources`", "`AUTH_MCP_RESOURCE`", "`Auth:App:FrontendUrls:AgentConsent`", "`AUTH_FRONTEND_AGENT_CONSENT_URL`",
+            "WWW-Authenticate", "resource_metadata", "insufficient_scope", "invalid_client", "MCP Inspector",
+            "passthrough", "PKCE", "S256", "`aud`", "grant_id", "Mcp-Method", "scripts/dev-stack.sh up", "samples/notes-web/compose.yml",
         })
         {
             Assert.Contains(name, guide, StringComparison.Ordinal);
@@ -107,6 +109,39 @@ public sealed class McpDocsTests
         Assert.Contains("10 minutes", page, StringComparison.Ordinal);
         Assert.Contains("residual risk 90", page, StringComparison.Ordinal);
         Assert.Contains("Degraded", page, StringComparison.Ordinal);
+        foreach (var name in new[]
+        {
+            "--client", "--host", "--redirect-uri", "--blocked", "error: invalid_request", "error: loopback_host", "error: not_found",
+            "`ended`", "`too_many_attempts`",
+        })
+        {
+            Assert.Contains(name, page, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task The_manifest_examples_of_the_operations_page_pass_the_servers_parser_and_mean_what_they_say()   // criterion 33
+    {
+        var page = Read("docs/operations/mcp.md");
+        var baseManifest = Read("skills/auth-core-setup/examples/invite-only.yaml");
+        var blocks = System.Text.RegularExpressions.Regex.Matches(page, "^ *```yaml\n( *mcp:\n.*?)^ *```", System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.Multiline)
+            .Select(m => System.Text.RegularExpressions.Regex.Replace(m.Groups[1].Value, "^ {3}", "", System.Text.RegularExpressions.RegexOptions.Multiline)).ToList();
+
+        Assert.Equal(2, blocks.Count);
+        var first = ManifestParser.Parse(baseManifest + "\n" + blocks[0]);
+        var all = first.Manifest;
+        Assert.True(all is not null, first.Error);
+        Assert.True(all.Mcp.Enabled && all.Mcp.SelfRegistration && all.Mcp.DynamicRegistration);
+        var operatorOnly = ManifestParser.Parse(baseManifest + "\n" + blocks[1]).Manifest;
+        Assert.NotNull(operatorOnly);
+        Assert.True(operatorOnly.Mcp.Enabled);
+        Assert.False(operatorOnly.Mcp.SelfRegistration);
+        Assert.False(operatorOnly.Mcp.DynamicRegistration);
+
+        var alone = ManifestParser.Parse(baseManifest + "\nmcp:\n  enabled: true\n  self_registration: false\n");
+        Assert.Null(alone.Manifest);
+        Assert.Contains("mcp.dynamic_registration: true needs mcp.self_registration", alone.Error, StringComparison.Ordinal);
+        Assert.Contains("mcp.dynamic_registration: true needs mcp.self_registration", page, StringComparison.Ordinal);
     }
 
     [Fact]

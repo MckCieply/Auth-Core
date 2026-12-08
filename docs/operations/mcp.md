@@ -21,8 +21,18 @@ Off unless your manifest turns it on. Off, Auth-Core answers exactly as 0.6.0 di
    ```
 
    `enabled` turns the feature on, `self_registration` lets clients register themselves (by metadata document or by registration),
-   and `dynamic_registration` is the second way alone. Each value is `true` or `false`. `dynamic_registration: true` needs `self_registration: true`. With `self_registration: false`,
-   only clients you add with `add-client` exist.
+   and `dynamic_registration` is the second way alone. Each value is `true` or `false`. To allow only clients you add with
+   `add-client`, turn both off:
+
+   ```yaml
+   mcp:
+     enabled: true
+     self_registration: false
+     dynamic_registration: false
+   ```
+
+   `self_registration: false` alone is refused, because `dynamic_registration` defaults to `true`. `validate-manifest` answers
+   `mcp.dynamic_registration: true needs mcp.self_registration: true`, and the last valid manifest stays active.
 2. In `.env`: `AUTH_MCP_RESOURCE`, the exact URL of your MCP server (`Auth:Mcp:Resources`), and
    `AUTH_FRONTEND_AGENT_CONSENT_URL`, the address of your app's consent screen (`Auth:App:FrontendUrls:AgentConsent`). The
    resource is `https` with no trailing slash; the consent address has the issuer's origin.
@@ -59,8 +69,7 @@ The sample's `samples/notes-api/Caddyfile` has the same four. A proxy that sends
 
 `Auth:RateLimit:Register:PermitPerMinute` is how many registrations one address may make a minute (10 by default). The authorize
 endpoint shares the limit of sign-in (30 a minute), the token endpoint the limit of refresh (60), and the approval API, the agent
-lists and the metadata paths the general limit (300). A limited call answers `429` in the OAuth shape
-(`{"error":"too_many_attempts",...}`) with `Retry-After`. At most 20 unused registered clients exist per address (per `/64` for
+lists and the metadata paths the general limit (300). A limited call on authorize, token, register or a metadata path answers `429` in the OAuth shape (the code `too_many_attempts` in an `error` field) with `Retry-After`. The approval API and the agent lists answer with the usual API `429`. At most 20 unused registered clients exist per address (per `/64` for
 IPv6) and 1,000 in all; an unused one is pruned after 1 hour.
 
 ## The clients
@@ -80,9 +89,15 @@ $C run --rm -T --no-deps auth admin unblock-client --host agents.example.com
 
 - `add-client` takes `--name` and one or more `--redirect-uri` (repeat the option; each address follows the registration rules) and
   prints the client id.
-- `list-clients` shows each client's state; `--blocked` shows only the blocked ones.
-- `block-client` and `unblock-client` take exactly one of `--client` or `--host`. A host is normalized (an upper-case or
-  trailing-dot name is cleaned); a value that is not a host name answers `error: invalid_request` and exit status 1.
+- `list-clients` prints one line per client, tab-separated: the client id, the method, the name, the verified host (or `-`), the
+  redirect hosts, the registration time, the last use (or `-`), the number of active grants, and the block (the time, `host <name>`,
+  or `-`). `--blocked` lists only the blocked ones.
+- `block-client` and `unblock-client` take exactly one of `--client` or `--host`. A host is normalized (case, a trailing dot, the
+  brackets of an IPv6 address); a value that is not a host name prints `error: invalid_request` and exits with status 1.
+- A loopback host (`localhost`, `127.0.0.1`, `[::1]`) cannot be blocked: `block-client --host localhost` prints
+  `error: loopback_host` and the hint "loopback hosts cannot be blocked; block the client id instead". Block that client with
+  `--client`.
+- An unknown client, or an unblock of a client or host that is not blocked, prints `error: not_found`.
 
 ## What blocking and revoking bound
 
@@ -102,7 +117,7 @@ Six kinds, none holding a handle, ticket, code, token or cookie:
 | `agent_client.unblocked` | none (operator) | the client id or the host |
 | `agent.consent_granted` | the person | the grant, client, method, resource and permissions, and the company |
 | `agent.consent_denied` | the person | the client and the resource |
-| `agent.grant_revoked` | the person, a company admin, or none | the grant, the client and the reason (`person`, `admin`, `client_blocked`, `replaced`, `membership_ended`, `expired`, `idle`), and the company |
+| `agent.grant_revoked` | the person, a company admin, or none | the grant, the client and the reason (`person`, `admin`, `client_blocked`, `replaced`, `membership_ended`, `expired`, `idle`, and `ended`, which `AgentGrantPruner` sets when OpenIddict already ended the authorization: a password change or reset, refresh-token reuse, or a second redemption of a code), and the company |
 
 A registration writes no row: anyone can make one, and the rows would fill the log. The client's own table row and the start log's
 information line are the record.
