@@ -39,9 +39,9 @@ internal static class SessionRenewal
         ArgumentNullException.ThrowIfNull(authorizations);
 
         var subject = userId.ToString();
+        _ = await AgentApprovals.DenyUnusedAsync(db, userId, cancellationToken);
         await tokens.RevokeBySubjectAsync(subject, cancellationToken);
         await authorizations.RevokeBySubjectAsync(subject, cancellationToken);
-        _ = await AgentApprovals.DenyUnusedAsync(db, userId, cancellationToken);
     }
 
     /// <summary>

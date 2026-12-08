@@ -1,6 +1,8 @@
 using Auth.Infrastructure.Persistence;
 using Auth.IntegrationTests.Infrastructure;
 using Auth.Server.Email;
+using Auth.Server.Providers;
+using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -199,5 +201,70 @@ public sealed class AgentConsentRaceTests(PostgresFixture postgres, KeyMaterialF
         using var response = await approving;
         Assert.True((int)response.StatusCode is >= 400 and < 500, "the approval is refused, not a 5xx: " + response.StatusCode);
         Assert.Equal(0, await InDbAsync(d => d.PendingAgentRequests.CountAsync(TestContext.Current.CancellationToken)));
+    }
+
+    [Fact]
+    public async Task A_password_change_after_approval_ends_in_access_denied()
+    {
+        var (company, _, session) = await PersonAsync();
+        var approved = await ApprovedAsync(session, company);
+        using (var changed = await SettingsApi.ChangePassword(Client, session, UserPassword, "Fresh-Passw0rd-2"))
+        {
+            Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        }
+
+        using var response = await FollowAsync(approved.RedirectTo);
+
+        Assert.Equal("access_denied", AgentFlows.ClientAnswerOf(response, approved.Started.Query.RedirectUri)["error"].ToString());
+        Assert.Equal(0, await InDbAsync(db => db.AgentGrants.CountAsync(TestContext.Current.CancellationToken)));
+    }
+
+    [Fact]
+    public async Task A_login_unlink_after_approval_ends_in_access_denied()
+    {
+        var (company, userId, session) = await PersonAsync();
+        await InDbAsync(async db =>
+        {
+            ProviderLogins.Add(db, userId, "google", "100000000000000000077");
+            return await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        });
+        using (var confirmed = await SettingsApi.Confirm(Client, session, new { password = UserPassword }))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, confirmed.StatusCode);
+        }
+
+        var approved = await ApprovedAsync(session, company);
+        using (var unlinked = await SettingsApi.Unlink(Client, session, "google"))
+        {
+            Assert.Equal(HttpStatusCode.OK, unlinked.StatusCode);
+        }
+
+        using var response = await FollowAsync(approved.RedirectTo);
+
+        Assert.Equal("access_denied", AgentFlows.ClientAnswerOf(response, approved.Started.Query.RedirectUri)["error"].ToString());
+        Assert.Equal(0, await InDbAsync(db => db.AgentGrants.CountAsync(TestContext.Current.CancellationToken)));
+    }
+
+    [Fact]
+    public async Task A_session_end_that_commits_while_the_second_arrival_waits_for_the_ticket_row_leaves_no_grant()
+    {
+        // The arrival read the request as approved, then waits for the row; the deny of a session end commits first. The consume must
+        // see the changed decision and refuse, instead of issuing a code on the stale read.
+        var (company, userId, session) = await PersonAsync();
+        var approved = await ApprovedAsync(session, company);
+        using var scope = Factory.Services.CreateScope();
+        var held = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+        await using var transaction = await held.Database.BeginTransactionAsync(TestContext.Current.CancellationToken);
+        _ = await held.Database.SqlQuery<Guid>($"""SELECT "Id" AS "Value" FROM "PendingAgentRequests" WHERE "UserId" = {userId} FOR UPDATE""")
+            .ToListAsync(TestContext.Current.CancellationToken);
+
+        var following = FollowAsync(approved.RedirectTo);
+        await WaitForLockWaitAsync(following);
+        await held.PendingAgentRequests.Where(r => r.UserId == userId && r.ConsumedAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.Decision, PendingAgentRequest.Denied), TestContext.Current.CancellationToken);
+        await transaction.CommitAsync(TestContext.Current.CancellationToken);
+
+        using var response = await following;
+        Assert.Equal(0, await InDbAsync(db => db.AgentGrants.CountAsync(TestContext.Current.CancellationToken)));
     }
 }

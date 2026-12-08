@@ -24,9 +24,9 @@ internal static class AccountSessions
         ApplicationUser user, CancellationToken cancellationToken)
     {
         var subject = user.Id.ToString();
+        _ = await AgentApprovals.DenyUnusedAsync(db, user.Id, cancellationToken);
         await tokens.RevokeBySubjectAsync(subject, cancellationToken);
         await authorizations.RevokeBySubjectAsync(subject, cancellationToken);
-        _ = await AgentApprovals.DenyUnusedAsync(db, user.Id, cancellationToken);
         await db.EmailTokens.Where(t => t.UserId == user.Id).ExecuteDeleteAsync(cancellationToken);
 
         var identifier = LoginIdentifier.HashOf(user.NormalizedEmail);

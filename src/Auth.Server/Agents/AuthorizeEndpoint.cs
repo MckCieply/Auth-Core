@@ -104,7 +104,7 @@ public static partial class AuthorizeEndpoint
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var spaceThere = await issuer.LockForIssueAsync(request, cancellationToken);
         var consumed = await db.PendingAgentRequests
-            .Where(r => r.Id == request.Id && r.ConsumedAt == null && r.TicketExpiresAt > now)
+            .Where(r => r.Id == request.Id && r.Decision == request.Decision && r.ConsumedAt == null && r.TicketExpiresAt > now)
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.ConsumedAt, now), cancellationToken);
         if (consumed != 1)
         {
