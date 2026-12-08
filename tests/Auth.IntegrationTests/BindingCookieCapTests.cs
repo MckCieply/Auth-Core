@@ -1,5 +1,6 @@
 using Auth.IntegrationTests.Infrastructure;
 using Auth.Server.Agents;
+using Microsoft.EntityFrameworkCore;
 
 namespace Auth.IntegrationTests;
 
@@ -54,5 +55,21 @@ public sealed class BindingCookieCapTests(PostgresFixture postgres, KeyMaterialF
         var started = await StartAsync();
 
         Assert.Equal([BindingCookies.NameOf(started.Label)], Browser.BindingCookies);
+    }
+
+    [Theory]
+    [InlineData("/AUTH/OAUTH/AUTHORIZE")]
+    [InlineData("/auth/%6Fauth/authorize")]
+    [InlineData("/auth/oauth/authorize/")]
+    public async Task A_path_that_is_not_spelled_exactly_sets_no_cookie_and_stores_nothing(string path)
+    {
+        var client = await RegisterAsync();
+
+        using var response = await AuthorizeRawAsync(path + Query(client));
+
+        Assert.Equal("invalid_request", AgentFlows.ConsentErrorOf(response));
+        Assert.False(response.Headers.Contains("Set-Cookie"));
+        Assert.Empty(Browser.BindingCookies);
+        Assert.Equal(0, await InDbAsync(db => db.PendingAgentRequests.CountAsync(TestContext.Current.CancellationToken)));
     }
 }

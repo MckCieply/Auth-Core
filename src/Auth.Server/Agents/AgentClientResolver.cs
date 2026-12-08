@@ -39,6 +39,13 @@ public sealed class AgentClientResolver(ClientMetadataResolver resolver, AgentCl
             return;
         }
 
+        if (AuthorizeParameters.Names.Any(n => query[n].ToString().Any(char.IsControl)))
+        {
+            // NUL cannot be stored (jsonb, text) and no control character belongs in an OAuth parameter here.
+            context.Reject(AgentErrors.InvalidRequest, "A parameter holds a control character.");
+            return;
+        }
+
         var clientId = query["client_id"].ToString();
         if (clientId.Length == 0)
         {

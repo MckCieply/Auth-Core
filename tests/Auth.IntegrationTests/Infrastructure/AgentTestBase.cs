@@ -4,6 +4,9 @@ using System.Net.Http.Json;
 using Auth.Infrastructure.Persistence;
 using Auth.Server.Agents;
 using Auth.Server.Tenancy;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,7 +23,30 @@ public abstract class AgentTestBase : AuditTestBase
         : base(postgres, keys)
     {
         Factory.WithMcp(selfRegistration, dynamicRegistration)
-            .WithServices(services => services.AddHttpClient(MetadataHttpClient.Name).ConfigurePrimaryHttpMessageHandler(() => Metadata));
+            .WithServices(services => services.AddHttpClient(MetadataHttpClient.Name).ConfigurePrimaryHttpMessageHandler(() => Metadata))
+            .WithServices(services => services.AddSingleton<IStartupFilter, RawTargetFilter>());
+    }
+
+    public const string RawTargetHeader = "X-Test-Raw-Target";
+
+    /// <summary>
+    /// The test server leaves <c>IHttpRequestFeature.RawTarget</c> empty, as Kestrel does not: this fills it from the target the test
+    /// sent in <see cref="RawTargetHeader"/> (the unescaped path is all the test server keeps), else from the path and query.
+    /// </summary>
+    private sealed class RawTargetFilter : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use((context, nextMiddleware) =>
+            {
+                var feature = context.Features.Get<IHttpRequestFeature>()!;
+                feature.RawTarget = context.Request.Headers.TryGetValue(RawTargetHeader, out var raw)
+                    ? raw.ToString()
+                    : context.Request.Path.Value + context.Request.QueryString.Value;
+                return nextMiddleware(context);
+            });
+            next(app);
+        };
     }
 
     protected FakeMetadataServer Metadata { get; } = new();
@@ -76,6 +102,7 @@ public abstract class AgentTestBase : AuditTestBase
     protected async Task<HttpResponseMessage> AuthorizeRawAsync(string pathAndQuery, AgentBrowser? browser = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, pathAndQuery);
+        request.Headers.Add(RawTargetHeader, pathAndQuery);
         (browser ?? Browser).AddTo(request);
         var response = await Agent.SendAsync(request, TestContext.Current.CancellationToken);
         (browser ?? Browser).Apply(response);
