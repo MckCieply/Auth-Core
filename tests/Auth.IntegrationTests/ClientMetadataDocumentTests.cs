@@ -270,8 +270,13 @@ public sealed class ClientMetadataDocumentTests(PostgresFixture postgres, KeyMat
         var gate = new TaskCompletionSource();
         Metadata.Hold(Doc, gate.Task, () => FakeMetadataServer.Json(System.Text.Json.JsonSerializer.Serialize(FakeMetadataServer.DocumentOf(Doc))));
 
+        var flights = Factory.Services.GetRequiredService<ClientMetadataFlights>();
         var first = ResolveAsync(Doc);
         var second = ResolveAsync(Doc);
+
+        // Both callers joined before anything could finish: the second one did not start a resolve of its own.
+        Assert.Equal(1, flights.Joined);
+        Assert.Equal(1, flights.InFlight);
         await Metadata.WaitForEnteredAsync(1);
         gate.SetResult();
 

@@ -13,7 +13,7 @@ public sealed record ClientDocument(string Name, string? ClientUri, IReadOnlyLis
 /// stored copy is used as it is; an expired or missing one is fetched; a fetch that fails refuses the request (Decision 27).
 /// </summary>
 public sealed class ClientMetadataResolver(
-    AuthDbContext db, AgentClientStore store, ClientMetadataFetcher fetcher, McpFeature feature, TimeProvider clock)
+    AuthDbContext db, AgentClientStore store, ClientMetadataFetcher fetcher, ClientMetadataFlights flights, McpFeature feature, TimeProvider clock)
 {
     private static readonly string[] AllowedGrantTypes = ["authorization_code", "refresh_token"];
 
@@ -27,6 +27,12 @@ public sealed class ClientMetadataResolver(
             return AgentErrors.InvalidClient;
         }
 
+        return await flights.RunAsync(clientId, prefix, cancellationToken);
+    }
+
+    /// <summary>The resolve itself, run once at a time per URL by <see cref="ClientMetadataFlights"/>, in a scope of its own.</summary>
+    internal async Task<string?> ResolveOnceAsync(string clientId, string? prefix, CancellationToken cancellationToken)
+    {
         var now = StorableTime.Now(clock);
         var row = await store.FindByClientIdAsync(clientId, cancellationToken);
         if (row?.MetadataExpiresAt > now)
