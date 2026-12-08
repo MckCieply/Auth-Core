@@ -134,6 +134,8 @@ public static partial class AuthorizeEndpoint
 
     /// <summary>
     /// Whether the request line names exactly <see cref="McpPaths.Authorize"/>: case-sensitive, not percent-encoded, no trailing slash.
+    /// An absolute-form target (<c>GET http://host/auth/oauth/authorize</c>) is refused too: only a client that talks to a proxy sends
+    /// one, and the shipped proxies forward origin-form, so this fails closed with no real effect.
     /// </summary>
     public static bool IsExactPath(HttpContext http)
     {

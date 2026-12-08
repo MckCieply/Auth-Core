@@ -680,6 +680,8 @@ namespace Auth.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ApplicationId");
 
+                    b.HasIndex("CookieLabel");
+
                     b.HasIndex("ExpiresAt");
 
                     b.HasIndex("HandleHash")

@@ -2,6 +2,7 @@ using System.Net;
 using Auth.Infrastructure.Persistence;
 using Auth.IntegrationTests.Infrastructure;
 using Auth.Server.Agents;
+using Auth.Server.Tokens;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Net.Http.Headers;
@@ -24,6 +25,8 @@ public sealed class AuthorizeEndpointTests(PostgresFixture postgres, KeyMaterial
         { "response_type_token", "unsupported_response_type" },
         { "missing_challenge", "invalid_request" },
         { "plain", "invalid_request" },
+        { "challenge_without_method", "invalid_request" },
+        { "empty_request_parameter", "invalid_request" },
         { "challenge_of_42", "invalid_request" },
         { "challenge_of_44", "invalid_request" },
         { "missing_resource", "invalid_target" },
@@ -63,6 +66,8 @@ public sealed class AuthorizeEndpointTests(PostgresFixture postgres, KeyMaterial
             case "response_type_token": query = query with { ResponseType = "token" }; break;
             case "missing_challenge": query = query with { CodeChallenge = null, CodeChallengeMethod = null }; break;
             case "plain": query = query with { CodeChallengeMethod = "plain" }; break;
+            case "challenge_without_method": query = query with { CodeChallengeMethod = null }; break;
+            case "empty_request_parameter": extra.Add(new("request", "")); break;
             case "challenge_of_42": query = query with { CodeChallenge = query.CodeChallenge![..42] }; break;
             case "challenge_of_44": query = query with { CodeChallenge = query.CodeChallenge + "A" }; break;
             case "missing_resource": query = query with { Resource = null }; break;
@@ -130,7 +135,7 @@ public sealed class AuthorizeEndpointTests(PostgresFixture postgres, KeyMaterial
     public async Task A_full_cap_is_temporarily_unavailable_for_a_new_document_client()
     {
         Factory.WithRemoteAddressHeader();
-        await SeedClientsAsync("203.0.113.7", AgentClientStore.PerPrefixCap);
+        await SeedClientsAsync("203.0.113.7/32", AgentClientStore.PerPrefixCap);   // batch A: an IPv4 prefix is stored as a /32
         var url = FakeMetadataServer.Url();
         Metadata.Serve(url);
         using var request = new HttpRequestMessage(HttpMethod.Get, McpPaths.Authorize + Query(url));
@@ -196,6 +201,62 @@ public sealed class AuthorizeEndpointTests(PostgresFixture postgres, KeyMaterial
 
         Assert.Equal("invalid_client", AgentFlows.ConsentErrorOf(answer));
         Assert.Equal(1, Metadata.Calls);
+    }
+
+    [Theory]
+    [InlineData(8192, true)]
+    [InlineData(8193, false)]
+    public async Task The_query_cap_counts_the_question_mark(int length, bool allowed)
+    {
+        // Spec 0023, authorization endpoint step 1: "the query string at most 8,192 bytes". QueryString.Value includes the leading "?",
+        // and the code counts it, so a query of 8,192 characters with its "?" is the longest that passes. The spec does not say whether
+        // the "?" counts; this pins the stricter reading the code has (batch B, Task 11 Minor 1).
+        var client = await RegisterAsync();
+        var bare = Query(client) with { Extra = [new("x", "")] };
+        var padding = new string('x', length - bare.ToString().Length);
+
+        using var response = await AuthorizeAsync(Query(client) with { Extra = [new("x", padding)] });
+
+        if (allowed)
+        {
+            AgentFlows.HandleOf(response);
+        }
+        else
+        {
+            Assert.Equal("invalid_request", AgentFlows.ConsentErrorOf(response));
+        }
+    }
+
+    [Fact]
+    public async Task A_host_block_in_another_case_with_a_trailing_dot_still_covers_the_redirect_uri()
+    {
+        var client = await RegisterAsync("https://blocked.example/cb", "web");
+        await BlockHostAsync("BLOCKED.example.");
+
+        using var answer = await AuthorizeAsync(Query(client, "https://blocked.example/cb"));
+
+        Assert.Equal("invalid_client", AgentFlows.ConsentErrorOf(answer));
+    }
+
+    [Fact]
+    public async Task In_production_the_binding_cookie_is_secure()
+    {
+        // Review 12, Minor 2: every other test runs in Development, where the cookie is not Secure. A mutant that always passes
+        // development = true survives them.
+        // Outside Development the settings must be https, so the host gets an https issuer, resource and consent URL; the client is an
+        // operator client because the dynamic register path is off for this host.
+        Factory.WithEnvironment("Production")
+            .WithSetting(TokenOptions.IssuerKey, "https://app.example.com/auth")
+            .WithSetting(McpSettings.ResourcesKey + ":0", "https://app.example.com/mcp")
+            .WithSetting(McpSettings.ConsentUrlKey, "https://app.example.com/connect-agent");
+        var client = await AddOperatorClientAsync("Production cookie");
+
+        using var response = await AuthorizeAsync(Query(client) with { Resource = "https://app.example.com/mcp" });
+
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.StartsWith("https://app.example.com/connect-agent?request=", response.Headers.Location!.OriginalString, StringComparison.Ordinal);
+        var cookie = Assert.Single(SetCookieHeaderValue.ParseList(response.Headers.GetValues("Set-Cookie").ToList()));
+        Assert.True(cookie.Secure);
     }
 
     private Task<int> BlockHostAsync(string host) => InDbAsync(async db =>

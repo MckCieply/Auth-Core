@@ -193,6 +193,11 @@ namespace Auth.Infrastructure.Persistence.Migrations
                 column: "ApplicationId");
 
             migrationBuilder.CreateIndex(
+                name: "IX_PendingAgentRequests_CookieLabel",
+                table: "PendingAgentRequests",
+                column: "CookieLabel");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_PendingAgentRequests_ExpiresAt",
                 table: "PendingAgentRequests",
                 column: "ExpiresAt");

@@ -23,6 +23,17 @@ public sealed class AgentStorageTests(PostgresFixture postgres, KeyMaterialFixtu
     }
 
     [Fact]
+    public async Task The_binding_cookie_cleanup_selects_through_an_index_on_the_cookie_label()
+    {
+        // BindingCookies.CleanUpAsync filters pending requests by CookieLabel on every first arrival that carries a binding cookie.
+        var indexed = await InDbAsync(db => db.Database
+            .SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM pg_indexes WHERE tablename = 'PendingAgentRequests' AND indexdef LIKE '%("CookieLabel")%'""")
+            .SingleAsync());
+
+        Assert.Equal(1, indexed);
+    }
+
+    [Fact]
     public async Task A_512_character_client_id_round_trips_through_both_tables()
     {
         var clientId = LongClientId(512);

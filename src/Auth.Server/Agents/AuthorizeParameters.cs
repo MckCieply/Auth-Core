@@ -50,20 +50,17 @@ public static class AuthorizeParameters
         return JsonSerializer.Serialize(Names.Where(query.ContainsKey).ToDictionary(n => n, n => query[n].ToString(), StringComparer.Ordinal));
     }
 
-    /// <summary>Every OAuth parameter equals the stored one, character for character; a parameter present on one side only differs.</summary>
+    /// <summary>
+    /// Every OAuth parameter equals the stored one, character for character; a parameter present on one side only differs. A key that is
+    /// none of the OAuth parameters nor <see cref="Approval"/> differs too: Auth-Core built the URL, so nothing else belongs in it.
+    /// </summary>
     public static bool SameAs(string stored, IQueryCollection query)
     {
         ArgumentNullException.ThrowIfNull(query);
         var values = JsonSerializer.Deserialize<Dictionary<string, string>>(stored)!;
-        return Names.All(n => values.TryGetValue(n, out var value)
-            ? query[n].Count == 1 && string.Equals(query[n].ToString(), value, StringComparison.Ordinal)
-            : !query.ContainsKey(n));
-    }
-
-    /// <summary>The stored parameters as a query string, in the order of <see cref="Names"/>, each value escaped.</summary>
-    public static string ToQueryString(string stored)
-    {
-        var values = JsonSerializer.Deserialize<Dictionary<string, string>>(stored)!;
-        return string.Join("&", Names.Where(values.ContainsKey).Select(n => n + "=" + Uri.EscapeDataString(values[n])));
+        return query.Keys.All(k => Names.Contains(k, StringComparer.OrdinalIgnoreCase) || string.Equals(k, Approval, StringComparison.OrdinalIgnoreCase))
+            && Names.All(n => values.TryGetValue(n, out var value)
+                ? query[n].Count == 1 && string.Equals(query[n].ToString(), value, StringComparison.Ordinal)
+                : !query.ContainsKey(n));
     }
 }

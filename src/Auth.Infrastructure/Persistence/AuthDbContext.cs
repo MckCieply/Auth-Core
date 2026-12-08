@@ -251,6 +251,8 @@ public class AuthDbContext(DbContextOptions<AuthDbContext> options)
             request.HasIndex(r => r.HandleHash).IsUnique();
             request.HasIndex(r => r.TicketHash).IsUnique();
             request.Property(r => r.CookieLabel).HasMaxLength(8);
+            // The binding-cookie cleanup selects by label (BindingCookies.CleanUpAsync).
+            request.HasIndex(r => r.CookieLabel);
             request.HasOne<OpenIddictEntityFrameworkCoreApplication>().WithMany().HasForeignKey(r => r.ApplicationId).OnDelete(DeleteBehavior.Cascade);
             // Plan 0023, M8.
             request.HasOne<ApplicationUser>().WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);

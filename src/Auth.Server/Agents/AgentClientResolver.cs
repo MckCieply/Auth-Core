@@ -52,24 +52,42 @@ public sealed class AgentClientResolver(ClientMetadataResolver resolver, AgentCl
             return;   // OpenIddict's own check answers a missing client_id
         }
 
-        // An operator's block stops the request before any fetch: a blocked metadata client is not fetched again.
+        // An operator's block stops the request before any fetch: a blocked metadata client is not fetched again. The row and the
+        // OpenIddict application are read once; only a metadata fetch (which writes both) makes a second read necessary.
         var isDocument = ClientMetadataUrl.IsMetadataUrl(clientId);
-        if (await store.FindByClientIdAsync(clientId, http.RequestAborted) is { } known && await IsBlockedAsync(known, http.RequestAborted))
-        {
-            context.Reject(AgentErrors.InvalidClient, "The client cannot be used.");
-            return;
-        }
-
-        if (isDocument
-            && await resolver.ResolveAsync(clientId, AgentClientStore.PrefixOf(http), http.RequestAborted) is { } error)
-        {
-            context.Reject(error, "The client cannot be used.");
-            return;
-        }
-
-        var application = await applications.FindByClientIdAsync(clientId, http.RequestAborted);
         var client = await store.FindByClientIdAsync(clientId, http.RequestAborted);
-        if (application is null || (client is not null && await IsBlockedAsync(client, http.RequestAborted)))
+        object? application = null;
+        var applicationRead = false;
+        if (client is not null)
+        {
+            application = await applications.FindByClientIdAsync(clientId, http.RequestAborted);
+            applicationRead = true;
+            if (await IsBlockedAsync(client, application, http.RequestAborted))
+            {
+                context.Reject(AgentErrors.InvalidClient, "The client cannot be used.");
+                return;
+            }
+        }
+
+        if (isDocument)
+        {
+            if (await resolver.ResolveAsync(clientId, AgentClientStore.PrefixOf(http), http.RequestAborted) is { } error)
+            {
+                context.Reject(error, "The client cannot be used.");
+                return;
+            }
+
+            // The fetch writes or refreshes the row and the application: read them again.
+            client = await store.FindByClientIdAsync(clientId, http.RequestAborted);
+            applicationRead = false;
+        }
+
+        if (!applicationRead)
+        {
+            application = await applications.FindByClientIdAsync(clientId, http.RequestAborted);
+        }
+
+        if (application is null || (isDocument && client is not null && await IsBlockedAsync(client, application, http.RequestAborted)))
         {
             // Unknown (never registered, or pruned) and blocked clients are the same answer: the page asks the person to restart the agent.
             context.Reject(AgentErrors.InvalidClient, "The client cannot be used.");
@@ -80,14 +98,14 @@ public sealed class AgentClientResolver(ClientMetadataResolver resolver, AgentCl
     /// Blocked by the operator, or by a host block that covers the metadata URL, the client_uri or any registered redirect URI of the client
     /// (spec 0023, Operator commands), not only the redirect URI of this request.
     /// </summary>
-    private async Task<bool> IsBlockedAsync(AgentClient client, CancellationToken cancellationToken)
+    private async Task<bool> IsBlockedAsync(AgentClient client, object? application, CancellationToken cancellationToken)
     {
         if (client.BlockedAt is not null)
         {
             return true;
         }
 
-        var redirects = await applications.FindByClientIdAsync(client.ClientId, cancellationToken) is { } application
+        var redirects = application is not null
             ? await applications.GetRedirectUrisAsync(application, cancellationToken)
             : [];
         var uris = AgentClientStore.CoveredUris(client, redirects);
