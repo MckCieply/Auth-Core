@@ -116,7 +116,9 @@ public static class OpenIddictSetup
                 // Spec 0023: while the feature is off, the three endpoints it adds answer as unmapped paths.
                 options.AddEventHandler(McpAuthorizationSwitch.Descriptor)
                     .AddEventHandler(McpConfigurationSwitch.Descriptor)
-                    .AddEventHandler(McpTokenSwitch.Descriptor);
+                    .AddEventHandler(McpTokenSwitch.Descriptor)
+                    .AddEventHandler(McpMetadataWriter.Descriptor)
+                    .AddEventHandler(McpMetadataTrimmer.Descriptor);
 
                 // Only anonymous clients exist, so the token endpoint ignores client authentication: without this, an
                 // `Authorization: Basic ...` header would be taken as client credentials and fail with invalid_client.
