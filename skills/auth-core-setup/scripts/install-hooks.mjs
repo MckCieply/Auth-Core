@@ -379,14 +379,16 @@ async function install(argv) {
 
   let previous = [];
   let oldImage = null;
+  let unreadable = false;
   try {
     const old = JSON.parse(readFileSync(join(root, '.auth-core', 'kit.json'), 'utf8'));
     if (Array.isArray(old?.manifests)) previous = old.manifests.filter((entry) => typeof entry === 'string');
     if (typeof old?.image === 'string') oldImage = old.image;
-  } catch { /* no usable kit.json yet */ }
+  } catch { unreadable = true; /* no usable kit.json yet */ }
   if (options.keepImage) {
     // The old value is checked by the image rule and never printed: kit.json may hold hostile text.
     if (oldImage !== null && IMAGE_RULE.test(oldImage)) image = oldImage;
+    else if (unreadable) otherLines.push(`skipped --keep-image: .auth-core/kit.json could not be read; wrote ${image}`);
     else otherLines.push(`skipped --keep-image: .auth-core/kit.json names no valid image; wrote ${image}`);
   }
   const kept = [];

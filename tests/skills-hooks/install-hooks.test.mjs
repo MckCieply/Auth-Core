@@ -466,6 +466,13 @@ test('--keep-image keeps a valid image of kit.json; without it, or with no valid
       refused.stdout);
     assert.ok(!refused.stdout.includes('privileged'), 'the old value is never printed');
   }
+  for (const text of ['{ not json', '']) {
+    p.write('.auth-core/kit.json', text);
+    const unreadable = await install(p, ['--keep-image']);
+    assert.equal(unreadable.code, 0, unreadable.stderr);
+    assert.ok(lines(unreadable).includes('skipped --keep-image: .auth-core/kit.json could not be read; wrote ghcr.io/mckcieply/auth-core:0.7.0'),
+      unreadable.stdout);
+  }
 });
 
 test('--keep-image takes no value', async () => {
