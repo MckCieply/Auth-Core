@@ -105,6 +105,20 @@ const COPILOT_PATCH = /^\s*\*\*\* Begin Patch/;
  * share the path of the input, a `code` or `text` field, a patch under `input` or `patch`. The tool names are undocumented (K2),
  * so an input with a path and a text in a shape the guard does not know must not be let through (S6).
  */
+/**
+ * Past the limits of copilotCollect: does anything below hold a path and a text (or a patch), or is there too much to look at?
+ * Then the guard refuses the input instead of letting an unread write through (R3).
+ */
+function holdsWrite(value, inherited, budget) {
+  if (value === null || typeof value !== 'object') return false;
+  if (budget.left <= 0) return true;
+  budget.left -= 1;
+  const path = first(value, COPILOT_PATHS) ?? inherited;
+  if (path && first(value, COPILOT_BODIES) !== undefined) return true;
+  for (const key of ['input', 'patch']) if (typeof value[key] === 'string' && COPILOT_PATCH.test(value[key])) return true;
+  return Object.values(value).some((child) => holdsWrite(child, path, budget));
+}
+
 function copilotCollect(value, inherited, depth, out) {
   if (value === null || typeof value !== 'object') return;
   const path = first(value, COPILOT_PATHS) ?? inherited;
@@ -120,10 +134,15 @@ function copilotCollect(value, inherited, depth, out) {
       out.refuse ??= patch.refuse;
     }
   }
-  if (depth >= 3) return;
   for (const child of Object.values(value)) {
     if (child === null || typeof child !== 'object') continue;
-    for (const entry of (Array.isArray(child) ? child.slice(0, 100) : [child])) copilotCollect(entry, path, depth + 1, out);
+    if (depth >= 3) {
+      if (holdsWrite(child, path, { left: 5000 })) out.refuse ??= 'an input nested deeper than the guard reads';
+      continue;
+    }
+    const entries = Array.isArray(child) ? child : [child];
+    for (const entry of entries.slice(0, 100)) copilotCollect(entry, path, depth + 1, out);
+    if (entries.length > 100 && entries.slice(100).some((entry) => holdsWrite(entry, path, { left: 5000 }))) out.refuse ??= 'a list of more than 100 entries';
   }
 }
 

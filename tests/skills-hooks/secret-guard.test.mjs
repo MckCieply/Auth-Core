@@ -420,3 +420,20 @@ test('inside an Update File an indented header is a context line, as Codex reads
   }
   allowed(await run('*** Update File: m.txt\n@@\n ctx\n *** Add File: .env\n+hello\n'));
 });
+
+test('a Copilot input past the list or depth limit that holds a write is refused, not let through (R3)', async () => {
+  const p = await project();
+  const body = `A_PASSWORD=${secretShaped('password')}
+`;
+  const run = (input) => guard(p, { cwd: p.root, tool_name: 'multi_edit', tool_input: input }, { tool: 'copilot' });
+  const edit = (n) => ({ filePath: p.path('a.ini'), newString: n === 100 ? body : 'x' });
+  const longList = Array.from({ length: 101 }, (_, i) => edit(i === 100 ? 100 : 0));
+  const deep = { a: { b: { c: { d: edit(100) } } } };
+  for (const input of [{ replacements: longList }, deep]) {
+    const result = await run(input);
+    assert.equal(result.code, 2);
+    assert.match(result.stderr, /^Auth-Core secret guard: not written./);
+  }
+  allowed(await run({ replacements: Array.from({ length: 101 }, () => ({ note: 'x' })) }));
+  allowed(await run({ a: { b: { c: { d: { note: 'x' } } } } }));
+});
