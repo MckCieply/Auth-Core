@@ -74,7 +74,7 @@ public sealed class Manifest
     public Manifest(
         IReadOnlyList<string> permissions, IReadOnlyList<DefaultRole> defaultRoles, SignupMode signup = SignupMode.InviteOnly,
         bool privateSignup = false, IReadOnlyList<string>? privatePermissions = null, IReadOnlyList<string>? providers = null,
-        bool orgCreation = false, ApiKeysOption? apiKeys = null)
+        bool orgCreation = false, ApiKeysOption? apiKeys = null, McpOption? mcp = null)
     {
         ArgumentNullException.ThrowIfNull(permissions);
         ArgumentNullException.ThrowIfNull(defaultRoles);
@@ -87,6 +87,7 @@ public sealed class Manifest
         Providers = providers ?? [];
         OrgCreation = orgCreation;
         ApiKeys = apiKeys is { Enabled: true } ? apiKeys : ApiKeysOption.Off;
+        Mcp = mcp is { Enabled: true } ? mcp : McpOption.Off;
         Catalog = new PermissionCatalog(permissions, ApiKeys.Enabled);
     }
 
@@ -127,6 +128,9 @@ public sealed class Manifest
     /// <summary>Whether companies' programs may use API keys, and their longest lifetime (spec 0020 → Manifest). Never null.</summary>
     public ApiKeysOption ApiKeys { get; }
 
+    /// <summary>Whether agents may get tokens for a product's MCP server, and how clients may register (spec 0023 → The manifest block). Never null.</summary>
+    public McpOption Mcp { get; }
+
     public PermissionCatalog Catalog { get; }
 
     /// <summary>
@@ -153,7 +157,9 @@ public sealed class Manifest
             // Written only when on, so that the stored form of a manifest without it is the one of slice 0011.
             OrgCreation ? OrgCreationModes.SelfServiceName : null,
             // Spec 0020: written only when on, so that the stored form of a manifest without keys is the one of 0.4.0.
-            ApiKeys.Enabled ? new StoredApiKeys(true, ApiKeys.MaxLifetimeDays) : null),
+            ApiKeys.Enabled ? new StoredApiKeys(true, ApiKeys.MaxLifetimeDays) : null,
+            // Spec 0023: written only when on, so that the stored form of every older manifest stays the same.
+            Mcp.Enabled ? new StoredMcp(true, Mcp.SelfRegistration, Mcp.DynamicRegistration) : null),
         StoredJson);
 
     /// <summary>
@@ -183,7 +189,8 @@ public sealed class Manifest
                 stored.Private?.Permissions ?? [],
                 stored.Providers ?? [],   // a form stored before spec 0011 has no providers: none is listed
                 string.Equals(stored.OrgCreation, OrgCreationModes.SelfServiceName, StringComparison.Ordinal),   // before spec 0016: off
-                stored.ApiKeys is { Enabled: true } apiKeys ? new ApiKeysOption(true, apiKeys.MaxLifetimeDays) : null);   // before spec 0020: off
+                stored.ApiKeys is { Enabled: true } apiKeys ? new ApiKeysOption(true, apiKeys.MaxLifetimeDays) : null,   // before spec 0020: off
+                stored.Mcp is { Enabled: true } mcp ? new McpOption(true, mcp.SelfRegistration, mcp.DynamicRegistration) : null);   // before spec 0023: off
         }
         catch (JsonException)
         {
@@ -197,7 +204,9 @@ public sealed class Manifest
 
     private sealed record StoredApiKeys(bool Enabled, int MaxLifetimeDays);
 
+    private sealed record StoredMcp(bool Enabled, bool SelfRegistration, bool DynamicRegistration);
+
     private sealed record StoredManifest(
         string[] Permissions, StoredRole[] DefaultRoles, string? Signup = null, StoredPrivate? Private = null, string[]? Providers = null,
-        string? OrgCreation = null, StoredApiKeys? ApiKeys = null);
+        string? OrgCreation = null, StoredApiKeys? ApiKeys = null, StoredMcp? Mcp = null);
 }

@@ -1,3 +1,4 @@
+using Auth.IntegrationTests.Infrastructure;
 using Auth.Server.Tenancy;
 
 namespace Auth.IntegrationTests;
@@ -301,5 +302,40 @@ public sealed class ManifestParserTests
         var many = string.Join(", ", Enumerable.Range(0, 501).Select(i => "p" + i));
 
         Assert.Contains("500", Error($"permissions: [{many}]\ndefault_roles:\n  admin: [\"*\"]\n"));
+    }
+
+    [Theory]
+    [InlineData("mcp:\n  enabled: true\n  colour: blue\n", "mcp holds the unknown key 'colour'")]
+    [InlineData("mcp:\n  enabled: 'true'\n", "mcp.enabled must be true or false")]
+    [InlineData("mcp:\n  enabled: !!bool true\n", "mcp.enabled must be true or false")]
+    [InlineData("mcp:\n  enabled: yes\n", "mcp.enabled must be true or false")]
+    [InlineData("mcp:\n  enabled: true\n  self_registration: 1\n", "mcp.self_registration must be true or false")]
+    [InlineData("mcp:\n  enabled: true\n  dynamic_registration: on\n", "mcp.dynamic_registration must be true or false")]
+    [InlineData("mcp:\n  enabled: true\n  self_registration: false\n", "mcp.dynamic_registration: true needs mcp.self_registration: true")]
+    [InlineData("mcp:\n  enabled: true\n  self_registration: false\n  dynamic_registration: true\n", "mcp.dynamic_registration: true needs mcp.self_registration: true")]
+    [InlineData("mcp: [enabled]\n", "mcp must be a block with the key 'enabled'")]
+    [InlineData("mcp:\n  self_registration: true\n", "mcp.enabled is missing")]
+    public void A_bad_mcp_block_is_refused(string block, string reason)
+    {
+        var result = ManifestParser.Parse(AuthAppFactory.DefaultManifest + "\n" + block);
+
+        Assert.Null(result.Manifest);
+        Assert.Equal(reason, result.Error);
+    }
+
+    [Theory]
+    [InlineData("", false, true, true)]
+    [InlineData("mcp:\n", false, true, true)]
+    [InlineData("mcp: ~\n", false, true, true)]
+    [InlineData("mcp:\n  enabled: false\n", false, true, true)]
+    [InlineData("mcp:\n  enabled: true\n", true, true, true)]
+    [InlineData("mcp:\n  enabled: true\n  dynamic_registration: false\n", true, true, false)]
+    [InlineData("mcp:\n  enabled: true\n  self_registration: false\n  dynamic_registration: false\n", true, false, false)]
+    public void A_good_mcp_block_is_read(string block, bool enabled, bool self, bool dynamic)
+    {
+        var result = ManifestParser.Parse(AuthAppFactory.DefaultManifest + "\n" + block);
+
+        Assert.Null(result.Error);
+        Assert.Equal(new McpOption(enabled, self, dynamic), result.Manifest!.Mcp);
     }
 }

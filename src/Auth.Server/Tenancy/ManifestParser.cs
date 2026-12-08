@@ -49,6 +49,11 @@ public static class ManifestParser
                 return Fail(apiKeys);
             }
 
+            if (McpShapeError(yaml) is { } mcp)
+            {
+                return Fail(mcp);
+            }
+
             var document = Yaml.Deserialize<ManifestDocument?>(yaml);
             return document is null ? Fail("the file is empty") : Validate(document);
         }
@@ -112,6 +117,85 @@ public static class ManifestParser
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Spec 0023 → The manifest block: <c>mcp</c> is checked on the events like <c>api_keys</c>. Each value is a plain, untagged
+    /// <c>true</c> or <c>false</c>; no other key; <c>dynamic_registration</c> (default true) needs <c>self_registration</c> (default true).
+    /// </summary>
+    private static string? McpShapeError(string yaml)
+    {
+        var parser = new Parser(new StringReader(yaml));
+        if (!parser.TryConsume<StreamStart>(out _) || !parser.TryConsume<DocumentStart>(out _) || !parser.TryConsume<MappingStart>(out _))
+        {
+            return null;
+        }
+
+        while (!parser.Accept<MappingEnd>(out _))
+        {
+            if (!parser.TryConsume<YamlScalar>(out var key))
+            {
+                return null;
+            }
+
+            if (key.Value == "mcp")
+            {
+                return McpBlockError(parser);
+            }
+
+            parser.SkipThisAndNestedEvents();
+        }
+
+        return null;
+    }
+
+    private static string? McpBlockError(IParser parser)
+    {
+        const string NotABlock = "mcp must be a block with the key 'enabled'";
+        if (parser.TryConsume<YamlScalar>(out var empty))
+        {
+            return IsPlain(empty) && empty.Value is "" or "~" or "null" or "Null" or "NULL" ? null : NotABlock;
+        }
+
+        if (!parser.TryConsume<MappingStart>(out _))
+        {
+            return NotABlock;
+        }
+
+        string? enabled = null;
+        var self = "true";
+        var dynamic = "true";
+        while (!parser.TryConsume<MappingEnd>(out _))
+        {
+            if (!parser.TryConsume<YamlScalar>(out var key))
+            {
+                return NotABlock;
+            }
+
+            if (key.Value is not ("enabled" or "self_registration" or "dynamic_registration"))
+            {
+                return $"mcp holds the unknown key '{key.Value}'";
+            }
+
+            if (!parser.TryConsume<YamlScalar>(out var value) || !IsPlain(value) || value.Value is not ("true" or "false"))
+            {
+                return $"mcp.{key.Value} must be true or false";
+            }
+
+            switch (key.Value)
+            {
+                case "enabled": enabled = value.Value; break;
+                case "self_registration": self = value.Value; break;
+                default: dynamic = value.Value; break;
+            }
+        }
+
+        if (enabled is null)
+        {
+            return "mcp.enabled is missing";
+        }
+
+        return dynamic == "true" && self == "false" ? "mcp.dynamic_registration: true needs mcp.self_registration: true" : null;
     }
 
     private static string? ApiKeysBlockError(IParser parser)
@@ -285,8 +369,12 @@ public static class ManifestParser
                 true,
                 document.ApiKeys?.MaxLifetimeDays is { } days ? int.Parse(days, CultureInfo.InvariantCulture) : ApiKeysOption.DefaultMaxLifetimeDays)
             : null;
+        // Spec 0023: the shape of the block was checked on the events (McpShapeError); only `true` turns it on.
+        var mcp = document.Mcp is { Enabled: "true" } block
+            ? new McpOption(true, block.SelfRegistration != "false", block.DynamicRegistration != "false")
+            : null;
         return new ManifestParseResult(
-            new Manifest(permissions, defaults, signup, privateSignup, privatePermissions, providers, orgCreation, apiKeys), null);
+            new Manifest(permissions, defaults, signup, privateSignup, privatePermissions, providers, orgCreation, apiKeys, mcp), null);
     }
 
     private static ManifestParseResult Fail(string error) => new(null, Printable(error));
@@ -342,6 +430,9 @@ public static class ManifestParser
 
         // Spec 0020: the block `api_keys`, as texts; its shape is checked on the events first.
         public ApiKeysDocument? ApiKeys { get; set; }
+
+        // The block `mcp` (spec 0023 → The manifest block); its shape is checked on the events first.
+        public McpDocument? Mcp { get; set; }
     }
 
     // The block `private` (spec 0010 → Manifest). The switch is a text, so that any value reaches the rule above.
@@ -358,5 +449,15 @@ public static class ManifestParser
         public string? Enabled { get; set; }
 
         public string? MaxLifetimeDays { get; set; }
+    }
+
+    // The block `mcp` (spec 0023 → The manifest block).
+    internal sealed class McpDocument
+    {
+        public string? Enabled { get; set; }
+
+        public string? SelfRegistration { get; set; }
+
+        public string? DynamicRegistration { get; set; }
     }
 }

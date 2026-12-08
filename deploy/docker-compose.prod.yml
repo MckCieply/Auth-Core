@@ -101,6 +101,10 @@ services:
       # offered and /auth/health says Degraded; all blank keeps them off. Register <origin of the return address>/auth/providers/google/callback
       # (and .../microsoft/callback, .../github/callback) at the provider: docs/deployment/provider-keys.md.
       Auth__App__FrontendUrls__ProviderReturn: ${AUTH_FRONTEND_PROVIDER_URL:-}
+      # Optional (spec 0023): MCP authorization, read only while the manifest has `mcp.enabled: true`. The canonical URI of the product's MCP server
+      # and the consent screen of the frontend (on the origin of the issuer).
+      Auth__Mcp__Resources__0: ${AUTH_MCP_RESOURCE:-}
+      Auth__App__FrontendUrls__AgentConsent: ${AUTH_FRONTEND_AGENT_CONSENT_URL:-}
       Auth__Providers__Google__ClientId: ${AUTH_GOOGLE_CLIENT_ID:-}
       Auth__Providers__Google__ClientSecret: ${AUTH_GOOGLE_CLIENT_SECRET:-}
       Auth__Providers__Microsoft__ClientId: ${AUTH_MICROSOFT_CLIENT_ID:-}

@@ -15,6 +15,7 @@ public abstract class SessionTestBase : IAsyncLifetime
         // Starts at the real time and only ever moves forward, so tokens stay valid for system-clock validators.
         Clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
         Factory = new AuthAppFactory(postgres, keys).WithClock(Clock);
+        _client = new Lazy<HttpClient>(() => SessionApi.CreateClient(Factory), LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
     protected PostgresFixture Postgres { get; }
@@ -25,17 +26,23 @@ public abstract class SessionTestBase : IAsyncLifetime
 
     protected AuthAppFactory Factory { get; }
 
-    protected HttpClient Client { get; private set; } = null!;
+    private readonly Lazy<HttpClient> _client;
 
-    public ValueTask InitializeAsync()
-    {
-        Client = SessionApi.CreateClient(Factory);
-        return ValueTask.CompletedTask;
-    }
+    /// <summary>
+    /// Made at first use, so a test may configure <see cref="Factory"/> in its body before its first request. Thread-safe: parallel tasks
+    /// of one test that reach it first together build one host, not several.
+    /// </summary>
+    protected HttpClient Client => _client.Value;
+
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
     public virtual async ValueTask DisposeAsync()
     {
-        Client.Dispose();
+        if (_client.IsValueCreated)
+        {
+            _client.Value.Dispose();
+        }
+
         await Factory.DisposeAsync();
         GC.SuppressFinalize(this);
     }

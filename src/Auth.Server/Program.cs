@@ -2,6 +2,7 @@ using Auth.Infrastructure;
 using System.Text.Json;
 using Auth.Infrastructure.Persistence;
 using Auth.Server.Account;
+using Auth.Server.Agents;
 using Auth.Server.ApiKeys;
 using Auth.Server.Admin;
 using Auth.Server.Api;
@@ -70,6 +71,7 @@ builder.Services.AddSingleton(AuditSettings.Load(builder.Configuration));
 // Spec 0020: the refusal limit of API keys is read at start, like the limits above; the verifier secret only while keys are on.
 builder.Services.AddSingleton(ApiKeySettings.Load(builder.Configuration));
 builder.Services.AddSingleton<ApiKeyFeature>();
+builder.Services.AddSingleton<McpFeature>();
 builder.Services.AddSingleton<ApiKeyLimits>();
 builder.Services.AddScoped<IApiKeyStore, ApiKeyStore>();
 builder.Services.AddScoped<ApiKeyVerifier>();
@@ -82,7 +84,8 @@ builder.Services.AddHealthChecks()
     .AddCheck<ManifestHealthCheck>("manifest")
     .AddCheck<SignupHealthCheck>("signup")
     .AddCheck<ProviderHealthCheck>("providers")
-    .AddCheck<ApiKeyHealthCheck>("api_keys");
+    .AddCheck<ApiKeyHealthCheck>("api_keys")
+    .AddCheck<McpHealthCheck>("mcp");
 // Nothing of Auth-Core uses Data Protection, and the production container's file system is read-only: keys stay in memory.
 builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
 builder.Services.AddAuthOpenApi();
@@ -130,6 +133,8 @@ if (app.Configuration.GetValue<bool>("Auth:Database:MigrateOnStartup"))
 await app.Services.GetRequiredService<ManifestActivator>().ActivateAsync(app.Lifetime.ApplicationStopping);
 // Spec 0020: with keys on, a missing verifier secret is a warning at start, not at the first request.
 app.Services.GetRequiredService<ApiKeyFeature>().Start();
+// Spec 0023: read once, now that the manifest is active; a broken configuration is a warning here and Degraded on the health check.
+app.Services.GetRequiredService<McpFeature>().Start();
 
 // A manifest that asks for self-service sign-up without the completion address leaves it off: say so (spec 0009).
 app.Services.GetRequiredService<SignupGate>().WarnIfMissingAddress();
