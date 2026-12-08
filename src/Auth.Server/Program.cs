@@ -45,6 +45,7 @@ if (args is ["validate-manifest", .. var manifestArguments])
 }
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.CapOpenIddictLogging();
 // Spec 0022, C2: the seed's guards come first, so a host with a seed value outside Development stops with the seed's message even
 // without key files, a database or an issuer.
 var devSeed = DevSeedSettings.Load(builder.Configuration, builder.Environment);
@@ -72,7 +73,6 @@ builder.Services.AddSingleton(AuditSettings.Load(builder.Configuration));
 builder.Services.AddSingleton(ApiKeySettings.Load(builder.Configuration));
 builder.Services.AddSingleton<ApiKeyFeature>();
 builder.Services.AddSingleton<McpFeature>();
-builder.Services.AddScoped<AgentClientStore>();
 builder.Services.AddScoped<ConsentService>();
 builder.Services.AddScoped<ConsentIssuer>();
 builder.Services.AddScoped<AgentGrantCheck>();
@@ -190,7 +190,12 @@ var mcp = app.Services.GetRequiredService<McpFeature>();
 if (mcp.Enabled && mcp.Option.DynamicRegistration)
 {
     app.MapPost(McpPaths.Register, RegistrationEndpoint.HandleAsync)
-        .ExcludeFromDescription()   // Task 18 replaces this with the OpenAPI metadata
+        .WithTags("Agents")
+        .WithDescription(
+            "Dynamic client registration (RFC 7591) for an agent, anonymous, a JSON body of at most 8 KiB (spec 0023). Mapped only while "
+            + "MCP authorization is on and registration is dynamic. The answers are OAuth's own error shape.")
+        .ReadsJson<RegistrationRequest>()
+        .Produces<RegistrationResponse>(StatusCodes.Status201Created)
         .ProducesOAuthError(StatusCodes.Status400BadRequest, AgentErrors.InvalidRedirectUri, AgentErrors.InvalidClientMetadata)
         .ProducesOAuthError(StatusCodes.Status503ServiceUnavailable, AgentErrors.TemporarilyUnavailable);
 }

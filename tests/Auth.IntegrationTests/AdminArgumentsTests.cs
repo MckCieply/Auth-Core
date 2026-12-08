@@ -135,4 +135,40 @@ public sealed class AdminArgumentsTests
         Assert.Contains("revoke-key    --key <id>", AdminArguments.Usage, StringComparison.Ordinal);
         Assert.Contains("list-keys     --org <id>", AdminArguments.Usage, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void The_usage_names_twelve_commands()
+    {
+        var commands = AdminArguments.Usage.ReplaceLineEndings("\n").Split('\n').Skip(1).Count(l => l.StartsWith("  ", StringComparison.Ordinal));
+
+        Assert.Equal(12, commands);
+    }
+
+    [Fact]
+    public void Add_client_takes_a_repeated_redirect_uri()
+    {
+        var parsed = AdminArguments.Parse(["add-client", "--name", "Agent", "--redirect-uri", "https://a.example/cb", "--redirect-uri", "http://127.0.0.1/cb"]);
+
+        var command = Assert.IsType<AddClientCommand>(parsed.Command);
+        Assert.Equal(["https://a.example/cb", "http://127.0.0.1/cb"], command.RedirectUris);
+    }
+
+    [Theory]
+    [InlineData(new[] { "block-client" }, "missing_option")]
+    [InlineData(new[] { "block-client", "--client", "a", "--host", "b" }, "unexpected_argument")]
+    [InlineData(new[] { "unblock-client" }, "missing_option")]
+    [InlineData(new[] { "add-client", "--name", "x" }, "missing_option")]
+    [InlineData(new[] { "list-clients", "--blocked", "--blocked" }, "duplicate_option")]
+    public void Client_commands_refuse_broken_arguments(string[] args, string error)
+    {
+        Assert.Equal(error, AdminArguments.Parse(args).Error);
+    }
+
+    [Fact]
+    public void Block_client_takes_one_of_client_or_host()
+    {
+        Assert.Equal(new BlockClientCommand("id-1", null), AdminArguments.Parse(["block-client", "--client", "id-1"]).Command);
+        Assert.Equal(new BlockClientCommand(null, "agent.example"), AdminArguments.Parse(["block-client", "--host", "agent.example"]).Command);
+        Assert.Equal(new ListClientsCommand(true), AdminArguments.Parse(["list-clients", "--blocked"]).Command);
+    }
 }

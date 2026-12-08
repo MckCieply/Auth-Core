@@ -2,9 +2,30 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Auth.Infrastructure.Persistence;
 using Auth.Server.Network;
+using System.Text.Json.Serialization;
 using Microsoft.Net.Http.Headers;
 
 namespace Auth.Server.Agents;
+
+/// <summary>The body of the registration request, for the description: the handler reads the members itself.</summary>
+public sealed record RegistrationRequest(
+    [property: JsonPropertyName("client_name")] string ClientName,
+    [property: JsonPropertyName("redirect_uris")] IReadOnlyList<string> RedirectUris,
+    [property: JsonPropertyName("application_type")] string ApplicationType,
+    [property: JsonPropertyName("client_uri"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ClientUri = null,
+    [property: JsonPropertyName("grant_types"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? GrantTypes = null,
+    [property: JsonPropertyName("response_types"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? ResponseTypes = null);
+
+/// <summary>The 201 answer of the registration, for the description.</summary>
+public sealed record RegistrationResponse(
+    [property: JsonPropertyName("client_id")] string ClientId,
+    [property: JsonPropertyName("client_id_issued_at")] long ClientIdIssuedAt,
+    [property: JsonPropertyName("client_name")] string ClientName,
+    [property: JsonPropertyName("redirect_uris")] IReadOnlyList<string> RedirectUris,
+    [property: JsonPropertyName("application_type")] string ApplicationType,
+    [property: JsonPropertyName("grant_types")] IReadOnlyList<string> GrantTypes,
+    [property: JsonPropertyName("response_types")] IReadOnlyList<string> ResponseTypes,
+    [property: JsonPropertyName("token_endpoint_auth_method")] string TokenEndpointAuthMethod);
 
 /// <summary>Spec 0023 → Dynamic registration (RFC 7591): anonymous, JSON, 8 KiB. Writes no audit row (Decision 18); one information log line.</summary>
 public static partial class RegistrationEndpoint

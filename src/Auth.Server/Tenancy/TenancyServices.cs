@@ -32,6 +32,9 @@ public static class TenancyServices
         // Spec 0020: the key commands, shared by the CLI and the server's tests.
         services.AddScoped<Auth.Server.ApiKeys.ApiKeyCommands>();
         services.AddScoped<Auth.Server.ApiKeys.OrgKeyService>();
+        // Spec 0023: the client commands, run from the CLI whatever the manifest says. The store is registered here for the host and the CLI alike.
+        services.AddScoped<Auth.Server.Agents.AgentClientStore>();
+        services.AddScoped<Auth.Server.Agents.AgentClientCommands>();
         return services;
     }
 }

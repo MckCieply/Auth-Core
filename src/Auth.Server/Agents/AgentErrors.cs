@@ -18,4 +18,7 @@ public static class AgentErrors
 
     /// <summary>The approval API: the binding cookie is missing or wrong, or the request is bound to another account (403).</summary>
     public const string RequestNotYours = "request_not_yours";
+
+    /// <summary>The operator's block-client --host refuses a loopback host (spec 0023, Operator commands). Printed by the CLI only.</summary>
+    public const string LoopbackHost = "loopback_host";
 }

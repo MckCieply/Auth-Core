@@ -36,4 +36,16 @@ public sealed class ClientRegistrationSwitchTests(PostgresFixture postgres, KeyM
         Assert.Equal("invalid_client", AgentFlows.ConsentErrorOf(response));
         Assert.Equal(0, Metadata.Calls);
     }
+
+    [Fact]
+    public async Task An_added_client_works_with_self_registration_off()
+    {
+        var (code, output, _) = await RunCliAsync("add-client", "--name", "Admitted agent", "--redirect-uri", "http://127.0.0.1/callback");
+        Assert.Equal(0, code);
+        var (company, _, session) = await PersonAsync();
+
+        var tokens = await TokensAsync(await CodeAsync(session, company, Query(output.Trim())));
+
+        Assert.True(await IsLiveAsync(tokens.GrantId));
+    }
 }

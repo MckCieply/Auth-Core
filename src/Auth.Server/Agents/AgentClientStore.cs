@@ -1,7 +1,9 @@
+using System.Text.Json;
 using Auth.Infrastructure.Persistence;
 using Auth.Server.Email;
 using Microsoft.EntityFrameworkCore;
 using OpenIddict.Abstractions;
+using OpenIddict.EntityFrameworkCore.Models;
 
 namespace Auth.Server.Agents;
 
@@ -114,6 +116,34 @@ public sealed class AgentClientStore(AuthDbContext db, IOpenIddictApplicationMan
 
         return row;
     }
+
+    /// <summary>
+    /// Spec 0023, Operator commands: the application ids of the clients a host block covers, a metadata-document client whose id is on
+    /// the host and a client with a redirect URI on it. <paramref name="host"/> is lower case, as BlockAsync passes it. The database narrows
+    /// the rows by text, so a block reads only the rows that name the host, however many redeemed clients there are; the exact host is
+    /// decided after parsing.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> ClientsOnHostAsync(string host, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+
+        // ILIKE with the host's own LIKE characters escaped (backslash is PostgreSQL's default escape): the match is a plain, case-blind substring.
+        var pattern = "%//" + host.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal) + "%";
+        var rows = await db.Set<OpenIddictEntityFrameworkCoreApplication>().AsNoTracking()
+            .Where(a => db.AgentClients.Any(c => c.ApplicationId == a.Id)
+                && ((a.ClientId != null && EF.Functions.ILike(a.ClientId, pattern))
+                    || (a.RedirectUris != null && EF.Functions.ILike(a.RedirectUris, pattern))))
+            .Select(a => new { a.Id, a.ClientId, a.RedirectUris })
+            .ToListAsync(cancellationToken);
+        return [.. rows
+            .Where(r => OnHost(r.ClientId, host)
+                || (r.RedirectUris is not null && JsonSerializer.Deserialize<string[]>(r.RedirectUris)!.Any(u => OnHost(u, host))))
+            .Select(r => r.Id!)];
+    }
+
+    private static bool OnHost(string? uri, string host) =>
+        Uri.TryCreate(uri, UriKind.Absolute, out var parsed) && string.Equals(parsed.IdnHost, host, StringComparison.Ordinal);
 
     public Task<AgentClient?> FindByClientIdAsync(string clientId, CancellationToken cancellationToken) =>
         db.AgentClients.SingleOrDefaultAsync(c => c.ClientId == clientId, cancellationToken);

@@ -91,7 +91,7 @@ public static class ErrorCatalog
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>Codes only the operator CLI prints; no HTTP answer carries them and the page has no section for them.</summary>
-    public static IReadOnlySet<string> CliOnly { get; } = new[] { ApiKeyErrors.ApiKeysDisabled }.ToFrozenSet(StringComparer.Ordinal);
+    public static IReadOnlySet<string> CliOnly { get; } = new[] { ApiKeyErrors.ApiKeysDisabled, AgentErrors.LoopbackHost }.ToFrozenSet(StringComparer.Ordinal);
 
     public static string DocsUrl(string code) => DocsBase + "#" + code;
 

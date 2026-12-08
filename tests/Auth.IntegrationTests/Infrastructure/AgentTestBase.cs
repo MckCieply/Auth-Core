@@ -9,6 +9,7 @@ using Auth.Server.Tenancy;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -335,15 +336,120 @@ public abstract class AgentTestBase : AuditTestBase
         Assert.True(outcome.Succeeded, outcome.Error);
     }
 
-    /// <summary>Creates an operator client, as the operator's command does (Task 18 replaces the body with the CLI).</summary>
+    /// <summary>Runs the operator's command on this test's database and manifest.</summary>
+    protected async Task<(int Code, string Output, string Error)> RunCliAsync(params string[] args)
+    {
+        var run = await OperatorCli.RunAsync(Factory, args);
+        return (run.Exit, run.Out, run.Error);
+    }
+
+    /// <summary>
+    /// No column of the tables of spec 0023, of OpenIddict's tokens and authorizations, or of the audit log holds one of the values: each
+    /// row is read whole as JSON. OpenIddict stores a reference token's hash in ReferenceId, never the value, so the value is not found.
+    /// </summary>
+    protected async Task AssertNoColumnHoldsAsync(params string[] values)
+    {
+        foreach (var table in new[]
+        {
+            "PendingAgentRequests", "AgentGrants", "AgentClients", "OpenIddictTokens", "OpenIddictAuthorizations", "audit_events",
+        })
+        {
+            // A fixed table name from the list above, never input: concatenated, as EF1002 refuses an interpolated raw query.
+#pragma warning disable EF1003
+            var rows = await InDbAsync(db => db.Database
+                .SqlQueryRaw<string>("SELECT row_to_json(t)::text AS \"Value\" FROM \"" + table + "\" t")
+                .ToListAsync(TestContext.Current.CancellationToken));
+#pragma warning restore EF1003
+            Assert.NotEmpty(rows);
+            foreach (var value in values)
+            {
+                Assert.False(rows.Any(r => r.Contains(value, StringComparison.Ordinal)), $"A row of {table} holds a secret.");
+            }
+        }
+    }
+
+    public sealed record LoggedSecrets(string ClientId, IReadOnlyList<string> InUrls, IReadOnlyList<string> Never);
+
+    /// <summary>
+    /// A full flow with a refresh, then a denied request, an approval refused to another account, and the code sent again (refused, and
+    /// the grant ends); then a refresh token used twice, a grant revoked by the person, a pruner run and a client blocked by the operator.
+    /// InUrls: the handle and the approval ticket, which travel in a URL (residual risk 94). Never: the rest.
+    /// </summary>
+    protected async Task<LoggedSecrets> RunEverySecretPathAsync()
+    {
+        var (company, _, session) = await PersonAsync();
+        var (_, _, stranger) = await PersonAsync("stranger@acme.test");
+        var approved = await ApprovedAsync(session, company);
+        var binding = Browser.Cookies[BindingCookies.NameOf(approved.Started.Label)];
+        var ticket = QueryHelpers.ParseQuery(new Uri(approved.RedirectTo).Query)["approval"].ToString();
+        using var follow = await FollowAsync(approved.RedirectTo);
+        var coded = new Coded(approved.Started, AgentFlows.ClientAnswerOf(follow, approved.Started.Query.RedirectUri)["code"].ToString(), company);
+        var tokens = await TokensAsync(coded);
+        using var refreshed = await RefreshAsync(tokens.RefreshToken, coded.Started.ClientId);
+        var next = (await refreshed.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken))
+            .GetProperty("refresh_token").GetString()!;
+
+        var denied = await StartAsync();
+        (await DenyAsync(session, denied)).Dispose();
+        var refused = await StartAsync();
+        (await GetRequestAsync(session, refused)).Dispose();   // binds the request to the person
+        using (var notYours = await ApproveAsync(stranger, refused, company))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, notYours.StatusCode);
+        }
+
+        using (var again = await TokenAsync(CodeForm(coded)))
+        {
+            Assert.Equal("invalid_grant", AgentFlows.ErrorOf(again));
+        }
+
+        // A refresh token presented a second time: reuse, the grant ends.
+        var reused = await TokensAsync(await CodeAsync(session, company));
+        using (var rotated = await RefreshAsync(reused.RefreshToken, (await GrantClientAsync(reused.GrantId))))
+        {
+            Assert.Equal(HttpStatusCode.OK, rotated.StatusCode);
+        }
+
+        Clock.Advance(Auth.Server.Sessions.SessionPolicy.ReuseLeeway + TimeSpan.FromSeconds(1));
+        using (var reuse = await RefreshAsync(reused.RefreshToken, (await GrantClientAsync(reused.GrantId))))
+        {
+            Assert.Equal("invalid_grant", AgentFlows.ErrorOf(reuse));
+        }
+
+        // The person revokes a grant, the clock passes the pruner's age, the pruner runs, the operator blocks a client with a live grant.
+        var revoked = await TokensAsync(await CodeAsync(session, company));
+        using (var revoke = await SendAsync(HttpMethod.Delete, McpPaths.AccountAgents + "/" + revoked.GrantId, session.AccessToken, session.RefreshToken))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, revoke.StatusCode);
+        }
+
+        var blockedCoded = await CodeAsync(session, company);
+        var blocked = await TokensAsync(blockedCoded);
+        Assert.Equal(AdminCliExitDone, (await RunCliAsync("block-client", "--client", blockedCoded.Started.ClientId)).Code);
+        Clock.Advance(TimeSpan.FromDays(2));
+        await RunAgentPrunerAsync();
+
+        return new LoggedSecrets(
+            coded.Started.ClientId,
+            [approved.Started.Handle, ticket, denied.Handle, refused.Handle],
+            [binding, coded.Code, tokens.AccessToken, tokens.RefreshToken, next, denied.Label, refused.Label,
+                reused.AccessToken, reused.RefreshToken, revoked.AccessToken, revoked.RefreshToken, blocked.AccessToken, blocked.RefreshToken,
+                blockedCoded.Code]);
+    }
+
+    private const int AdminCliExitDone = 0;
+
+    private Task<string> GrantClientAsync(Guid grantId) =>
+        InDbAsync(db => db.AgentGrants.AsNoTracking().Where(g => g.Id == grantId)
+            .Select(g => db.AgentClients.Where(c => c.ApplicationId == g.ApplicationId).Select(c => c.ClientId).First())
+            .SingleAsync(TestContext.Current.CancellationToken));
+
+    /// <summary>Creates an operator client through the operator's add-client command.</summary>
     protected async Task<string> AddOperatorClientAsync(string name)
     {
-        await using var scope = Factory.Services.CreateAsyncScope();
-        var clientId = RegistrationEndpoint.NewClientId();
-        await scope.ServiceProvider.GetRequiredService<AgentClientStore>().CreateAsync(
-            new NewAgentClient(clientId, AgentClient.Operator, name, null, [AgentFlows.LoopbackRedirect], null, null),
-            TestContext.Current.CancellationToken);
-        return clientId;
+        var (code, output, error) = await RunCliAsync("add-client", "--name", name, "--redirect-uri", AgentFlows.LoopbackRedirect);
+        Assert.True(code == 0, error);
+        return output.Trim();
     }
 
     /// <summary>Removes a member the way the operator's remove-member command does (force: the last admin may go too).</summary>

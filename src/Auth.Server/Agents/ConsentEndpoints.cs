@@ -24,10 +24,33 @@ public static class ConsentEndpoints
     {
         ArgumentNullException.ThrowIfNull(app);
 
-        var requests = app.MapGroup(McpPaths.Requests).RequireAuthorization().ExcludeFromDescription();
-        requests.MapGet("{handle}", GetAsync);
-        requests.MapPost("{handle}/approve", ApproveAsync);
-        requests.MapPost("{handle}/deny", DenyAsync);
+        var requests = app.MapGroup(McpPaths.Requests).RequireAuthorization().WithTags("Agents");
+        requests.MapGet("{handle}", GetAsync)
+            .WithDescription(
+                "The consent page's read of a pending authorization request (spec 0023): who asks, for which resource, and the companies the person "
+                + "may grant it for. Needs the person's token and the request's binding cookie.")
+            .Produces<ConsentRequestView>()
+            .ProducesError(StatusCodes.Status403Forbidden, AgentErrors.RequestNotYours)
+            .ProducesError(StatusCodes.Status404NotFound, TenancyErrors.NotFound)
+            .ProducesGuarded();
+        requests.MapPost("{handle}/approve", ApproveAsync)
+            .WithDescription(
+                "Approves the request for one company with the permissions the person picks, inside the confirmation window. The answer is the "
+                + "address the page sends the browser to.")
+            .ReadsJson<ConsentApproval>()
+            .Produces<ConsentRedirect>()
+            .ProducesError(StatusCodes.Status400BadRequest, TenancyErrors.InvalidRequest, ApiKeyErrors.InvalidPermissions)
+            .ProducesError(
+                StatusCodes.Status403Forbidden, TenancyErrors.ConfirmationRequired, TenancyErrors.NoMembership, TenancyErrors.PermissionNotHeld,
+                AgentErrors.RequestNotYours)
+            .ProducesError(StatusCodes.Status404NotFound, TenancyErrors.NotFound)
+            .ProducesGuarded();
+        requests.MapPost("{handle}/deny", DenyAsync)
+            .WithDescription("Denies the request. The answer is the address the page sends the browser to, with access_denied for the agent.")
+            .Produces<ConsentRedirect>()
+            .ProducesError(StatusCodes.Status403Forbidden, AgentErrors.RequestNotYours)
+            .ProducesError(StatusCodes.Status404NotFound, TenancyErrors.NotFound)
+            .ProducesGuarded();
         return app;
     }
 
