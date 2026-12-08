@@ -40,10 +40,15 @@ public static class AgentTokenEndpoint
 
         // A refresh with a scope narrows the GRANT (RFC 6749 section 6): the subset check against the grant's consented
         // permissions runs in AgentSignInResult, under the grant's lock.
-        IReadOnlyList<string>? narrowedTo = null;
+        string[]? narrowedTo = null;
         if (request.IsRefreshTokenGrantType() && request.Scope is { Length: > 0 } scope)
         {
             narrowedTo = scope.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (narrowedTo.Length == 0)
+            {
+                // A scope of spaces only names no permission; it would narrow the grant to nothing, which no refresh may do.
+                return Refuse(Errors.InvalidScope, "The scope names no permission.");
+            }
         }
 
         return new AgentSignInResult(principal, grantId, request.IsAuthorizationCodeGrantType(), narrowedTo);

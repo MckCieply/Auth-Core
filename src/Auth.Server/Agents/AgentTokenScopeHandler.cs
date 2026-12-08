@@ -30,6 +30,8 @@ public sealed class AgentTokenScopeHandler : IOpenIddictServerHandler<OpenIddict
             && context.Principal?.GetClaim(AgentClaims.GrantId) is { Length: > 0 })
         {
             context.Response.Scope = context.Principal.GetClaim(AgentClaims.Scope) ?? string.Empty;
+            // The same constant the access token's own lifetime is set from (TokenOptions.AccessTokenLifetime, OpenIddictSetup), so the
+            // answer's expires_in and the JWT's exp - iat cannot drift apart; a test compares the two.
             context.Response.ExpiresIn = (long)TokenOptions.AccessTokenLifetime.TotalSeconds;
         }
 

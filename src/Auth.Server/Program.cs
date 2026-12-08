@@ -204,6 +204,7 @@ if (mcp.Enabled && mcp.Option.DynamicRegistration)
 if (mcp.Enabled)
 {
     app.MapGet(McpPaths.Authorize, AuthorizeEndpoint.HandleAsync).ExcludeFromDescription();
+    // HandleAsync takes only the HttpContext and makes no database call of its own (AgentSignInResult does, under its own token); the injected token is a discard on purpose.
     app.MapPost(McpPaths.Token, (HttpContext http, CancellationToken _) => AgentTokenEndpoint.HandleAsync(http)).ExcludeFromDescription();
     app.MapConsentApi();
     app.MapAgentGrants();

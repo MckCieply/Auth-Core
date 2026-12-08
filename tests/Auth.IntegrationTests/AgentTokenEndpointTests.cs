@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using Auth.IntegrationTests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace Auth.IntegrationTests;
 
@@ -27,13 +28,15 @@ public sealed class AgentTokenEndpointTests(PostgresFixture postgres, KeyMateria
             body.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
         Assert.Equal("Bearer", body.GetProperty("token_type").GetString());
         Assert.Equal(600, body.GetProperty("expires_in").GetInt32());
+        // expires_in is the lifetime the JWT itself carries (both come from TokenOptions.AccessTokenLifetime).
+        var jwt = new JsonWebTokenHandler().ReadJsonWebToken(body.GetProperty("access_token").GetString());
+        Assert.Equal(body.GetProperty("expires_in").GetInt64(), jwt.GetPayloadValue<long>("exp") - jwt.GetPayloadValue<long>("iat"));
         Assert.Equal("reports:read", body.GetProperty("scope").GetString());
         var grant = await InDbAsync(db => db.AgentGrants.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken));
         Assert.Equal(Clock.GetUtcNow(), grant.FirstUsedAt!.Value, TimeSpan.FromSeconds(1));
         Assert.Null((await ClientRowAsync(coded.Started.ClientId))!.RegisteredFrom);
     }
 
-    private static readonly string[] InvalidGrantOrClient = ["invalid_grant", "invalid_client"];
     private static readonly string[] ReadOnlyPermissions = ["reports:read"];
 
     public static TheoryData<string, string, string, HttpStatusCode> Broken => new()
@@ -68,7 +71,7 @@ public sealed class AgentTokenEndpointTests(PostgresFixture postgres, KeyMateria
     }
 
     [Fact]
-    public async Task A_code_with_another_clients_id_is_invalid_grant_or_invalid_client()
+    public async Task A_code_with_another_clients_id_is_invalid_grant()
     {
         var (company, _, session) = await PersonAsync();
         var form = CodeForm(await CodeAsync(session, company));
@@ -77,7 +80,7 @@ public sealed class AgentTokenEndpointTests(PostgresFixture postgres, KeyMateria
         using var response = await TokenAsync(form);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Contains(AgentFlows.ErrorOf(response), InvalidGrantOrClient);   // Step 1 pins the one 7.7.1 answers
+        Assert.Equal("invalid_grant", AgentFlows.ErrorOf(response));
     }
 
     [Fact]
@@ -152,12 +155,15 @@ public sealed class AgentTokenEndpointTests(PostgresFixture postgres, KeyMateria
         Assert.Equal("invalid_request", AgentFlows.ErrorOf(response));
     }
 
-    [Fact]
-    public async Task A_duplicated_parameter_is_invalid_request()
+    [Theory]
+    [InlineData("client_id=x")]
+    [InlineData("resource=http%3A%2F%2Flocalhost%3A8080%2Fmcp")]
+    [InlineData("code_verifier=x")]
+    public async Task A_duplicated_parameter_is_invalid_request(string second)
     {
         var (company, _, session) = await PersonAsync();
         var coded = await CodeAsync(session, company);
-        var text = string.Join("&", CodeForm(coded).Select(p => p.Key + "=" + Uri.EscapeDataString(p.Value))) + "&client_id=x";
+        var text = string.Join("&", CodeForm(coded).Select(p => p.Key + "=" + Uri.EscapeDataString(p.Value))) + "&" + second;
         using var content = new StringContent(text, Encoding.UTF8, "application/x-www-form-urlencoded");
 
         using var response = await Agent.PostAsync("/auth/oauth/token", content, TestContext.Current.CancellationToken);
@@ -174,6 +180,38 @@ public sealed class AgentTokenEndpointTests(PostgresFixture postgres, KeyMateria
         using var response = await Agent.PostAsync("/auth/oauth/token", content, TestContext.Current.CancellationToken);
 
         Assert.Equal("invalid_request", AgentFlows.ErrorOf(response));
+    }
+
+    [Fact]
+    public async Task A_chunked_body_over_8_KiB_is_invalid_request()
+    {
+        // Spec 0023: "a body of at most 8 KiB"; the spec is silent on Content-Length, so a body without one is judged by the bytes it sends.
+        using var content = new UnsizedFormContent(Encoding.UTF8.GetBytes("grant_type=refresh_token&refresh_token=" + new string('a', 8 * 1024)));
+
+        using var response = await Agent.PostAsync("/auth/oauth/token", content, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("invalid_request", AgentFlows.ErrorOf(response));
+    }
+
+    /// <summary>A form body of unknown length, which HttpClient sends with <c>Transfer-Encoding: chunked</c>.</summary>
+    private sealed class UnsizedFormContent : HttpContent
+    {
+        private readonly byte[] _bytes;
+
+        public UnsizedFormContent(byte[] bytes)
+        {
+            _bytes = bytes;
+            Headers.ContentType = new MediaTypeHeaderValue("application/x-www-form-urlencoded");
+        }
+
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => stream.WriteAsync(_bytes, 0, _bytes.Length);
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
     }
 
     [Fact]
@@ -292,6 +330,7 @@ public sealed class AgentTokenEndpointTests(PostgresFixture postgres, KeyMateria
         var body = await first.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
         await InDbAsync(db => db.AgentGrants.ExecuteUpdateAsync(
             s => s.SetProperty(g => g.Permissions, ReadOnlyPermissions), TestContext.Current.CancellationToken));
+        var before = await InDbAsync(db => db.AgentGrants.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken));
 
         using var widened = await RefreshAsync(body.GetProperty("refresh_token").GetString()!, coded.Started.ClientId, scope: "reports:read reports:approve");
 
@@ -299,5 +338,26 @@ public sealed class AgentTokenEndpointTests(PostgresFixture postgres, KeyMateria
         Assert.Equal("invalid_scope", AgentFlows.ErrorOf(widened));
         var grant = await InDbAsync(db => db.AgentGrants.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken));
         Assert.Null(grant.RevokedAt);
+        Assert.Equal(before.LastUsedAt, grant.LastUsedAt);
+        // The refused refresh left the grant working: a narrower scope still refreshes.
+        using var narrower = await RefreshAsync(body.GetProperty("refresh_token").GetString()!, coded.Started.ClientId, scope: "reports:read");
+        Assert.Equal(HttpStatusCode.OK, narrower.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(" ")]
+    [InlineData("   ")]
+    public async Task A_scope_of_spaces_only_is_invalid_scope(string scope)
+    {
+        var (company, _, session) = await PersonAsync();
+        var coded = await CodeAsync(session, company);
+        using var first = await TokenAsync(CodeForm(coded));
+        var body = await first.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+
+        using var refused = await RefreshAsync(body.GetProperty("refresh_token").GetString()!, coded.Started.ClientId, scope: scope);
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("invalid_scope", AgentFlows.ErrorOf(refused));
+        Assert.Null((await InDbAsync(db => db.AgentGrants.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken))).RevokedAt);
     }
 }
