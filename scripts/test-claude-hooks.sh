@@ -5,6 +5,7 @@
 # together stop at --max-total-usd (6.00 by default): a run starts only when the total so far plus its 1.00 stays within it.
 #   bash scripts/test-claude-hooks.sh [--form exec|shell|both] [--image <name>] [--build] [--keep-image] [--model <model>]
 #        [--max-total-usd <amount>] [--login api-key|oauth]
+#   bash scripts/test-claude-hooks.sh --self-test      (no claude, no token, no Docker, no cost: the cap rule and the redaction)
 # --build builds the image from the working tree, with the eval's label rule; without it the image must be on the machine.
 set -euo pipefail
 
@@ -21,7 +22,11 @@ KEEP=0
 MODEL=""
 MAX_TOTAL="6.00"
 LOGIN_CHOICE=""
-USAGE="usage: bash scripts/test-claude-hooks.sh [--form exec|shell|both] [--image <name>] [--build] [--keep-image] [--model <model>] [--max-total-usd <amount>] [--login api-key|oauth]"
+SELF_TEST=0
+# Every sk-ant- value that claude's output or the script's own messages could carry is printed as sk-ant-***.
+redact() { sed -E 's/sk-ant-[A-Za-z0-9_-]+/sk-ant-***/g'; }
+redact_file() { [ -f "$1" ] && sed -E -i 's/sk-ant-[A-Za-z0-9_-]+/sk-ant-***/g' "$1"; return 0; }
+USAGE="usage: bash scripts/test-claude-hooks.sh [--form exec|shell|both] [--image <name>] [--build] [--keep-image] [--model <model>] [--max-total-usd <amount>] [--login api-key|oauth] | --self-test"
 while [ $# -gt 0 ]; do
   case "$1" in
     --form)
@@ -33,11 +38,39 @@ while [ $# -gt 0 ]; do
     --model) MODEL="${2:?--model needs a name}"; shift 2 ;;
     --max-total-usd)
       [[ "${2:-}" =~ ^[0-9]+(\.[0-9]{1,2})?$ ]] || { echo "test-claude-hooks: --max-total-usd is an amount in USD, like 6.00" >&2; exit 2; }
+      # A run starts only when the total spent plus its ceiling (1.00) fits the cap, so a cap below 1.00 can never start one.
+      awk -v a="$2" 'BEGIN { exit !(a + 0 < 1.00 - 0.000001) }'         && { echo "test-claude-hooks: --max-total-usd must be at least 1.00: a run starts only when the total spent plus 1.00 fits the cap" >&2; exit 2; }
       MAX_TOTAL="$2"; shift 2 ;;
     --login) LOGIN_CHOICE="${2:?--login needs api-key or oauth}"; shift 2 ;;
+    --self-test) SELF_TEST=1; shift ;;
     *) echo "$USAGE" >&2; exit 2 ;;
   esac
 done
+
+if [ "$SELF_TEST" = 1 ]; then
+  # Case 1: caps below 1.00 stop at argument parsing (exit 2, the rule in the message), before the login, the tools and the image.
+  # The PATH holds no claude and no token is set, so reaching any later step would fail with a different message.
+  for cap in 0.50 0 0.99; do
+    set +e
+    out="$(env -u ANTHROPIC_API_KEY -u CLAUDE_CODE_OAUTH_TOKEN bash "${BASH_SOURCE[0]}" --max-total-usd "$cap" 2>&1)"
+    code=$?
+    set -e
+    [ "$code" = 2 ] && [[ "$out" == *"must be at least 1.00"* && "$out" == *"plus 1.00 fits the cap"* ]]       || { echo "FAIL self-test: --max-total-usd $cap gave exit $code: $out"; exit 1; }
+  done
+  # Case 2: redaction. The fake value is built here, never written in a file.
+  fake="sk-ant-""$(printf 'x%.0s' 1 2 3 4 5 6 7 8 9 10 11 12)-A_b"
+  shown="$(printf 'line one %s, and "%s"
+' "$fake" "$fake" | redact)"
+  [ "$shown" = 'line one sk-ant-***, and "sk-ant-***"' ] || { echo "FAIL self-test: redact left: $shown"; exit 1; }
+  file="$(mktemp)"
+  printf '{"x":"%s"}
+' "$fake" > "$file"
+  redact_file "$file"
+  if grep -qF -- "$fake" "$file" || ! grep -qF 'sk-ant-***' "$file"; then rm -f "$file"; echo "FAIL self-test: redact_file left the value"; exit 1; fi
+  rm -f "$file"
+  echo "PASS the test-claude-hooks self-test"
+  exit 0
+fi
 
 pick_login test-claude-hooks "$LOGIN_CHOICE"
 for tool in claude node git docker openssl awk; do command -v "$tool" > /dev/null || { echo "test-claude-hooks: $tool is not on the PATH" >&2; exit 2; }; done
@@ -67,7 +100,7 @@ trap 'exit 143' TERM
 echo "test-claude-hooks: Claude Code $CLAUDE_VERSION, model ${MODEL:-the default of Claude Code}, at most $(money "$RUN_CEILING") USD per run, ceiling $(money "$MAX_TOTAL") USD"
 echo "test-claude-hooks: logs in $(native "$LOGS")"
 
-fail() { echo "FAIL $1: $2"; echo "test-claude-hooks: logs in $(native "$LOGS")"; exit 1; }
+fail() { echo "FAIL $1: $2" | redact; echo "test-claude-hooks: logs in $(native "$LOGS")"; exit 1; }
 
 # The first 16 hex of the SHA-256 over the paths and bytes, in name order, of the files git knows in the working tree.
 source_hash() {
@@ -110,10 +143,11 @@ agent() {
   local form="$1" name="$2" prompt="$3" last cost
   local model_args=()
   if [ -n "$MODEL" ]; then model_args=(--model "$MODEL"); fi
-  if above "$(add "$TOTAL" "$RUN_CEILING")" "$MAX_TOTAL"; then fail "$form $name" "not started: $TOTAL USD spent, ceiling $(money "$MAX_TOTAL") USD"; fi
+  if above "$(add "$TOTAL" "$RUN_CEILING")" "$MAX_TOTAL"; then fail "$form $name" "not started: $TOTAL USD spent, ceiling $(money "$MAX_TOTAL") USD (a run may cost up to $(money "$RUN_CEILING") USD)"; fi
   (cd "$PROJECT" && run_isolated "$RUN" yes timeout 900 claude -p "$prompt" --setting-sources project --permission-mode acceptEdits \
     --allowedTools "Read,Write,Edit,MultiEdit" --disallowedTools Bash --max-budget-usd "$RUN_CEILING" --output-format stream-json \
     --verbose ${model_args[@]+"${model_args[@]}"}) > "$LOGS/$form-$name.jsonl" 2> "$LOGS/$form-$name.err" || true
+  redact_file "$LOGS/$form-$name.jsonl"; redact_file "$LOGS/$form-$name.err"
   last="$(tail -n 1 "$LOGS/$form-$name.jsonl" | tr -d '\r')"
   cost="$(printf '%s' "$last" | sed -n 's/.*"total_cost_usd":\([0-9.eE+-]*\).*/\1/p')"
   TOTAL="$(add "$TOTAL" "${cost:-$RUN_CEILING}")"

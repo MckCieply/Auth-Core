@@ -962,6 +962,18 @@ def crlf_case(work):
     codes = error_codes(tree)
     if codes != {"invalid_token", "expired_token"}:
         return f"FAIL error_codes on a CRLF errors.md: got {sorted(codes)}"
+    # The fence, the YAML key and the blanked code of a SKILL.md with CRLF endings. "permissions:" has no value, so only the
+    # carriage return follows its colon.
+    fenced = crlf.join(["text", "```yaml", "permissions:", "  roles: x", "```", "[a](http://example.invalid/x)", "```", "[b](http://example.invalid/y)", "```", "tail", ""])
+    blocks = list(FENCE.finditer(fenced))
+    if len(blocks) != 2 or blocks[0].group(1).strip() != "yaml":
+        return f"FAIL FENCE on CRLF text: got {[(b.group(1), b.group(2)) for b in blocks]}"
+    keys = [m.group(2) for m in YAML_KEY.finditer(blocks[0].group(2))]
+    if keys != ["permissions", "roles"]:
+        return f"FAIL YAML_KEY on CRLF text: got {keys}"
+    blanked = blank_code(fenced)
+    if "example.invalid/y" in blanked or "example.invalid/x" not in blanked or "tail" not in blanked:
+        return "FAIL blank_code on CRLF text: the second fence was not blanked, or text outside it was"
     return None
 
 
