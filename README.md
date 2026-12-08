@@ -160,7 +160,7 @@ Auth-Core image of your version, with no network. The hooks need Node 20 on ever
 check also needs Docker and that image on the machine (it never pulls); without them it says the file was not checked and lets
 the edit through.
 
-- **Claude Code**: configured from its documentation, not verified yet. The hooks are in `.claude/settings.json`, and Claude Code
+- **Claude Code**: verified against recorded Claude Code hook payloads. The hooks are in `.claude/settings.json`, and Claude Code
   asks you to trust them. Claude Code 2.1.295 or later blocks an edit when the guard cannot start; an older version lets it
   through, and the setup says so.
 - **Codex**: configured from its documentation, not verified yet. The hooks are in `.codex/hooks.json`. Codex runs them only after

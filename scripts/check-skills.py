@@ -58,7 +58,7 @@ SETTING_COLON = re.compile(r"(?<![A-Za-z0-9_])Auth(?::[A-Za-z][A-Za-z0-9]*)+")
 SETTING_UNDERSCORE = re.compile(r"(?<![A-Za-z0-9_])Auth(?:__[A-Za-z][A-Za-z0-9]*)+(?:__[0-9]+)?")
 DIGEST_REF = re.compile(r"[a-z0-9][a-z0-9./_-]*(?::[A-Za-z0-9._-]+)?@sha256:[0-9a-f]{64}")
 PYTHON_TAG = re.compile(r"python-v[0-9]+\.[0-9]+\.[0-9]+")
-FENCE = re.compile(r"^```([^\n]*)\n(.*?)^```[ \t]*$", re.M | re.S)
+FENCE = re.compile(r"^```([^\n]*)\n(.*?)^```[ \t\r]*$", re.M | re.S)
 PLAIN_BAD_START = tuple("[]{}&*!|>'\"%@`#,?:-")
 # Rule 6, the full path of a setting (P2-9): a "Auth:..." literal of a .cs file, or a SectionName and a property of its file.
 SETTING_LITERAL = re.compile(r'"(Auth(?::[A-Za-z0-9]+)+)"')
@@ -71,7 +71,7 @@ ADMIN_COMMAND = re.compile(r"(?<![A-Za-z0-9_-])admin ((?:[a-z]+-)+[a-z]+|[a-z]+(
 MANIFEST_PARSER = "src/Auth.Server/Tenancy/ManifestParser.cs"
 DOCUMENT_CLASSES = {"ManifestDocument": "", "PrivateDocument": "private", "ApiKeysDocument": "api_keys"}
 DOTTED_KEY = re.compile(r"`((private|api_keys)\.([a-z_]+))`")
-YAML_KEY = re.compile(r"^( *)([A-Za-z_][A-Za-z0-9_-]*)[ \t]*:(?:[ \t]|$)", re.M)
+YAML_KEY = re.compile(r"^( *)([A-Za-z_][A-Za-z0-9_-]*)[ \t]*:(?:[ \t\r]|$)", re.M)
 MANIFEST_SIGN = re.compile(r"^(?:permissions|signup|default_roles)[ \t]*:", re.M)
 # Rule 12: a template comment that says the development stack prints a value (P2-1).
 PRINTS_CLAIM = re.compile(r"^#.*\bscripts/dev-stack\.sh prints\b")
@@ -107,7 +107,7 @@ def blank_code(text):
     """The text with fenced blocks and code spans replaced by spaces (newlines kept), so links in code are not read."""
     def blank(match):
         return re.sub(r"[^\n]", " ", match.group(0))
-    text = re.sub(r"^```.*?^```[ \t]*$", blank, text, flags=re.M | re.S)
+    text = re.sub(r"^```.*?^```[ \t\r]*$", blank, text, flags=re.M | re.S)
     return re.sub(r"`[^`\n]*`", blank, text)
 
 
@@ -380,7 +380,7 @@ def known_variables(tree):
 
 def error_codes(tree):
     rel = "docs/integration/errors.md"
-    return set(re.findall(r"^### ([a-z0-9_]+)[ \t]*$", tree.text(rel), re.M)) if tree.exists(rel) else set()
+    return set(re.findall(r"^### ([a-z0-9_]+)[ \t\r]*$", tree.text(rel), re.M)) if tree.exists(rel) else set()
 
 
 def known_settings(tree):
@@ -949,6 +949,29 @@ def tool_missing_case(work):
     return None
 
 
+def crlf_case(work):
+    """docs/integration/errors.md with CRLF line endings (a Windows checkout with core.autocrlf) still gives its codes."""
+    crlf = chr(13) + chr(10)
+    text = crlf.join(["# Errors", "", "### invalid_token", "", "### expired_token  ", ""])
+    tree = write_tree(work / "crlf", {"docs/integration/errors.md": text})
+    codes = error_codes(tree)
+    if codes != {"invalid_token", "expired_token"}:
+        return f"FAIL error_codes on a CRLF errors.md: got {sorted(codes)}"
+    # The fence, the YAML key and the blanked code of a SKILL.md with CRLF endings. "permissions:" has no value, so only the
+    # carriage return follows its colon.
+    fenced = crlf.join(["text", "```yaml", "permissions:", "  roles: x", "```", "[a](http://example.invalid/x)", "```", "[b](http://example.invalid/y)", "```", "tail", ""])
+    blocks = list(FENCE.finditer(fenced))
+    if len(blocks) != 2 or blocks[0].group(1).strip() != "yaml":
+        return f"FAIL FENCE on CRLF text: got {[(b.group(1), b.group(2)) for b in blocks]}"
+    keys = [m.group(2) for m in YAML_KEY.finditer(blocks[0].group(2))]
+    if keys != ["permissions", "roles"]:
+        return f"FAIL YAML_KEY on CRLF text: got {keys}"
+    blanked = blank_code(fenced)
+    if "example.invalid/y" in blanked or "example.invalid/x" not in blanked or "tail" not in blanked:
+        return "FAIL blank_code on CRLF text: the second fence was not blanked, or text outside it was"
+    return None
+
+
 def self_test():
     work = pathlib.Path(tempfile.mkdtemp(prefix="check-skills-self-test-"))
     try:
@@ -972,7 +995,7 @@ def self_test():
             if any(absent in line for line in problems):
                 print(f"FAIL rule {number}, {name}: reported {absent!r}")
                 return 1
-        failed = tool_missing_case(work) or real_guard_cases(work)
+        failed = crlf_case(work) or tool_missing_case(work) or real_guard_cases(work)
         if failed:
             print(failed)
             return 1

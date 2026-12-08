@@ -1,0 +1,11 @@
+{
+  "tool": "claude",
+  "version": "2.1.259 (Claude Code)",
+  "date": "2026-12-08",
+  "cases": [
+    "edit",
+    "multiedit",
+    "replace_all",
+    "write"
+  ]
+}
