@@ -61,6 +61,17 @@ public static class AgentFlows
         return query["error"].ToString();
     }
 
+    /// <summary>Asserts a 302 to the consent URL with only ?request=, and returns the handle.</summary>
+    public static string HandleOf(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        var location = response.Headers.Location!.OriginalString;
+        Assert.StartsWith(AuthAppFactory.McpConsentUrl + "?request=", location, StringComparison.Ordinal);
+        var query = QueryHelpers.ParseQuery(new Uri(location).Query);
+        Assert.Equal(["request"], query.Keys);
+        return query["request"].ToString();
+    }
+
     /// <summary>Path and query of a URL on the test host (the issuer's host is not the test server's).</summary>
     public static string PathAndQuery(string url) => new Uri(url).PathAndQuery;
 }

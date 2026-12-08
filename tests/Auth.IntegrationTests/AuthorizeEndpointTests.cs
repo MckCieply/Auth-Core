@@ -4,6 +4,7 @@ using Auth.IntegrationTests.Infrastructure;
 using Auth.Server.Agents;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Net.Http.Headers;
 
 namespace Auth.IntegrationTests;
 
@@ -99,9 +100,7 @@ public sealed class AuthorizeEndpointTests(PostgresFixture postgres, KeyMaterial
 
         Assert.Equal(1, Metadata.Calls);
         Assert.NotNull(await ClientRowAsync(url));
-        Assert.False(
-            (response.Headers.Location?.OriginalString ?? "").StartsWith(AuthAppFactory.McpConsentUrl + "?error=", StringComparison.Ordinal),
-            $"The request was diverted: {response.Headers.Location}");
+        AgentFlows.HandleOf(response);
     }
 
     [Fact]
@@ -212,4 +211,108 @@ public sealed class AuthorizeEndpointTests(PostgresFixture postgres, KeyMaterial
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         return 0;
     });
+
+    [Fact]
+    public async Task A_valid_request_answers_302_to_the_consent_url_and_sets_its_own_cookie()
+    {
+        var client = await RegisterAsync();
+
+        using var response = await AuthorizeAsync(Query(client));
+
+        var handle = AgentFlows.HandleOf(response);
+        Assert.Equal(43, handle.Length);
+        Assert.Equal("no-store", response.Headers.CacheControl!.ToString());
+        var cookie = Assert.Single(SetCookieHeaderValue.ParseList(response.Headers.GetValues("Set-Cookie").ToList()));
+        Assert.Matches("^auth_ar_[a-z0-9]{8}$", cookie.Name.ToString());
+        Assert.Equal("/auth/oauth", cookie.Path.ToString());
+        Assert.True(cookie.HttpOnly);
+        Assert.Equal(Microsoft.Net.Http.Headers.SameSiteMode.Lax, cookie.SameSite);
+        Assert.Equal(TimeSpan.FromMinutes(10), cookie.MaxAge);
+        Assert.False(cookie.Secure);   // Development; BindingCookiesTests covers Production
+    }
+
+    [Fact]
+    public async Task The_stored_row_holds_hashes_only()
+    {
+        var started = await StartAsync();
+        var binding = Browser.Cookies[BindingCookies.NameOf(started.Label)];
+
+        var row = await PendingRowAsync(started.Handle);
+
+        Assert.Equal(AgentSecrets.Hash(started.Handle), row.HandleHash);
+        Assert.Equal(AgentSecrets.Hash(binding), row.BindingHash);
+        var text = await InDbAsync(db => db.Database.SqlQuery<string>(
+                $"""SELECT row_to_json(r)::text AS "Value" FROM "PendingAgentRequests" r""")
+            .SingleAsync(TestContext.Current.CancellationToken));
+        Assert.DoesNotContain(started.Handle, text, StringComparison.Ordinal);
+        Assert.DoesNotContain(binding, text, StringComparison.Ordinal);
+        Assert.Equal(Clock.GetUtcNow().AddMinutes(10), row.ExpiresAt, TimeSpan.FromSeconds(1));
+        Assert.Null(row.UserId);
+        Assert.Null(row.Decision);
+    }
+
+    [Fact]
+    public async Task Openid_names_are_dropped_and_the_rest_is_requested()
+    {
+        var client = await RegisterAsync();
+
+        var started = await StartAsync(Query(client) with { Scope = "openid reports:read offline_access" });
+
+        Assert.Equal(["reports:read"], (await PendingRowAsync(started.Handle)).RequestedPermissions);
+    }
+
+    [Fact]
+    public async Task No_scope_requests_every_product_permission()
+    {
+        var started = await StartAsync();
+
+        Assert.Equal(["reports:approve", "reports:read", "templates:manage"], (await PendingRowAsync(started.Handle)).RequestedPermissions.Order());
+    }
+
+    [Fact]
+    public async Task A_resource_in_upper_case_is_stored_as_the_configured_one()
+    {
+        var client = await RegisterAsync();
+
+        var started = await StartAsync(Query(client) with { Resource = "HTTP://LOCALHOST:8080/mcp" });
+
+        Assert.Equal(AuthAppFactory.McpResource, (await PendingRowAsync(started.Handle)).Resource);
+    }
+
+    [Fact]
+    public async Task Two_requests_in_one_browser_get_two_cookies()
+    {
+        var first = await StartAsync();
+        var second = await StartAsync();
+
+        Assert.NotEqual(first.Label, second.Label);
+        Assert.Equal(2, Browser.BindingCookies.Count());
+    }
+
+    [Fact]
+    public async Task The_client_is_marked_used_at_most_once_a_minute()
+    {
+        var started = await StartAsync();
+        var first = (await ClientRowAsync(started.ClientId))!.LastUsedAt;
+        Assert.Equal(Clock.GetUtcNow(), first!.Value, TimeSpan.FromSeconds(1));
+
+        Clock.Advance(TimeSpan.FromSeconds(30));
+        await StartAsync(Query(started.ClientId));
+        Assert.Equal(first, (await ClientRowAsync(started.ClientId))!.LastUsedAt);
+
+        Clock.Advance(TimeSpan.FromSeconds(31));
+        await StartAsync(Query(started.ClientId));
+        Assert.Equal(Clock.GetUtcNow(), (await ClientRowAsync(started.ClientId))!.LastUsedAt!.Value, TimeSpan.FromSeconds(1));
+    }
+
+    [Fact]
+    public async Task An_approval_parameter_never_creates_a_request()
+    {
+        var client = await RegisterAsync();
+
+        using var response = await AuthorizeAsync(Query(client) with { Extra = [new("approval", AgentSecrets.New())] });
+
+        Assert.Equal("invalid_request", AgentFlows.ConsentErrorOf(response));
+        Assert.Equal(0, await InDbAsync(db => db.PendingAgentRequests.CountAsync(TestContext.Current.CancellationToken)));
+    }
 }

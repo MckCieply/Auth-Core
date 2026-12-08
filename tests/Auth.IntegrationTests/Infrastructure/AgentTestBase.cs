@@ -78,6 +78,25 @@ public abstract class AgentTestBase : AuditTestBase
         return response;
     }
 
+    public sealed record Started(string ClientId, AuthorizeQuery Query, string Handle, string Label);
+
+    /// <summary>A first arrival in <paramref name="browser"/> (the test's own by default); registers a client when no query is given.</summary>
+    protected async Task<Started> StartAsync(AuthorizeQuery? query = null, AgentBrowser? browser = null)
+    {
+        query ??= Query(await RegisterAsync());
+        var before = (browser ?? Browser).BindingCookies.ToHashSet(StringComparer.Ordinal);
+        using var response = await AuthorizeAsync(query, browser);
+        var handle = AgentFlows.HandleOf(response);
+        var cookie = Assert.Single((browser ?? Browser).BindingCookies, c => !before.Contains(c));
+        return new Started(query.ClientId, query, handle, cookie[BindingCookies.Prefix.Length..]);
+    }
+
+    protected Task<PendingAgentRequest> PendingRowAsync(string handle)
+    {
+        var hash = AgentSecrets.Hash(handle);
+        return InDbAsync(db => db.PendingAgentRequests.AsNoTracking().SingleAsync(r => r.HandleHash == hash, TestContext.Current.CancellationToken));
+    }
+
     public override async ValueTask DisposeAsync()
     {
         _agent?.Dispose();

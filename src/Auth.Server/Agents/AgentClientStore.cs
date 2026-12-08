@@ -152,4 +152,17 @@ public sealed class AgentClientStore(AuthDbContext db, IOpenIddictApplicationMan
             await transaction.CommitAsync(cancellationToken);
         }
     }
+
+    /// <summary>
+    /// Spec 0023 → Token endpoint: the client's LastUsedAt, written by one conditional update where it is null or older than one minute, so
+    /// one client row is written at most once a minute. Callers run it outside any other transaction and log a failure without changing
+    /// their answer.
+    /// </summary>
+    public Task<int> TouchAsync(string applicationId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var before = now - TimeSpan.FromMinutes(1);
+        return db.AgentClients
+            .Where(c => c.ApplicationId == applicationId && (c.LastUsedAt == null || c.LastUsedAt < before))
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.LastUsedAt, now), cancellationToken);
+    }
 }

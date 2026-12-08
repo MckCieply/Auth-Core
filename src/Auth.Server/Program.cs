@@ -189,6 +189,10 @@ if (mcp.Enabled && mcp.Option.DynamicRegistration)
         .ProducesOAuthError(StatusCodes.Status400BadRequest, AgentErrors.InvalidRedirectUri, AgentErrors.InvalidClientMetadata)
         .ProducesOAuthError(StatusCodes.Status503ServiceUnavailable, AgentErrors.TemporarilyUnavailable);
 }
+if (mcp.Enabled)
+{
+    app.MapGet(McpPaths.Authorize, AuthorizeEndpoint.HandleAsync).ExcludeFromDescription();
+}
 if (testingSettings.WindowEndpoint)
 {
     app.MapTestingApi();
