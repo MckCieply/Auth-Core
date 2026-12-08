@@ -134,6 +134,10 @@ export async function run({ tool, payload }) {
   for (const target of targets) {
     const inside = resolveInside(root, target.path, cwd);
     if (inside === null || inside.rel === '') continue;
+    if (inside.stream) {
+      trace({ ...record, path: inside.rel, decision: 'deny' });
+      return deny(tool, `Auth-Core secret guard: not written. ${printable(inside.rel)} names an NTFS stream (a ':' in the name), so the guard cannot tell which file is written. Write the file under its plain name.`);
+    }
     record.path ??= inside.rel;
     if (await isIgnored(root, inside.rel)) continue;
     const findings = scanTarget(target, inside);

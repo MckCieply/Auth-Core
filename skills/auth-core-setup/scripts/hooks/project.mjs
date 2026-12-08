@@ -1,7 +1,7 @@
 // What both hooks share: the project root, paths inside it, git, .auth-core/kit.json and its version rule, the image rule, the
 // error class of a failure, the hash of the hooks, the trace and the printable escaping of text quoted to the agent (spec 0014).
 import { appendFileSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -45,8 +45,11 @@ export function resolveInside(root, path, cwd) {
   if (rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel)) return null;
   if (rel === '') return { abs: real, rel: '' };
   const parts = real.slice(root.length).replace(/^[\\/]+/, '').split(sep);
-  // Windows ignores trailing dots and spaces in a name: "s.ini." is the file "s.ini" (T3-M9).
-  return { abs: real, rel: (process.platform === 'win32' ? parts.map((part) => part.replace(/[. ]+$/, '') || part) : parts).join('/') };
+  // Windows ignores trailing dots and spaces in a name: "s.ini." is the file "s.ini" (T3-M9). A ':' in a name is an NTFS stream
+  // ("s.ini::$DATA" writes the file s.ini): the caller refuses it, because the kind of file cannot be read from the name (S7).
+  // The path as given is read too: for an existing file Windows resolves "s.ini::$DATA" to "s.ini" and the colon is gone from `real`.
+  const stream = process.platform === 'win32' && (parts.some((part) => part.includes(':')) || absolute.slice(parse(absolute).root.length).includes(':'));
+  return { abs: real, stream, rel: (process.platform === 'win32' ? parts.map((part) => part.replace(/[. ]+$/, '') || part) : parts).join('/') };
 }
 
 /** git in the project root, without a shell. Rejects when git cannot be started (ENOENT): the caller fails closed. */

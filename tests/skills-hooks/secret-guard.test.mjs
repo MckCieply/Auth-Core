@@ -397,3 +397,14 @@ test('Claude NotebookEdit: the new cell source is checked against the notebook (
   allowed(await guard(p, edit('print("hello")')));
   allowed(await guard(p, edit('token = "changeme"')));
 });
+
+test('a name with an NTFS stream suffix is refused, whatever the text (S7)', { skip: process.platform !== 'win32' }, async () => {
+  const p = await project();
+  p.write('settings.ini', '[a]\n');
+  p.track('settings.ini');
+  for (const name of ['settings.ini::$DATA', 'settings.ini:stream', '.env::$DATA']) {
+    const message = denial(await guard(p, write(p, name, 'hello\n')));
+    assert.match(message, /^Auth-Core secret guard: not written\. .* names an NTFS stream/, name);
+  }
+  allowed(await guard(p, write(p, 'notes.txt', 'hello\n')));
+});
