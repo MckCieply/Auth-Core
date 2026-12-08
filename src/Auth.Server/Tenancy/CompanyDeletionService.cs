@@ -15,7 +15,8 @@ namespace Auth.Server.Tenancy;
 /// this company: <c>403 permissions_changed</c> at the company API, <c>401 invalid_grant</c> at refresh; the <c>401</c> of an unknown address
 /// at login when the account is gone.
 /// </summary>
-public sealed class CompanyDeletionService(AuthDbContext db, CompanyGuard guard, ManifestHolder manifest, AccountDeletion deletion, AuditLog audit)
+public sealed class CompanyDeletionService(
+    AuthDbContext db, CompanyGuard guard, ManifestHolder manifest, AccountDeletion deletion, AuditLog audit, Auth.Server.Agents.AgentGrantRevoker revoker)
 {
     /// <summary>
     /// Refused, in this order: <c>not_found</c> (no such company), <c>permissions_changed</c> (a member who no longer holds
@@ -82,6 +83,11 @@ public sealed class CompanyDeletionService(AuthDbContext db, CompanyGuard guard,
         // company; a member who has another space keeps the account and the sessions there (spec 0015). Under the company lock only, never
         // an address lock per member (spec 0010 → Locks): a large company could not be deleted otherwise.
         await db.Memberships.Where(m => m.CompanyId == companyId).ExecuteDeleteAsync(cancellationToken);
+
+        // Spec 0023 → Revocation: every grant of the company ends here, after the memberships (lock order) and before the accounts and the company
+        // go: the audit rows and the revoked authorizations are staged in this transaction, the grant rows then cascade away.
+        await revoker.RevokeInCompanyAsync(companyId, null, current.UserId, cancellationToken);
+
         var keepers = await db.Memberships.AsNoTracking()
             .Where(m => members.Contains(m.UserId))
             .Select(m => m.UserId)

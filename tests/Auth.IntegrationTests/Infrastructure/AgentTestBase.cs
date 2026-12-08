@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Auth.Infrastructure.Persistence;
 using Auth.Server.Agents;
+using Auth.Server.Email;
 using Auth.Server.Tenancy;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -25,7 +26,7 @@ public abstract class AgentTestBase : AuditTestBase
         string? secondResource = null)
         : base(postgres, keys)
     {
-        Factory.WithMcp(selfRegistration, dynamicRegistration);
+        Factory.WithMcp(selfRegistration, dynamicRegistration).WithoutHostedService<AgentGrantPruningService>();
         if (secondResource is not null)
         {
             Factory.WithSetting(McpSettings.ResourcesKey + ":1", secondResource);
@@ -285,6 +286,64 @@ public abstract class AgentTestBase : AuditTestBase
             && g.ExpiresAt > now && g.RefreshExpiresAt > now
             && db.Set<OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreAuthorization>()
                 .Any(a => a.Id == g.AuthorizationId && a.Status == "valid"), TestContext.Current.CancellationToken));
+    }
+
+    protected async Task<AgentPruneCounts> RunAgentPrunerAsync()
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AgentGrantPruner>().RunAsync(TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>A call of Auth Core's own API as a signed-in person makes it: the bearer token and the auth_rt cookie.</summary>
+    protected async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, string? access, string? refresh)
+    {
+        using var request = SettingsApi.Request(method, path, access, refresh);
+        return await Client.SendAsync(request, TestContext.Current.CancellationToken);
+    }
+
+    protected async Task<List<JsonElement>> AgentsAsync(SessionApi.Session session, string path)
+    {
+        using var response = await SendAsync(HttpMethod.Get, path, session.AccessToken, session.RefreshToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return [.. (await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)).GetProperty("agents").EnumerateArray()];
+    }
+
+    /// <summary>The person's personal space, straight in the database; made when the person has none (a member added by AddMemberAsync).</summary>
+    protected Task<Guid> PersonalSpaceAsync(Guid userId) =>
+        InDbAsync(async db =>
+        {
+            var existing = await db.Memberships.AsNoTracking()
+                .Where(m => m.UserId == userId && db.Companies.Any(c => c.Id == m.CompanyId && c.Kind == CompanyKind.Personal))
+                .Select(m => (Guid?)m.CompanyId)
+                .FirstOrDefaultAsync(TestContext.Current.CancellationToken);
+            if (existing is { } id)
+            {
+                return id;
+            }
+
+            var space = PersonalSpaces.Add(db, userId, StorableTime.Now(Clock));
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            return space;
+        });
+
+    /// <summary>Deletes a company the way the operator's delete-org command does: through CompanyDeletionService.</summary>
+    protected async Task DeleteCompanyThroughTheServiceAsync(Guid company, string name)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var outcome = await scope.ServiceProvider.GetRequiredService<CompanyDeletionService>()
+            .DeleteAsync(Actor.Operator, company, name, TestContext.Current.CancellationToken);
+        Assert.True(outcome.Succeeded, outcome.Error);
+    }
+
+    /// <summary>Creates an operator client, as the operator's command does (Task 18 replaces the body with the CLI).</summary>
+    protected async Task<string> AddOperatorClientAsync(string name)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var clientId = RegistrationEndpoint.NewClientId();
+        await scope.ServiceProvider.GetRequiredService<AgentClientStore>().CreateAsync(
+            new NewAgentClient(clientId, AgentClient.Operator, name, null, [AgentFlows.LoopbackRedirect], null, null),
+            TestContext.Current.CancellationToken);
+        return clientId;
     }
 
     /// <summary>Removes a member the way the operator's remove-member command does (force: the last admin may go too).</summary>

@@ -76,7 +76,7 @@ builder.Services.AddScoped<AgentClientStore>();
 builder.Services.AddScoped<ConsentService>();
 builder.Services.AddScoped<ConsentIssuer>();
 builder.Services.AddScoped<AgentGrantCheck>();
-builder.Services.AddScoped<AgentGrantRevoker>();
+builder.Services.AddScoped<AgentGrantPruner>();
 MetadataHttpClient.Add(builder.Services);
 builder.Services.AddSingleton<ClientMetadataFetcher>();
 builder.Services.AddSingleton<ClientMetadataFlights>();
@@ -123,6 +123,7 @@ builder.Services.AddSingleton<DecoyPasswordHash>();
 builder.Services.AddHostedService<TokenPruningService>();
 builder.Services.AddHostedService<LockoutPruningService>();
 builder.Services.AddHostedService<AuditPruningService>();
+builder.Services.AddHostedService<AgentGrantPruningService>();
 builder.Services.AddHostedService<MailDispatchService>();
 builder.Services.AddHostedService<EmailPruningService>();
 builder.Services.AddHostedService<ApiKeyExpiryService>();
@@ -198,6 +199,7 @@ if (mcp.Enabled)
     app.MapGet(McpPaths.Authorize, AuthorizeEndpoint.HandleAsync).ExcludeFromDescription();
     app.MapPost(McpPaths.Token, (HttpContext http, CancellationToken _) => AgentTokenEndpoint.HandleAsync(http)).ExcludeFromDescription();
     app.MapConsentApi();
+    app.MapAgentGrants();
 }
 if (testingSettings.WindowEndpoint)
 {

@@ -26,6 +26,7 @@ public static class TenancyServices
         services.AddScoped<InvitationService>();
         services.AddScoped<InviteAcceptance>();
         services.AddScoped<MemberService>();
+        services.AddScoped<Auth.Server.Agents.AgentGrantRevoker>();
         services.AddScoped<RoleService>();
         services.AddScoped<OperatorCommands>();
         // Spec 0020: the key commands, shared by the CLI and the server's tests.

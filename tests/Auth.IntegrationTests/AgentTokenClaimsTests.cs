@@ -39,6 +39,7 @@ public sealed class AgentTokenClaimsTests(PostgresFixture postgres, KeyMaterialF
     [Theory]
     [InlineData("/auth/me")]
     [InlineData("/auth/org/members")]
+    [InlineData("/auth/account/agents")]
     public async Task Auth_cores_own_api_answers_an_agent_token_401(string path)
     {
         var (company, _, session) = await PersonAsync();

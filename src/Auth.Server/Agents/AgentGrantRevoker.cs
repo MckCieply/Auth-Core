@@ -55,6 +55,22 @@ public sealed class AgentGrantRevoker(
         return true;
     }
 
+    /// <summary>Spec 0023 → Revocation: the grants of one member (or all, userId null) in a company, inside the removal's transaction.</summary>
+    public async Task<int> RevokeInCompanyAsync(Guid companyId, Guid? userId, Guid? actorUserId, CancellationToken cancellationToken)
+    {
+        var ids = await db.AgentGrants.AsNoTracking()
+            .Where(g => g.CompanyId == companyId && (userId == null || g.UserId == userId) && g.RevokedAt == null)
+            .Select(g => g.Id)
+            .ToListAsync(cancellationToken);
+        var revoked = 0;
+        foreach (var id in ids)
+        {
+            revoked += await RevokeAsync(id, AgentGrant.ReasonMembershipEnded, actorUserId, audited: true, cancellationToken) ? 1 : 0;
+        }
+
+        return revoked;
+    }
+
     /// <summary>
     /// Decision 22: every other row of the same person, company, client and resource that the partial unique index covers (RevokedAt null,
     /// FirstUsedAt set), live or not, is revoked with replaced before <paramref name="grant"/>'s FirstUsedAt is set.

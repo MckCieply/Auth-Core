@@ -12,7 +12,8 @@ public sealed record MemberRemoval(bool AccountDeleted);
 /// The company API and the operator command both call it. Everything that changes anything runs in one transaction
 /// that begins by locking the company, so that the last-manager check and the change cannot be interleaved with another.
 /// </summary>
-public sealed class MemberService(AuthDbContext db, CompanyGuard guard, ManifestHolder manifest, AccountDeletion deletion, AuditLog audit)
+public sealed class MemberService(
+    AuthDbContext db, CompanyGuard guard, ManifestHolder manifest, AccountDeletion deletion, AuditLog audit, Auth.Server.Agents.AgentGrantRevoker revoker)
 {
     /// <summary>The company's members, sorted by address, ordinally.</summary>
     public async Task<IReadOnlyList<MemberItem>> ListAsync(Guid companyId, CancellationToken cancellationToken)
@@ -161,6 +162,9 @@ public sealed class MemberService(AuthDbContext db, CompanyGuard guard, Manifest
 
         // The membership goes first, by a direct delete in this transaction (its row lock is the first lock on the member's rows).
         await db.Memberships.Where(m => m.CompanyId == companyId && m.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+
+        // Spec 0023 → Lock order: the agent grants end after the membership delete, never before it (a refresh holds the membership, then the grant row).
+        await revoker.RevokeInCompanyAsync(companyId, userId, current.UserId, cancellationToken);
 
         // Another space left: the account is kept, with its other sessions. A plain read, no account row lock (spec 0017 → Locks): the
         // routine locks the account itself, and only for an account that has none left.
