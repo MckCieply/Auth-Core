@@ -63,7 +63,7 @@ public static class ContractShape
                 foreach (var property in element.EnumerateObject())
                 {
                     text.Append(first ? "" : ",").Append('"').Append(property.Name).Append("\":");
-                    Walk(property.Value, text, SecretMembers.Contains(property.Name));
+                    Walk(property.Value, text, secret || SecretMembers.Contains(property.Name));
                     first = false;
                 }
 

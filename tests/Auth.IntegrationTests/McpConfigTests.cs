@@ -94,8 +94,11 @@ public sealed class McpConfigTests(PostgresFixture postgres, KeyMaterialFixture 
         }
 
         using var health = await Client.GetAsync("/auth/health", TestContext.Current.CancellationToken);
+        var report = await Factory.Services.GetRequiredService<HealthCheckService>().CheckHealthAsync(TestContext.Current.CancellationToken);
 
         Assert.False(Factory.Services.GetRequiredService<McpFeature>().Enabled);
+        Assert.Contains(McpSettings.ResourcesKey, report.Entries["mcp"].Description, StringComparison.Ordinal);
+        Assert.Contains("1 to 10 URIs", report.Entries["mcp"].Description, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -104,8 +107,11 @@ public sealed class McpConfigTests(PostgresFixture postgres, KeyMaterialFixture 
         Factory.WithMcp().WithSetting(McpSettings.ResourcesKey + ":1", AuthAppFactory.McpResource);
 
         using var health = await Client.GetAsync("/auth/health", TestContext.Current.CancellationToken);
+        var report = await Factory.Services.GetRequiredService<HealthCheckService>().CheckHealthAsync(TestContext.Current.CancellationToken);
 
         Assert.False(Factory.Services.GetRequiredService<McpFeature>().Enabled);
+        Assert.Contains(McpSettings.ResourcesKey, report.Entries["mcp"].Description, StringComparison.Ordinal);
+        Assert.Contains("twice", report.Entries["mcp"].Description, StringComparison.Ordinal);
     }
 
     [Fact]

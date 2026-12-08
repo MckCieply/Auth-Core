@@ -20,6 +20,7 @@ public sealed class ResourceUrisTests
     [InlineData("https://notes.example.com/mcp?x=1", false, false)]
     [InlineData("https://notes.example.com/mcp#x", false, false)]
     [InlineData("https://user@notes.example.com/mcp", false, false)]
+    [InlineData("https://notes.example.com:/mcp", false, false)]
     [InlineData("mcp", false, false)]
     [InlineData("", false, false)]
     public void A_configured_resource_follows_the_rules(string value, bool development, bool accepted) =>
@@ -42,6 +43,8 @@ public sealed class ResourceUrisTests
     [InlineData("https://notes.example.com/mcp#x")]
     [InlineData("https://u:p@notes.example.com/mcp")]
     [InlineData("notes.example.com/mcp")]
+    [InlineData("https://notes.example.com:/mcp")]
+    [InlineData("https://notes.example.com:")]
     [InlineData("")]
     public void A_requested_resource_with_a_query_fragment_or_user_info_is_refused(string requested) =>
         Assert.Null(ResourceUris.Normalize(requested));

@@ -36,6 +36,8 @@ public sealed class AgentStorageTests(PostgresFixture postgres, KeyMaterialFixtu
         Assert.Equal(clientId, await InDbAsync(db => db.AgentClients.Where(c => c.ApplicationId == applicationId).Select(c => c.ClientId).SingleAsync()));
     }
 
+    // The width 100 refuses 513 characters too, so this row cannot tell 512 from 100: the 512 line is pinned by the width test and the
+    // 512-character round trip above. It stays as the upper bound of the application table.
     [Fact]
     public async Task A_513_character_client_id_is_refused_by_the_application_table()
     {

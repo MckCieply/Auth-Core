@@ -63,7 +63,7 @@ public sealed record McpSettings(IReadOnlyList<string> Resources, Uri? ConsentUr
                     : "must hold absolute https URIs in normalized form, without a query, fragment, user info or trailing slash");
             }
 
-            if (resource == audience || resource == trimmedIssuer || trimmedIssuer.StartsWith(resource, StringComparison.Ordinal))
+            if (resource == audience || resource == trimmedIssuer || trimmedIssuer.StartsWith(resource + "/", StringComparison.Ordinal))
             {
                 return Problem(ResourcesKey, "must not equal Auth:Tokens:Audience, the issuer or a prefix of the issuer");
             }

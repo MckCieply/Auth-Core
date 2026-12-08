@@ -63,6 +63,11 @@ public static class ResourceUris
             return null;
         }
 
+        if (authority.EndsWith(':'))
+        {
+            return null;   // an empty port: "https://host:/mcp" is not the normal form (no port, or a non-default one)
+        }
+
         authority = authority.ToLowerInvariant();
         var defaultPort = scheme == "https" ? ":443" : ":80";
         if (authority.EndsWith(defaultPort, StringComparison.Ordinal) && !authority.EndsWith("]" + defaultPort[1..], StringComparison.Ordinal))

@@ -131,6 +131,8 @@ public sealed class McpDiscoveryTests(PostgresFixture postgres, KeyMaterialFixtu
     [InlineData("subject_types_supported")]
     [InlineData("claims_supported")]
     [InlineData("claims_parameter_supported")]
+    [InlineData("request_uri_parameter_supported")]
+    [InlineData("prompt_values_supported")]
     [InlineData("request_parameter_supported")]
     [InlineData("userinfo_endpoint")]
     [InlineData("end_session_endpoint")]

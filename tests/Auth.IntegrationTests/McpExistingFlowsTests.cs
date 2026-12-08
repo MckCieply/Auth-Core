@@ -71,6 +71,8 @@ public sealed class McpExistingFlowsTests(PostgresFixture postgres, KeyMaterialF
         Assert.Equal(ContractShape.Pinned(FormRefusalShape), await ContractShape.OfAsync(response));
     }
 
+    // The body has no email or password, so what refuses it is the shape check of the JSON login (JsonLoginRequestHandler.TryParseCredentials),
+    // not a look at grant_type. The test pins the whole answer, so a handler that starts to accept the grant or changes the text goes red.
     [Fact]
     public async Task An_authorization_code_grant_in_json_is_refused()
     {
