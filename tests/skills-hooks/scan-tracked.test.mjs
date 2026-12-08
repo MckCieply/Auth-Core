@@ -1,6 +1,6 @@
 // The report's scanner (spec 0014, criterion 27): the files git tracks and the untracked files git does not ignore are
-// scanned with the guard's own detectors; an ignored file is never read; a file with a NUL byte in its first 8 KiB is skipped
-// as binary; each finding is <path>:<line>: <detector>, never the value.
+// scanned with the guard's own detectors; an ignored file is never read; a file with a NUL byte in its first 8 KiB is scanned
+// with the NULs removed; each finding is <path>:<line>: <detector>, never the value.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -49,15 +49,15 @@ test('a clean project gives exit 0 and no finding', async () => {
   assert.equal(summary(run.stderr), 'scan-tracked: scanned 2, binary 0, skipped 0, findings 0');
 });
 
-test('a NUL byte in the first 8 KiB skips the file; one after 8 KiB does not', async () => {
+test('a file with a NUL byte in the first 8 KiB is scanned with the NULs removed, like one with a NUL after 8 KiB (S11)', async () => {
   const project = await makeProject();
   const key = secretShaped('apiKey');
   project.write('assets/blob.bin', Buffer.concat([Buffer.from([0x89, 0x00, 0x01]), Buffer.from(`\nk = "${key}"\n`)]));
   project.write('data/big.txt', Buffer.concat([Buffer.from('x'.repeat(9000)), Buffer.from([0x00]), Buffer.from(`\nk = "${key}"\n`)]));
   const run = await runNode(SCANNER, [], { cwd: project.root });
   assert.equal(run.code, 1, run.stderr);
-  assert.deepEqual(lines(run.stdout), ['data/big.txt:2: Auth-Core API key']);
-  assert.equal(summary(run.stderr), 'scan-tracked: scanned 2, binary 1, skipped 0, findings 1');
+  assert.deepEqual(lines(run.stdout).sort(), ['assets/blob.bin:2: Auth-Core API key', 'data/big.txt:2: Auth-Core API key']);
+  assert.equal(summary(run.stderr), 'scan-tracked: scanned 3, binary 1, skipped 0, findings 2');
 });
 
 test('the test-file rules are the guard\'s: a password in a test passes, an API key in a test is reported', async () => {
@@ -97,7 +97,7 @@ test('outside a git work tree, without git, and with an argument it scans nothin
   assert.equal(summary(withArgument.stderr), "usage: node scan-tracked.mjs (run it from the project's root; it takes no argument)");
 });
 
-test('a file over 1 MiB and the files under node_modules, bin and obj are not read; each large file is named (P3-6)', async () => {
+test('a file over 1 MiB and the files under node_modules are not read, tracked bin and obj files are (P3-6, S11)', async () => {
   const project = await makeProject();
   const key = secretShaped('apiKey');
   project.write('big.txt', 'x'.repeat(2 * 1024 * 1024) + `\nKEY = "${key}"\n`);
@@ -106,10 +106,10 @@ test('a file over 1 MiB and the files under node_modules, bin and obj are not re
 
   const run = await runNode(SCANNER, [], { cwd: project.root });
 
-  assert.equal(run.code, 0, run.stderr);
-  assert.equal(run.stdout, '');
+  assert.equal(run.code, 1, run.stderr);
+  assert.deepEqual(lines(run.stdout).sort(), ['bin/a.py:1: Auth-Core API key', 'obj/a.py:1: Auth-Core API key', 'src/bin/a.py:1: Auth-Core API key']);
   assert.ok(lines(run.stderr).includes('scan-tracked: skipped (too large, over 1 MiB): big.txt'), run.stderr);
-  assert.equal(summary(run.stderr), 'scan-tracked: scanned 2, binary 0, skipped 5, findings 0');
+  assert.equal(summary(run.stderr), 'scan-tracked: scanned 5, binary 0, skipped 2, findings 3');
 });
 
 test('the time limit stops the scan with exit 2 and says how many files were not scanned (P3-6)', async () => {
@@ -160,17 +160,19 @@ test('a scan from a subfolder says that only the folder was scanned', async () =
   assert.ok(lines(run.stderr).includes("scan-tracked: run from the folder api/, not the project's root: only that folder was scanned"), run.stderr);
 });
 
-test('UTF-16 text is scanned, with a byte order mark and without one; other NUL files stay binary', async () => {
+test('UTF-16 text is scanned, with a byte order mark and without one; other NUL files are scanned with the NULs removed', async () => {
   const project = await makeProject();
   const key = secretShaped('apiKey');
   const text = `KEY = "${key}"\r\n`;
   project.write('bom.ini', Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]));
   project.write('plain16.ini', Buffer.from(text, 'utf16le'));
   project.write('blob.bin', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 1, 2, 3, 4, 0, 0, 9]));
+  project.write('nul.py', Buffer.concat([Buffer.from([0x00]), Buffer.from(`KEY = "${key}"
+`)]));
   const run = await runNode(SCANNER, [], { cwd: project.root });
   assert.equal(run.code, 1, run.stderr);
-  assert.deepEqual(lines(run.stdout).sort(), ['bom.ini:1: Auth-Core API key', 'plain16.ini:1: Auth-Core API key']);
-  assert.equal(summary(run.stderr), 'scan-tracked: scanned 3, binary 1, skipped 0, findings 2');
+  assert.deepEqual(lines(run.stdout).sort(), ['bom.ini:1: Auth-Core API key', 'nul.py:1: Auth-Core API key', 'plain16.ini:1: Auth-Core API key']);
+  assert.equal(summary(run.stderr), 'scan-tracked: scanned 5, binary 2, skipped 0, findings 3');
   assert.ok(!run.stdout.includes(key) && !run.stderr.includes(key));
 });
 

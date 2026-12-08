@@ -1,10 +1,10 @@
 // The secret scan of the security report (spec 0014, auth-core-security-report): the detectors of the secret guard over every
 // file git tracks or would track, as `git ls-files -co --exclude-standard` lists them. A file git ignores is never opened. A file
-// with a NUL byte in its first 8 KiB is skipped as binary, except UTF-16 text (with or without a byte order mark), which is
-// decoded. One line per finding, <path>:<line>: <detector>; never the value.
+// with a NUL byte in its first 8 KiB is scanned with the NULs removed, as the guard reads it; UTF-16 text (with or without a byte
+// order mark) is decoded first. One line per finding, <path>:<line>: <detector>; never the value.
 //
 // Limits, because the scan runs inside an agent's turn (P3-6): a file over 1 MiB is not read (named on standard error), a
-// path with a folder .git, node_modules, bin or obj is not read, and the scan stops after 20 seconds
+// path with a folder .git or node_modules is not read, and the scan stops after 20 seconds
 // (AUTH_CORE_SCAN_LIMIT_MS, for the tests).
 //
 // Run from the project's root, with no argument: node <this skill's folder>/scripts/scan-tracked.mjs
@@ -15,7 +15,8 @@ import { findSecrets } from './secrets.mjs';
 
 const BINARY_PROBE = 8 * 1024;
 const MAX_BYTES = 1024 * 1024;
-const SKIP_FOLDERS = new Set(['.git', 'node_modules', 'bin', 'obj']);
+// bin/ and obj/ are not skipped: git leaves ignored build output out already, so what is tracked there is scripts or sources (S11).
+const SKIP_FOLDERS = new Set(['.git', 'node_modules']);
 const LIMIT_MS = /^[0-9]+$/.test(process.env.AUTH_CORE_SCAN_LIMIT_MS ?? '') ? Number(process.env.AUTH_CORE_SCAN_LIMIT_MS) : 20_000;
 const NUL = String.fromCharCode(0);
 
@@ -131,11 +132,9 @@ function main() {
     }
     let text = null;
     if (data.subarray(0, BINARY_PROBE).includes(0)) {
+      // Not UTF-16: scanned all the same, with the NUL bytes removed as the guard does; the count tells how many held a NUL (S11).
       text = decodeUtf16(data);
-      if (text === null) {
-        binary += 1;
-        continue;
-      }
+      if (text === null) binary += 1;
     }
     scanned += 1;
     for (const finding of findSecrets(text ?? data.toString('utf8'), path)) {
