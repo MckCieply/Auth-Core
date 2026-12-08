@@ -1,11 +1,13 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using Auth.IntegrationTests.Infrastructure;
+using Auth.Server.Agents;
 using Auth.Server.Email;
 using Auth.Server.Providers;
 using Auth.Server.Signup;
 using Auth.Server.Tenancy;
 using Auth.Server.Testing;
+using Auth.Server.Tokens;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -57,6 +59,36 @@ public sealed class ShippedConfigurationTests(PostgresFixture postgres, KeyMater
             }
         }
 
+        return settings;
+    }
+
+    /// <summary>
+    /// The MCP settings the dev stack gives the auth service in the notes sample's compose file (spec 0023): the resource list, the consent
+    /// address and the issuer the consent address must share an origin with, and nothing else of that file. The manifest turns <c>mcp</c> on, so a host built from it needs them to be healthy.
+    /// </summary>
+    private static Dictionary<string, string> NotesMcpSettings()
+    {
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var line in File.ReadAllLines(RepositoryFile("samples/notes-api/compose.yml")))
+        {
+            var trimmed = line.Trim();
+            var colon = trimmed.IndexOf(": ", StringComparison.Ordinal);
+            if (colon <= 0 || !trimmed.StartsWith("Auth__", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var key = trimmed[..colon].Replace("__", ":", StringComparison.Ordinal);
+            // The issuer too: the consent address must have the issuer's origin, and the dev stack's issuer is the proxy's, not the factory's.
+            if (key.StartsWith(McpSettings.ResourcesKey + ":", StringComparison.Ordinal) || key == McpSettings.ConsentUrlKey || key == TokenOptions.IssuerKey)
+            {
+                settings[key] = trimmed[(colon + 2)..].Trim('"');
+            }
+        }
+
+        Assert.Contains(settings.Keys, key => key.StartsWith(McpSettings.ResourcesKey + ":", StringComparison.Ordinal));
+        Assert.True(settings.ContainsKey(McpSettings.ConsentUrlKey), "the notes compose file gives no consent address");
+        Assert.True(settings.ContainsKey(TokenOptions.IssuerKey), "the notes compose file gives no issuer");
         return settings;
     }
 
@@ -123,7 +155,7 @@ public sealed class ShippedConfigurationTests(PostgresFixture postgres, KeyMater
         await using var factory = new AuthAppFactory(postgres, keys)
             .WithSetting(ManifestSettings.PathKey, "../../samples/notes-api/auth.yaml")
             .WithSetting(MailSettingsLoader.CompleteSignupUrlKey, DevelopmentAddress());
-        foreach (var (key, value) in OverlaySettings())
+        foreach (var (key, value) in OverlaySettings().Concat(NotesMcpSettings()))
         {
             factory.WithSetting(key, value);
         }
