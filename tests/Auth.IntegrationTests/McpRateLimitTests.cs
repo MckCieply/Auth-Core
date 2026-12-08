@@ -50,6 +50,21 @@ public sealed class McpRateLimitTests(PostgresFixture postgres, KeyMaterialFixtu
         Assert.Equal("too_many_attempts", body.RootElement.GetProperty("error").GetString());
     }
 
+    [Theory]
+    [InlineData("/auth/oauth/register")]
+    [InlineData("/auth/oauth/register/")]
+    public async Task With_dynamic_registration_off_the_unmapped_register_path_keeps_the_json_api_shape(string path)
+    {
+        Factory.WithMcp(dynamicRegistration: false).WithSetting(RateLimitSettings.EnabledKey, "true")
+            .WithSetting(RateLimitSettings.PermitKey(RatePolicy.Register), "1");
+
+        await Client.PostAsync(path, new StringContent("{}", System.Text.Encoding.UTF8, "application/json"));
+        using var second = await Client.PostAsync(path, new StringContent("{}", System.Text.Encoding.UTF8, "application/json"));
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, second.StatusCode);
+        Assert.Contains("\"retry_after_seconds\"", await second.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task The_approval_api_keeps_the_json_api_shape()
     {

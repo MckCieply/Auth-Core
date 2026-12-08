@@ -50,9 +50,10 @@ public static class RatePolicies
 
     /// <summary>
     /// The policy of a request, chosen by method and path (the path compared without regard to case or one trailing slash), or
-    /// <see langword="null"/> for a request outside <c>/auth/</c>. Only a <c>POST</c> to the specific paths, and a <c>GET</c> of the start or the
-    /// callback of a provider round trip (spec 0011), is not "general". With <paramref name="apiKeysOn"/>, the verification path of spec 0020
-    /// is <see langword="null"/> too.
+    /// <see langword="null"/> for a request outside <c>/auth/</c>, except that with <paramref name="mcpOn"/> the two metadata paths of spec 0023
+    /// outside <c>/auth</c> are "general". Only a <c>POST</c> to the specific paths, and a <c>GET</c> of the start or the callback of a provider
+    /// round trip (spec 0011), is not "general". With <paramref name="apiKeysOn"/>, the verification path of spec 0020 is
+    /// <see langword="null"/> too.
     /// </summary>
     public static RatePolicy? Classify(string method, PathString path, bool apiKeysOn = false, bool mcpOn = false)
     {
@@ -139,6 +140,14 @@ public static class RatePolicies
         }
 
         return RatePolicy.General;
+    }
+
+    /// <summary>The register path, with or without a trailing slash and in any case (the form the routing matches).</summary>
+    public static bool IsRegisterPath(PathString path)
+    {
+        var text = path.Value ?? "";
+        var trimmed = text.Length > 1 && text[^1] == '/' ? text[..^1] : text;
+        return trimmed.Equals(Agents.McpPaths.Register, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Plan 0023, M5: the paths whose 429 has the OAuth shape (the slash form and any case, as the routing matches them).</summary>
