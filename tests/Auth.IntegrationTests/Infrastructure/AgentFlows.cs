@@ -41,7 +41,7 @@ public static class AgentFlows
         return (response, text.Length == 0 ? default : JsonDocument.Parse(text).RootElement.Clone());
     }
 
-    /// <summary>A PKCE verifier: 32 random bytes, base64url, 43 characters (RFC 7636 §4.1).</summary>
+    /// <summary>A PKCE verifier: 32 random bytes, base64url, 43 characters (RFC 7636 section 4.1).</summary>
     public static string NewVerifier() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
 
     public static string ChallengeOf(string verifier) => Base64Url.EncodeToString(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
