@@ -117,6 +117,10 @@ export async function run({ tool, payload }) {
   if (!ignore && typeof refuse === 'string') {
     // The patch holds a line the Codex grammar does not allow: the guard cannot tell what it writes, so it writes nothing (S3).
     trace({ ...record, decision: 'deny' });
+    // A Copilot input past the list or depth limit (R3) holds no patch: it gets its own sentence (R5).
+    if (/^(?:a write nested|a list of more)/.test(refuse)) {
+      return deny(tool, `Auth-Core secret guard: not written. The input holds ${refuse}, so the guard cannot read every text it writes. Write the files one at a time.`);
+    }
     return deny(tool, `Auth-Core secret guard: not written. The patch holds ${refuse}, so the guard cannot tell which text goes to which file. Write the files one at a time with plain patches.`);
   }
   if (ignore || targets.length === 0) {

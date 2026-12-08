@@ -432,7 +432,8 @@ test('a Copilot input past the list or depth limit that holds a write is refused
   for (const input of [{ replacements: longList }, deep]) {
     const result = await run(input);
     assert.equal(result.code, 2);
-    assert.match(result.stderr, /^Auth-Core secret guard: not written./);
+    assert.match(result.stderr, /^Auth-Core secret guard: not written. The input holds (?:a list of more than 100 entries|a write nested deeper than the guard reads), .*Write the files one at a time.$/m);
+    assert.ok(!result.stderr.includes('patch'), result.stderr);
   }
   allowed(await run({ replacements: Array.from({ length: 101 }, () => ({ note: 'x' })) }));
   allowed(await run({ a: { b: { c: { d: { note: 'x' } } } } }));

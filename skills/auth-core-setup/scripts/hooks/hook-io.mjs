@@ -139,7 +139,7 @@ function copilotCollect(value, inherited, depth, out) {
   for (const child of Object.values(value)) {
     if (child === null || typeof child !== 'object') continue;
     if (depth >= 3) {
-      if (holdsWrite(child, path, { left: 5000 })) out.refuse ??= 'an input nested deeper than the guard reads';
+      if (holdsWrite(child, path, { left: 5000 })) out.refuse ??= 'a write nested deeper than the guard reads';
       continue;
     }
     const entries = Array.isArray(child) ? child : [child];
