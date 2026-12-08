@@ -1,4 +1,5 @@
 using Auth.Infrastructure.Persistence;
+using Auth.Server.Agents;
 using Auth.Server.Audit;
 using Auth.Server.Tenancy;
 using Microsoft.EntityFrameworkCore;
@@ -20,7 +21,7 @@ namespace Auth.Server.Sessions;
 /// the family.
 /// </summary>
 public sealed partial class RefreshReuseAuditHandler(
-    IOpenIddictTokenManager tokens, IOpenIddictAuthorizationManager authorizations, TimeProvider clock, AuditLog audit, AuthDbContext db, MembershipReader memberships,
+    IOpenIddictTokenManager tokens, IOpenIddictAuthorizationManager authorizations, AgentGrantRevoker revoker, TimeProvider clock, AuditLog audit, AuthDbContext db, MembershipReader memberships,
     ILogger<RefreshReuseAuditHandler> logger)
     : IOpenIddictServerHandler<OpenIddictServerEvents.ValidateTokenContext>
 {
@@ -47,8 +48,9 @@ public sealed partial class RefreshReuseAuditHandler(
             && await tokens.HasStatusAsync(token, Statuses.Redeemed, context.CancellationToken))
         {
             // A replayed code: OpenIddict revokes the tokens of its chain. An agent's authorization is permanent, which OpenIddict keeps,
-            // so the grant would stay live (spec 0023 -> Connected agents); this ends it.
-            await EndAgentAuthorizationAsync(token, context.CancellationToken);
+            // so the grant would stay live (spec 0023 -> Connected agents); this ends it, with the reason ended and one
+            // agent.grant_revoked row, as the lock-race replay does (Ruling T15-replay-audit).
+            await EndAgentAuthorizationAsync(token, recordEnded: true, context.CancellationToken);
             return;
         }
 
@@ -61,7 +63,7 @@ public sealed partial class RefreshReuseAuditHandler(
             return;
         }
 
-        await EndAgentAuthorizationAsync(token, context.CancellationToken);
+        await EndAgentAuthorizationAsync(token, recordEnded: false, context.CancellationToken);
 
         try
         {
@@ -116,15 +118,33 @@ public sealed partial class RefreshReuseAuditHandler(
     /// Revokes the authorization of an agent's grant (its row in <c>AgentGrants</c> names it); a person's session authorization is ad hoc
     /// and OpenIddict revokes it itself. A failure is logged and swallowed, as for the audit row.
     /// </summary>
-    private async ValueTask EndAgentAuthorizationAsync(object token, CancellationToken cancellationToken)
+    private async ValueTask EndAgentAuthorizationAsync(object token, bool recordEnded, CancellationToken cancellationToken)
     {
         try
         {
             if (await tokens.GetAuthorizationIdAsync(token, cancellationToken) is not { } authorizationId
-                || !await db.AgentGrants.AsNoTracking().AnyAsync(g => g.AuthorizationId == authorizationId, cancellationToken)
+                || await db.AgentGrants.AsNoTracking().Where(g => g.AuthorizationId == authorizationId).Select(g => (Guid?)g.Id)
+                    .FirstOrDefaultAsync(cancellationToken) is not { } grantId
                 || await authorizations.FindByIdAsync(authorizationId, cancellationToken) is not { } authorization)
             {
                 return;
+            }
+
+            if (recordEnded)
+            {
+                try
+                {
+                    // The revoker's conditional update (RevokedAt is null) makes this a no-op after the race path or the pruner ended the
+                    // grant, so one grant never gets two rows.
+                    await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+                    await revoker.RevokeAsync(grantId, AgentGrant.ReasonEnded, null, audited: true, cancellationToken);
+                    await db.SaveChangesAsync(cancellationToken);
+                    await transaction.CommitAsync(cancellationToken);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                {
+                    LogNotEnded(logger, exception);   // the bare authorization revoke below is the fallback
+                }
             }
 
             await authorizations.TryRevokeAsync(authorization, cancellationToken);

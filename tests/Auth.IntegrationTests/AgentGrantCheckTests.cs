@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Auth.Infrastructure.Persistence;
 using Auth.IntegrationTests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 
@@ -52,6 +53,33 @@ public sealed class AgentGrantCheckTests(PostgresFixture postgres, KeyMaterialFi
         Assert.Equal(string.Empty, body.TryGetProperty("scope", out var scope) ? scope.GetString() : string.Empty);
         var access = body.GetProperty("access_token").GetString()!;
         Assert.Empty(AccessTokens.Array(access, "permissions"));   // still a JSON array, as the contract says
+    }
+
+    [Fact]
+    public async Task A_sequential_code_replay_ends_the_grant_with_reason_ended_and_one_audit_row()
+    {
+        var (company, userId, session) = await PersonAsync();
+        var coded = await CodeAsync(session, company);
+        var tokens = await TokensAsync(coded);
+        Clock.Advance(TimeSpan.FromSeconds(1));
+
+        using (var replay = await TokenAsync(CodeForm(coded)))
+        {
+            Assert.Equal("invalid_grant", AgentFlows.ErrorOf(replay));
+        }
+
+        var grant = await InDbAsync(db => db.AgentGrants.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken));
+        Assert.NotNull(grant.RevokedAt);
+        Assert.Equal(AgentGrant.ReasonEnded, grant.RevokedReason);
+        var row = await SingleAsync(Auth.Server.Audit.AuditKinds.AgentGrantRevoked);
+        Assert.Equal(userId, row.SubjectUserId);
+        Assert.Equal(company, row.OrgId);
+        Assert.Contains(tokens.GrantId.ToString(), row.Details, StringComparison.Ordinal);
+        Assert.Contains(AgentGrant.ReasonEnded, row.Details, StringComparison.Ordinal);
+
+        // The pruner finds the grant already ended and adds no second row.
+        await RunAgentPrunerAsync();
+        Assert.Single(await AuditAsync(Auth.Server.Audit.AuditKinds.AgentGrantRevoked));
     }
 
     public static TheoryData<string> Endings =>
