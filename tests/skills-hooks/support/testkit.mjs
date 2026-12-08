@@ -112,7 +112,7 @@ export function installHooks(project, { kit = { kit_version: '0.7.0', server_ver
 /** Runs `node <script> ...args` with `input` on standard input (an object is sent as JSON). Never through a shell. */
 export function runNode(script, args = [], { input = '', env = process.env, cwd, timeoutMs = 120_000 } = {}) {
   return new Promise((resolvePromise, reject) => {
-    const started = Date.now();
+    const started = performance.now();
     const child = spawn(process.execPath, [script, ...args], { cwd, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
@@ -120,7 +120,7 @@ export function runNode(script, args = [], { input = '', env = process.env, cwd,
     child.stderr.setEncoding('utf8').on('data', (chunk) => { stderr += chunk; });
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error(`timed out after ${timeoutMs} ms: ${script}`)); }, timeoutMs);
     child.on('error', (error) => { clearTimeout(timer); reject(error); });
-    child.on('close', (code) => { clearTimeout(timer); resolvePromise({ code, stdout, stderr, ms: Date.now() - started }); });
+    child.on('close', (code) => { clearTimeout(timer); resolvePromise({ code, stdout, stderr, ms: Math.round(performance.now() - started) }); });
     child.stdin.on('error', () => {});
     child.stdin.end(typeof input === 'string' ? input : JSON.stringify(input));
   });
