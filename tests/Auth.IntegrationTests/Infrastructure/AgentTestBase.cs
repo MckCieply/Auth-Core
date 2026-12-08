@@ -63,7 +63,7 @@ public abstract class AgentTestBase : AuditTestBase
     protected FakeMetadataServer Metadata { get; } = new();
 
     /// <summary>Resolves a metadata-document client as the authorization endpoint would, from the address prefix given.</summary>
-    protected async Task<string?> ResolveAsync(string url, string? prefix = "203.0.113.7")
+    protected async Task<string?> ResolveAsync(string url, string? prefix = "203.0.113.7/32")
     {
         await using var scope = Factory.Services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<ClientMetadataResolver>()

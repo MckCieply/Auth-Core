@@ -27,6 +27,10 @@ public sealed partial class ClientRegistrationTests(PostgresFixture postgres, Ke
         { AgentFlows.RegistrationBody(name: string.Concat(Enumerable.Repeat("a\u0332", 51))), "invalid_client_metadata" },
         { AgentFlows.RegistrationBody(name: "Notes\u202eofficial"), "invalid_client_metadata" },
         { AgentFlows.RegistrationBody(name: "Notes\nofficial"), "invalid_client_metadata" },
+        // The marks that only steer the direction of text: left-to-right, right-to-left, Arabic letter mark.
+        { AgentFlows.RegistrationBody(name: "Notes\u200eofficial"), "invalid_client_metadata" },
+        { AgentFlows.RegistrationBody(name: "Notes\u200fofficial"), "invalid_client_metadata" },
+        { AgentFlows.RegistrationBody(name: "Notes\u061cofficial"), "invalid_client_metadata" },
         { AgentFlows.RegistrationBody(name: ""), "invalid_client_metadata" },
         { AgentFlows.RegistrationBody(applicationType: null), "invalid_client_metadata" },
         { AgentFlows.RegistrationBody(applicationType: "desktop"), "invalid_client_metadata" },
@@ -72,9 +76,11 @@ public sealed partial class ClientRegistrationTests(PostgresFixture postgres, Ke
     {
         Factory.WithMcp();
 
-        var (response, _) = await AgentFlows.RegisterAsync(Client, AgentFlows.RegistrationBody(clientUri: "https://agent.example/" + new string('a', 8200)));
+        var (response, json) = await AgentFlows.RegisterAsync(Client, AgentFlows.RegistrationBody(clientUri: "https://agent.example/" + new string('a', 8200)));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("invalid_client_metadata", json.GetProperty("error").GetString());
+        Assert.False(json.TryGetProperty("docs_url", out _));
         Assert.Equal(0, await InDbAsync(db => db.AgentClients.CountAsync()));
     }
 

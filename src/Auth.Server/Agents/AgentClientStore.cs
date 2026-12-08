@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Auth.Infrastructure.Persistence;
 using Auth.Server.Email;
+using Auth.Server.Network;
 using Microsoft.EntityFrameworkCore;
 using OpenIddict.Abstractions;
 using OpenIddict.EntityFrameworkCore.Models;
@@ -28,6 +29,21 @@ public sealed class AgentClientStore(AuthDbContext db, IOpenIddictApplicationMan
         OpenIddictConstants.Permissions.GrantTypes.RefreshToken,
         OpenIddictConstants.Permissions.ResponseTypes.Code,
     ];
+
+    // A third seed beside the address lock's 0 and the identity lock's 1: the one lock of the caps is a hash space of its own.
+    private const long CapLockSeed = 2;
+
+    /// <summary>
+    /// The prefix a dynamic client is counted under: an IPv4 address as its <c>/32</c>, an IPv6 address as its <c>/64</c> (spec 0023, Storage),
+    /// or <see cref="ClientAddress.Unknown"/> when the request has no address.
+    /// </summary>
+    public static string PrefixOf(HttpContext http)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+
+        var partition = ClientAddress.PartitionOf(http);
+        return partition == ClientAddress.Unknown || partition.EndsWith("/64", StringComparison.Ordinal) ? partition : partition + "/32";
+    }
 
     /// <summary>True when a new client from <paramref name="prefix"/> would pass a cap. Operator clients (prefix null) never count.</summary>
     public async Task<bool> CapRefusalAsync(string? prefix, CancellationToken cancellationToken)
@@ -139,6 +155,36 @@ public sealed class AgentClientStore(AuthDbContext db, IOpenIddictApplicationMan
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Counts the two caps and creates the client in one transaction behind one advisory lock, so a burst of registrations cannot all read
+    /// "19" and pass. The lock is the only one the transaction takes (the application and the row come after it), so it waits for no other
+    /// lock. Null when a cap refuses. A client with no prefix (an operator's) is created without the lock.
+    /// </summary>
+    public async Task<AgentClient?> CreateWithinCapsAsync(NewAgentClient client, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+
+        if (client.RegisteredFrom is null)
+        {
+            return await CreateAsync(client, cancellationToken);
+        }
+
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended('agent-client-caps', {CapLockSeed}))", cancellationToken);
+        if (await CapRefusalAsync(client.RegisteredFrom, cancellationToken))
+        {
+            return null;
+        }
+
+        var row = await CreateAsync(client, cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        return row;
     }
 
     public async Task<AgentClient> CreateAsync(NewAgentClient client, CancellationToken cancellationToken)

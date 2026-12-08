@@ -3,7 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 namespace Auth.Server.Agents;
 
 /// <summary>
-/// Spec 0023 \→ Redirect URI rule and Matching (Decision 23). Both sides are parsed with <see cref="Uri.TryCreate(string?, UriKind, out Uri?)"/>
+/// Spec 0023 → Redirect URI rule and Matching (Decision 23). Both sides are parsed with <see cref="Uri.TryCreate(string?, UriKind, out Uri?)"/>
 /// and refused unless the text is in the plain form the rule allows (lower-case scheme, no user info, no zone, no fragment, no dot segment, no trailing dot on the host,
 /// printable ASCII). An https URI is then compared character for character; a loopback http URI by scheme, host, path and query, with the
 /// port ignored. Nothing is normalized or decoded, so a text a browser would read otherwise never matches.

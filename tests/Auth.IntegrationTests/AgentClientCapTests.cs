@@ -29,6 +29,31 @@ public sealed class AgentClientCapTests(PostgresFixture postgres, KeyMaterialFix
     }
 
     [Fact]
+    public async Task The_prefix_is_stored_as_a_32_for_ipv4_and_a_64_for_ipv6()
+    {
+        Factory.WithMcp();
+
+        await AgentFlows.RegisterAsync(Client, address: "203.0.113.7");
+        await AgentFlows.RegisterAsync(Client, address: "2001:db8:1:2::77");
+
+        var stored = await InDbAsync(db => db.AgentClients.Select(c => c.RegisteredFrom).ToListAsync());
+        Assert.Equal(["2001:db8:1:2::/64", "203.0.113.7/32"], stored.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Twenty_five_registrations_at_once_from_one_address_make_exactly_twenty_clients()
+    {
+        Factory.WithMcp();
+
+        var answers = await Task.WhenAll(Enumerable.Range(0, 25).Select(async _ =>
+            (await AgentFlows.RegisterAsync(Client, address: "203.0.113.7")).Response.StatusCode));
+
+        Assert.Equal(20, answers.Count(a => a == HttpStatusCode.Created));
+        Assert.Equal(5, answers.Count(a => a == HttpStatusCode.ServiceUnavailable));
+        Assert.Equal(20, await InDbAsync(db => db.AgentClients.CountAsync()));
+    }
+
+    [Fact]
     public async Task Two_addresses_of_one_ipv6_64_share_a_cap()
     {
         Factory.WithMcp();

@@ -61,7 +61,7 @@ public sealed class AgentClientResolver(ClientMetadataResolver resolver, AgentCl
         }
 
         if (isDocument
-            && await resolver.ResolveAsync(clientId, ClientAddress.PartitionOf(http), http.RequestAborted) is { } error)
+            && await resolver.ResolveAsync(clientId, AgentClientStore.PrefixOf(http), http.RequestAborted) is { } error)
         {
             context.Reject(error, "The client cannot be used.");
             return;

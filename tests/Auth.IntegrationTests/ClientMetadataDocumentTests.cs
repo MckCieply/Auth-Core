@@ -25,7 +25,7 @@ public sealed class ClientMetadataDocumentTests(PostgresFixture postgres, KeyMat
         Assert.NotNull(row);
         Assert.Equal(AgentClient.MetadataDocument, row.Method);
         Assert.Equal("Test agent", row.Name);
-        Assert.Equal("203.0.113.7", row.RegisteredFrom);
+        Assert.Equal("203.0.113.7/32", row.RegisteredFrom);
         Assert.Equal(Clock.GetUtcNow().AddHours(1), row.MetadataExpiresAt!.Value, TimeSpan.FromSeconds(1));
         await using var scope = Factory.Services.CreateAsyncScope();
         var applications = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
@@ -402,11 +402,11 @@ public sealed class ClientMetadataDocumentTests(PostgresFixture postgres, KeyMat
     [Fact]
     public async Task A_full_prefix_refuses_a_new_document_client_without_a_fetch()
     {
-        await SeedClientsAsync("203.0.113.7", AgentClientStore.PerPrefixCap);
+        await SeedClientsAsync("203.0.113.7/32", AgentClientStore.PerPrefixCap);
         Metadata.Serve(Doc);
 
-        Assert.Equal(AgentErrors.TemporarilyUnavailable, await ResolveAsync(Doc, "203.0.113.7"));
+        Assert.Equal(AgentErrors.TemporarilyUnavailable, await ResolveAsync(Doc, "203.0.113.7/32"));
         Assert.Equal(0, Metadata.Calls);
-        Assert.Null(await ResolveAsync(Doc, "198.51.100.9"));
+        Assert.Null(await ResolveAsync(Doc, "198.51.100.9/32"));
     }
 }

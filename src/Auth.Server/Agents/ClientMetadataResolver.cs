@@ -63,10 +63,13 @@ public sealed class ClientMetadataResolver(
         {
             if (row is null)
             {
-                await store.CreateAsync(
-                    new NewAgentClient(clientId, AgentClient.MetadataDocument, document.Name, document.ClientUri, document.RedirectUris, prefix,
-                        expiresAt),
-                    cancellationToken);
+                if (await store.CreateWithinCapsAsync(
+                        new NewAgentClient(clientId, AgentClient.MetadataDocument, document.Name, document.ClientUri, document.RedirectUris, prefix,
+                            expiresAt),
+                        cancellationToken) is null)
+                {
+                    return AgentErrors.TemporarilyUnavailable;
+                }
             }
             else
             {

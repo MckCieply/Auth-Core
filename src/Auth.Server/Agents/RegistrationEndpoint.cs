@@ -90,14 +90,14 @@ public static partial class RegistrationEndpoint
             return Metadata("This client cannot be registered.");
         }
 
-        var prefix = ClientAddress.PartitionOf(http);
-        if (await store.CapRefusalAsync(prefix, http.RequestAborted))
+        var clientId = NewClientId();
+        if (await store.CreateWithinCapsAsync(
+                new NewAgentClient(clientId, AgentClient.Dynamic, name, clientUri, redirects, AgentClientStore.PrefixOf(http), null),
+                http.RequestAborted) is null)
         {
             return OAuthResults.Unavailable();
         }
 
-        var clientId = NewClientId();
-        await store.CreateAsync(new NewAgentClient(clientId, AgentClient.Dynamic, name, clientUri, redirects, prefix, null), http.RequestAborted);
         var logger = loggers.CreateLogger("Auth.Server.Agents.Registration");
         LogRegistered(logger, clientId);
 
