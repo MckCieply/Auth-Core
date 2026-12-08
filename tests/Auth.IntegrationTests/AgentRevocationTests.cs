@@ -53,6 +53,51 @@ public sealed class AgentRevocationTests : AgentTestBase
     }
 
     [Fact]
+    public async Task A_member_without_members_manage_cannot_disconnect_an_agent_of_the_company()
+    {
+        var (company, _, _) = await PersonAsync("boss@acme.test");
+        var member = await AddMemberAsync(company, "member@acme.test", "user");
+        await SetMemberRoleAsync(member, await AddRoleAsync(company, "Readers", "reports:read"));
+        var other = await AddMemberAsync(company, "other@acme.test", "user");
+        await SetMemberRoleAsync(other, await AddRoleAsync(company, "Also readers", "reports:read"));
+        var memberSession = await SessionApi.LoginAsync(Client, "member@acme.test", UserPassword);
+        var tokens = await TokensAsync(await CodeAsync(await SessionApi.LoginAsync(Client, "other@acme.test", UserPassword), company));
+
+        using var response = await SendAsync(HttpMethod.Delete, $"/auth/org/agents/{tokens.GrantId}", memberSession.AccessToken, memberSession.RefreshToken);
+
+        await TenancyApi.AssertErrorAsync(response, HttpStatusCode.Forbidden, "forbidden");
+        Assert.True(await IsLiveAsync(tokens.GrantId));
+    }
+
+    [Fact]
+    public async Task The_org_disconnect_in_a_personal_space_is_forbidden()
+    {
+        var (company, userId, session) = await PersonAsync();
+        var tokens = await TokensAsync(await CodeAsync(session, company));
+        var personal = await SessionApi.SwitchOk(Client, session.RefreshToken, await PersonalSpaceAsync(userId));
+
+        using var response = await SendAsync(HttpMethod.Delete, $"/auth/org/agents/{tokens.GrantId}", personal.AccessToken, personal.RefreshToken);
+
+        await TenancyApi.AssertErrorAsync(response, HttpStatusCode.Forbidden, "forbidden");
+        Assert.True(await IsLiveAsync(tokens.GrantId));
+    }
+
+    [Fact]
+    public async Task A_second_disconnect_of_the_same_grant_is_404()
+    {
+        var (company, _, session) = await PersonAsync();
+        var tokens = await TokensAsync(await CodeAsync(session, company));
+        using (var first = await SendAsync(HttpMethod.Delete, $"/auth/account/agents/{tokens.GrantId}", session.AccessToken, session.RefreshToken))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, first.StatusCode);
+        }
+
+        using var second = await SendAsync(HttpMethod.Delete, $"/auth/account/agents/{tokens.GrantId}", session.AccessToken, session.RefreshToken);
+
+        await TenancyApi.AssertErrorAsync(second, HttpStatusCode.NotFound, "not_found");
+    }
+
+    [Fact]
     public async Task Another_persons_grant_and_another_companys_grant_are_404()
     {
         var (_, _, first) = await PersonAsync("first@acme.test");

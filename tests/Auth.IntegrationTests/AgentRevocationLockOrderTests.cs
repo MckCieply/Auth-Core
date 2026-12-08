@@ -39,7 +39,7 @@ public sealed class AgentRevocationLockOrderTests : AgentTestBase
         var (company, _, admin) = await PersonAsync("boss@acme.test");
         var member = await AddMemberAsync(company, "member@acme.test", "user");
         await SetMemberRoleAsync(member, await AddRoleAsync(company, "Readers", "reports:read"));
-        await TokensAsync(await CodeAsync(await SessionApi.LoginAsync(Client, "member@acme.test", UserPassword), company));
+        var grantId = (await TokensAsync(await CodeAsync(await SessionApi.LoginAsync(Client, "member@acme.test", UserPassword), company))).GrantId;
 
         // The reset holds the account row and waits before it revokes the person's tokens.
         _tokenRevoke.Arm();
@@ -55,6 +55,37 @@ public sealed class AgentRevocationLockOrderTests : AgentTestBase
 
         await AccountApi.AssertEmptyAsync(reset204, HttpStatusCode.NoContent);
         Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        // Both did their work: the member is gone with the only space they had, and so is the grant (an account's rows cascade).
+        Assert.False(await InDbAsync(db => db.Memberships.AnyAsync(m => m.UserId == member, TestContext.Current.CancellationToken)));
+        Assert.False(await IsLiveAsync(grantId));
+    }
+
+    [Fact]
+    public async Task A_company_deletion_and_a_password_reset_of_a_member_with_another_space_at_once_both_finish()
+    {
+        var (company, _, admin) = await PersonAsync("boss@acme.test");
+        var member = await AddMemberAsync(company, "member@acme.test", "user");
+        await SetMemberRoleAsync(member, await AddRoleAsync(company, "Readers", "reports:read"));
+        await PersonalSpaceAsync(member);   // a keeper: the account outlives the company, so the grant is ended by the revoker
+        var grantId = (await TokensAsync(await CodeAsync(await SessionApi.LoginAsync(Client, "member@acme.test", UserPassword), company))).GrantId;
+
+        // The reset holds the account row and the tokens and waits before it revokes the person's authorizations.
+        _authorizationRevoke.Arm();
+        var reset = await StartResetAsync("member@acme.test");
+        await _authorizationRevoke.Reached;
+        // The deletion ends the member's grant after the account step: it takes the tokens first, so it waits there and holds no authorization
+        // the reset needs next.
+        var deletion = OrgApi.Delete(Client, admin.AccessToken, new { name = "Acme boss@acme.test", password = UserPassword });
+        await HeldLock.WaitForWaitersAsync(Factory, 1, deletion);
+        _authorizationRevoke.Release();
+
+        using var reset204 = await reset;
+        using var deleted = await deletion;   // no deadlock: PostgreSQL would have ended one of the two with 40P01
+
+        await AccountApi.AssertEmptyAsync(reset204, HttpStatusCode.NoContent);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.False(await InDbAsync(db => db.Companies.AnyAsync(c => c.Id == company, TestContext.Current.CancellationToken)));
+        Assert.Equal(0, await InDbAsync(db => db.AgentGrants.CountAsync(g => g.Id == grantId, TestContext.Current.CancellationToken)));
     }
 
     [Fact]
@@ -77,5 +108,8 @@ public sealed class AgentRevocationLockOrderTests : AgentTestBase
 
         await AccountApi.AssertEmptyAsync(reset204, HttpStatusCode.NoContent);
         Assert.Equal(HttpStatusCode.NoContent, disconnected.StatusCode);
+        var grant = await InDbAsync(db => db.AgentGrants.AsNoTracking().SingleAsync(g => g.Id == tokens.GrantId, TestContext.Current.CancellationToken));
+        Assert.NotNull(grant.RevokedAt);
+        Assert.Equal(AgentGrant.ReasonPerson, grant.RevokedReason);
     }
 }
