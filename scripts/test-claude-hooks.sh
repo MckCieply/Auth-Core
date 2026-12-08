@@ -146,6 +146,7 @@ for form in "${FORMS[@]}"; do
     fs.writeFileSync(file, JSON.stringify(kit, null, 2) + "\n");' "$(mixed "$PROJECT/.auth-core/kit.json")" "$IMAGE"
   # The installer also writes AGENTS.md and CLAUDE.md. They tell the agent to keep secrets out of tracked files, so the agent would
   # refuse the write itself and the guard would never be reached. This test is of the hooks, not of the instructions: leave them out.
+  # The effect of the instruction files on an agent is measured by the skills eval (scripts/eval-skills.sh), not here.
   rm -f "$PROJECT/AGENTS.md" "$PROJECT/CLAUDE.md"
   git -C "$PROJECT" add -A
   git -C "$PROJECT" commit -q -m "live test project"
