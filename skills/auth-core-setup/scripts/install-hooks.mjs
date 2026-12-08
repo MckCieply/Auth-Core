@@ -2,7 +2,7 @@
 // .auth-core/kit.json, merges the four tools' configurations, writes the AGENTS.md section and handles CLAUDE.md, asks Docker
 // whether the image is on the machine, and ends with the hooks' self-test. Node 20 or newer; no dependency; no shell, except the
 // fixed string "claude --version" through cmd.exe on Windows when claude is an npm shim (M4).
-//   node install-hooks.mjs --project <root> --server-version <v> [--manifest <path>]... [--claude-hook-form exec|shell] [--claude-md add]
+//   node install-hooks.mjs --project <root> --server-version <v> [--manifest <path>]... [--claude-hook-form exec|shell] [--claude-md add] [--keep-image]
 // Exit 0: done. 1: a file it must not overwrite blocked part of it. 2: wrong arguments, checked before anything is written.
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,7 +19,7 @@ const TEMPLATES = { claude: 'claude-settings.json', codex: 'codex-hooks.json', c
 const END = '<!-- auth-core:end -->';
 const ONFAILURE_FROM = [2, 1, 295];
 const UNREACHABLE = /cannot connect to the docker daemon|is the docker daemon running|error during connect/i;
-const USAGE = 'usage: node install-hooks.mjs --project <root> --server-version <v> [--manifest <path>]... [--claude-hook-form exec|shell] [--claude-md add]';
+const USAGE = 'usage: node install-hooks.mjs --project <root> --server-version <v> [--manifest <path>]... [--claude-hook-form exec|shell] [--claude-md add] [--keep-image]';
 // A rooted absolute path. On Windows a path like \tools is "absolute" to Node but resolves against the current drive, so a
 // drive letter with a separator, or a UNC prefix, is required there (T6-M7).
 const rooted = (path) => isAbsolute(path) && (process.platform !== 'win32' || /^([A-Za-z]:[\\/]|[\\/]{2})/.test(path));
@@ -28,7 +28,7 @@ const same = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toL
 class UsageError extends Error {}
 
 function parseArgs(argv) {
-  const options = { manifests: [], form: 'exec', claudeMd: false };
+  const options = { manifests: [], form: 'exec', claudeMd: false, keepImage: false };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     const value = () => {
@@ -46,7 +46,8 @@ function parseArgs(argv) {
     } else if (flag === '--claude-md') {
       if (value() !== 'add') throw new UsageError('--claude-md takes only add');
       options.claudeMd = true;
-    } else throw new UsageError(`unknown argument ${flag}`);
+    } else if (flag === '--keep-image') options.keepImage = true;
+    else throw new UsageError(`unknown argument ${flag}`);
   }
   if (!options.project || !options.serverVersion) throw new UsageError('--project and --server-version are required');
   return options;
@@ -377,10 +378,17 @@ async function install(argv) {
   for (const name of readdirSync(HOOKS).filter((n) => n.endsWith('.mjs')).sort()) put(root, `.auth-core/hooks/${name}`, readFileSync(join(HOOKS, name)));
 
   let previous = [];
+  let oldImage = null;
   try {
     const old = JSON.parse(readFileSync(join(root, '.auth-core', 'kit.json'), 'utf8'));
     if (Array.isArray(old?.manifests)) previous = old.manifests.filter((entry) => typeof entry === 'string');
+    if (typeof old?.image === 'string') oldImage = old.image;
   } catch { /* no usable kit.json yet */ }
+  if (options.keepImage) {
+    // The old value is checked by the image rule and never printed: kit.json may hold hostile text.
+    if (oldImage !== null && IMAGE_RULE.test(oldImage)) image = oldImage;
+    else otherLines.push(`skipped --keep-image: .auth-core/kit.json names no valid image; wrote ${image}`);
+  }
   const kept = [];
   for (const entry of [...previous, ...manifests]) {
     try {

@@ -443,3 +443,35 @@ test('the installer runs when started through a symlinked or junctioned skill fo
     rmSync(holder, { recursive: true, force: true });
   }
 });
+
+test('--keep-image keeps a valid image of kit.json; without it, or with no valid image, the image follows the server version', async () => {
+  const p = await makeProject();
+  await install(p);
+  const kit = json(p, '.auth-core/kit.json');
+  p.write('.auth-core/kit.json', JSON.stringify({ ...kit, image: 'auth-core:dev' }, null, 2) + '\n');
+  const kept = await install(p, ['--keep-image'], { docker: { exit: 1, stderr: 'Error: No such image: auth-core:dev\n' } });
+  assert.equal(kept.code, 0, kept.stderr);
+  assert.equal(json(p, '.auth-core/kit.json').image, 'auth-core:dev');
+  assert.ok(!lines(kept).includes('changed .auth-core/kit.json'), kept.stdout);
+  assert.ok(lines(kept).includes('image auth-core:dev is not on this machine; build or pull auth-core:dev yourself'), kept.stdout);
+  const dropped = await install(p);
+  assert.ok(lines(dropped).includes('changed .auth-core/kit.json'), dropped.stdout);
+  assert.equal(json(p, '.auth-core/kit.json').image, 'ghcr.io/mckcieply/auth-core:0.7.0');
+  for (const image of ['--privileged', 'a b', 42]) {
+    p.write('.auth-core/kit.json', JSON.stringify({ ...kit, image }, null, 2) + '\n');
+    const refused = await install(p, ['--keep-image']);
+    assert.equal(refused.code, 0, refused.stderr);
+    assert.equal(json(p, '.auth-core/kit.json').image, 'ghcr.io/mckcieply/auth-core:0.7.0', String(image));
+    assert.ok(lines(refused).includes('skipped --keep-image: .auth-core/kit.json names no valid image; wrote ghcr.io/mckcieply/auth-core:0.7.0'),
+      refused.stdout);
+    assert.ok(!refused.stdout.includes('privileged'), 'the old value is never printed');
+  }
+});
+
+test('--keep-image takes no value', async () => {
+  const p = await makeProject();
+  const result = await runNode(INSTALLER, ['--project', p.root, '--server-version', '0.7.0', '--keep-image', 'yes'], { env: env(), cwd: p.root });
+  assert.equal(result.code, 2);
+  assert.match(result.stderr, /unknown argument yes/);
+  assert.ok(!existsSync(p.path('.auth-core')));
+});

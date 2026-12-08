@@ -308,3 +308,19 @@ test('a client with no exit code says it was stopped by a signal', async () => {
   assert.equal(noResultText(null), 'the docker client was stopped by a signal.');
   assert.equal(noResultText(139), 'the image answered with exit code 139 and no result.');
 });
+
+test('a local image named in kit.json runs under the same limits (K5)', async () => {
+  const p = await project({ kit_version: '0.7.0', server_version: '0.7.0', image: 'auth-core:dev', manifests: ['auth.yaml'] });
+  const stub = stubEnv({ exit: 0, stdout: 'valid\npermissions: a:read\n' });
+  assert.equal((await check(p, edited(p), stub.env)).code, 0);
+  const [call] = stub.calls();
+  const at = (flag) => call[call.indexOf(flag) + 1];
+  assert.equal(at('--pull'), 'never');
+  assert.equal(at('--network'), 'none');
+  assert.ok(call.includes('--read-only') && call.includes('--rm'));
+  assert.equal(at('--cap-drop'), 'ALL');
+  assert.equal(at('--security-opt'), 'no-new-privileges');
+  assert.equal(at('--pids-limit'), '256');
+  assert.match(at('--mount'), /,readonly$/);
+  assert.deepEqual(call.slice(-3), ['auth-core:dev', 'validate-manifest', '/manifest/auth.yaml']);
+});
