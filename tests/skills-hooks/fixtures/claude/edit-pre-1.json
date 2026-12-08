@@ -1,0 +1,25 @@
+{
+  "_tool": "claude",
+  "_case": "edit",
+  "_event": "PreToolUse",
+  "_verified": true,
+  "payload": {
+    "session_id": "__ID__",
+    "transcript_path": "/__TRANSCRIPT__",
+    "cwd": "/__PROJECT__",
+    "prompt_id": "__ID__",
+    "permission_mode": "acceptEdits",
+    "effort": {
+      "level": "high"
+    },
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Edit",
+    "tool_input": {
+      "file_path": "/__PROJECT__/note.txt",
+      "old_string": "__TEXT__",
+      "new_string": "__NEW__",
+      "replace_all": false
+    },
+    "tool_use_id": "__ID__"
+  }
+}
