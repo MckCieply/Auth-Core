@@ -9,11 +9,13 @@ namespace Auth.Server.Agents;
 /// </summary>
 public static class MetadataAddressGuard
 {
+    // 168.63.129.16/32 is Azure's platform address (WireServer, DNS, health): global unicast but reachable only from its VMs, so it
+    // holds no metadata host (owner ruling T9-azure).
     private static readonly (uint Network, int Bits)[] RefusedV4 =
     [
         (0x00000000, 8), (0x0A000000, 8), (0x64400000, 10), (0x7F000000, 8), (0xA9FE0000, 16), (0xAC100000, 12), (0xC0000000, 24),
         (0xC0000200, 24), (0xC0586300, 24), (0xC0A80000, 16), (0xC6120000, 15), (0xC6336400, 24), (0xCB007100, 24), (0xE0000000, 4),
-        (0xF0000000, 4),
+        (0xF0000000, 4), (0xA83F8110, 32),
     ];
 
     // The blocks inside 2000::/3 that are not global unicast. Every other refused IPv6 block (::, ::1, 64:ff9b::/96, 64:ff9b:1::/48,

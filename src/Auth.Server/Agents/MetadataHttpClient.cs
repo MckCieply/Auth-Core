@@ -11,7 +11,13 @@ public static class MetadataHttpClient
     public const string Name = "auth-core-client-metadata";
 
     public static void Add(IServiceCollection services) =>
-        services.AddHttpClient(Name, client => client.Timeout = TimeSpan.FromSeconds(5))
+        services.AddHttpClient(Name, client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(5);
+                // HTTP/1.1 or HTTP/2 only: an HTTP/3 connection would skip ConnectCallback and so the address guard.
+                client.DefaultRequestVersion = HttpVersion.Version20;
+                client.DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower;
+            })
             .ConfigurePrimaryHttpMessageHandler(CreateHandler);
 
     internal static SocketsHttpHandler CreateHandler() => new()

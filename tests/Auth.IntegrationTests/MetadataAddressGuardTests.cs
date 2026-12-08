@@ -42,6 +42,17 @@ public sealed class MetadataAddressGuardTests
     [InlineData("fe80::1")]
     [InlineData("fec0::1")]
     [InlineData("ff02::1")]
+    [InlineData("168.63.129.16")]
+    [InlineData("100.127.255.254")]
+    [InlineData("169.254.255.254")]
+    [InlineData("172.31.255.254")]
+    [InlineData("198.19.255.254")]
+    [InlineData("192.168.255.254")]
+    [InlineData("2001:1ff:ffff::1")]
+    [InlineData("2001:db8:ffff::1")]
+    [InlineData("2002:ffff::1")]
+    [InlineData("3fff:fff:ffff::1")]
+    [InlineData("2606:4700::1111%1")]
     public void A_refused_block_is_refused(string address) =>
         Assert.False(MetadataAddressGuard.IsAllowed(IPAddress.Parse(address)));
 
@@ -53,6 +64,15 @@ public sealed class MetadataAddressGuardTests
     [InlineData("100.128.0.1")]
     [InlineData("198.20.0.1")]
     [InlineData("2001:200::1")]
+    [InlineData("168.63.129.15")]
+    [InlineData("168.63.129.17")]
+    [InlineData("169.255.0.1")]
+    [InlineData("192.169.0.1")]
+    [InlineData("11.0.0.1")]
+    [InlineData("223.255.255.254")]
+    [InlineData("2001:db9::1")]
+    [InlineData("2003::1")]
+    [InlineData("3fff:1000::1")]
     public void A_global_unicast_address_is_allowed(string address) =>
         Assert.True(MetadataAddressGuard.IsAllowed(IPAddress.Parse(address)));
 
