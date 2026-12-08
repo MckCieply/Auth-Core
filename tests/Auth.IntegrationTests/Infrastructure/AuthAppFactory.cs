@@ -160,6 +160,8 @@ public class AuthAppFactory : WebApplicationFactory<Program>
     /// <summary>Spec 0023: the test values of plan 0023, M4.</summary>
     public const string McpResource = "http://localhost:8080/mcp";
 
+    public const string McpResourceB = "http://localhost:8080/mcp-b";
+
     public const string McpConsentUrl = "http://localhost:8080/connect-agent";
 
     public static string McpBlock(bool selfRegistration = true, bool dynamicRegistration = true) =>

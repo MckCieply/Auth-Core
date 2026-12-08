@@ -21,10 +21,17 @@ namespace Auth.IntegrationTests.Infrastructure;
 /// </summary>
 public abstract class AgentTestBase : AuditTestBase
 {
-    protected AgentTestBase(PostgresFixture postgres, KeyMaterialFixture keys, bool selfRegistration = true, bool dynamicRegistration = true)
+    protected AgentTestBase(PostgresFixture postgres, KeyMaterialFixture keys, bool selfRegistration = true, bool dynamicRegistration = true,
+        string? secondResource = null)
         : base(postgres, keys)
     {
-        Factory.WithMcp(selfRegistration, dynamicRegistration)
+        Factory.WithMcp(selfRegistration, dynamicRegistration);
+        if (secondResource is not null)
+        {
+            Factory.WithSetting(McpSettings.ResourcesKey + ":1", secondResource);
+        }
+
+        Factory
             .WithServices(services => services.AddHttpClient(MetadataHttpClient.Name).ConfigurePrimaryHttpMessageHandler(() => Metadata))
             .WithServices(services => services.AddSingleton<IStartupFilter, RawTargetFilter>());
     }
@@ -268,6 +275,45 @@ public abstract class AgentTestBase : AuditTestBase
         }
 
         return TokenAsync(form);
+    }
+
+    /// <summary>Spec 0023 → Connected agents: the five conditions of a live grant, read from the database.</summary>
+    protected Task<bool> IsLiveAsync(Guid grantId)
+    {
+        var now = Clock.GetUtcNow();
+        return InDbAsync(db => db.AgentGrants.AsNoTracking().AnyAsync(g => g.Id == grantId && g.FirstUsedAt != null && g.RevokedAt == null
+            && g.ExpiresAt > now && g.RefreshExpiresAt > now
+            && db.Set<OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreAuthorization>()
+                .Any(a => a.Id == g.AuthorizationId && a.Status == "valid"), TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>Removes a member the way the operator's remove-member command does (force: the last admin may go too).</summary>
+    protected async Task RemoveMemberThroughTheServiceAsync(Guid company, Guid userId)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var outcome = await scope.ServiceProvider.GetRequiredService<MemberService>()
+            .RemoveAsync(Actor.Operator, company, userId, force: true, TestContext.Current.CancellationToken);
+        Assert.True(outcome.Succeeded, outcome.Error);
+    }
+
+    /// <summary>Changes the person's password through spec 0012's endpoint, as <c>AccountPasswordTests</c> does.</summary>
+    protected async Task ChangePasswordAsync(SessionApi.Session session)
+    {
+        using var response = await SettingsApi.ChangePassword(Client, session, UserPassword, UserPassword + "-changed");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    /// <summary>Resets the password through the mail link, as <c>ResetPasswordTests</c> does.</summary>
+    protected async Task ResetPasswordAsync(string email)
+    {
+        using (var forgot = await AccountApi.Forgot(Client, email))
+        {
+            await AccountApi.AssertEmptyAsync(forgot, HttpStatusCode.Accepted);
+        }
+
+        await DispatchAsync();
+        using var reset = await AccountApi.Reset(Client, TokenIn(Mail.Sent[^1]), UserPassword + "-reset");
+        await AccountApi.AssertEmptyAsync(reset, HttpStatusCode.NoContent);
     }
 
     /// <summary>Gives a person another role in one company; the person also has a personal space, so the one-argument helper would not do.</summary>

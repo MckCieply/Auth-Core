@@ -20,7 +20,7 @@ namespace Auth.Server.Sessions;
 /// the family.
 /// </summary>
 public sealed partial class RefreshReuseAuditHandler(
-    IOpenIddictTokenManager tokens, TimeProvider clock, AuditLog audit, AuthDbContext db, MembershipReader memberships,
+    IOpenIddictTokenManager tokens, IOpenIddictAuthorizationManager authorizations, TimeProvider clock, AuditLog audit, AuthDbContext db, MembershipReader memberships,
     ILogger<RefreshReuseAuditHandler> logger)
     : IOpenIddictServerHandler<OpenIddictServerEvents.ValidateTokenContext>
 {
@@ -42,6 +42,16 @@ public sealed partial class RefreshReuseAuditHandler(
         }
 
         var token = await tokens.FindByIdAsync(context.TokenId, context.CancellationToken);
+        if (token is not null
+            && await tokens.HasTypeAsync(token, TokenTypeIdentifiers.Private.AuthorizationCode, context.CancellationToken)
+            && await tokens.HasStatusAsync(token, Statuses.Redeemed, context.CancellationToken))
+        {
+            // A replayed code: OpenIddict revokes the tokens of its chain. An agent's authorization is permanent, which OpenIddict keeps,
+            // so the grant would stay live (spec 0023 -> Connected agents); this ends it.
+            await EndAgentAuthorizationAsync(token, context.CancellationToken);
+            return;
+        }
+
         if (token is null
             || !await tokens.HasTypeAsync(token, TokenTypeIdentifiers.RefreshToken, context.CancellationToken)
             || !await tokens.HasStatusAsync(token, Statuses.Redeemed, context.CancellationToken)
@@ -51,12 +61,25 @@ public sealed partial class RefreshReuseAuditHandler(
             return;
         }
 
+        await EndAgentAuthorizationAsync(token, context.CancellationToken);
+
         try
         {
             var subject = Guid.TryParse(await tokens.GetSubjectAsync(token, context.CancellationToken), out var userId) ? userId : (Guid?)null;
             Guid? companyId;
             string? companyName;
-            if (context.Principal is { } principal && SessionCompany.Read(principal) is { } session)
+            IReadOnlyDictionary<string, object?>? details = null;
+            if (context.Principal is { } agent && Guid.TryParse(agent.GetClaim(Agents.AgentClaims.GrantId), out var grantId))
+            {
+                // Spec 0023: an agent's grant names its company; the person's sign-in space is not the agent's.
+                var grant = await db.AgentGrants.AsNoTracking().Where(g => g.Id == grantId)
+                    .Select(g => new { g.CompanyId, Name = db.Companies.Where(c => c.Id == g.CompanyId).Select(c => c.Name).FirstOrDefault() })
+                    .FirstOrDefaultAsync(context.CancellationToken);
+                companyId = grant?.CompanyId;
+                companyName = grant?.Name;
+                details = new Dictionary<string, object?> { ["grant_id"] = grantId, ["client_id"] = agent.GetClaim(Agents.AgentClaims.ClientId) };
+            }
+            else if (context.Principal is { } principal && SessionCompany.Read(principal) is { } session)
             {
                 // The company the session signed in to, read now: its name is null once the company is gone.
                 companyId = session.CompanyId;
@@ -79,6 +102,7 @@ public sealed partial class RefreshReuseAuditHandler(
                 SubjectUserId = subject,
                 OrgId = companyId,
                 OrgName = companyName,
+                Details = details,
             });
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !context.CancellationToken.IsCancellationRequested)
@@ -87,6 +111,32 @@ public sealed partial class RefreshReuseAuditHandler(
             LogNotRecorded(logger, exception);
         }
     }
+
+    /// <summary>
+    /// Revokes the authorization of an agent's grant (its row in <c>AgentGrants</c> names it); a person's session authorization is ad hoc
+    /// and OpenIddict revokes it itself. A failure is logged and swallowed, as for the audit row.
+    /// </summary>
+    private async ValueTask EndAgentAuthorizationAsync(object token, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (await tokens.GetAuthorizationIdAsync(token, cancellationToken) is not { } authorizationId
+                || !await db.AgentGrants.AsNoTracking().AnyAsync(g => g.AuthorizationId == authorizationId, cancellationToken)
+                || await authorizations.FindByIdAsync(authorizationId, cancellationToken) is not { } authorization)
+            {
+                return;
+            }
+
+            await authorizations.TryRevokeAsync(authorization, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            LogNotEnded(logger, exception);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The authorization of an agent's grant could not be revoked after a replayed token; OpenIddict still revokes the tokens.")]
+    private static partial void LogNotEnded(ILogger logger, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A reused refresh token could not be recorded in the audit log; the refresh is answered as usual.")]
     private static partial void LogNotRecorded(ILogger logger, Exception exception);
