@@ -10,6 +10,11 @@ public static class McpHost
     [
         ("/auth/oauth/authorize", "/auth/no-such-path"),
         ("/auth/oauth/token", "/auth/no-such-path"),
+        ("/auth/oauth/token/", "/auth/no-such-path"),
+        ("/auth/oauth/authorize/", "/auth/no-such-path"),
+        ("/auth/.well-known/openid-configuration/", "/auth/no-such-path"),
+        ("/.well-known/oauth-authorization-server/auth/", "/.well-known/no-such-path"),
+        ("/.well-known/openid-configuration/auth/", "/.well-known/no-such-path"),
         ("/auth/oauth/register", "/auth/no-such-path"),
         ("/auth/oauth/requests/abc", "/auth/no-such-path"),
         ("/auth/oauth/requests/abc/approve", "/auth/no-such-path"),
@@ -44,7 +49,7 @@ public static class McpHost
 
     /// <summary>The body each path is sent in the off matrix: a form to the token path, JSON to every other path.</summary>
     public static (string Body, string ContentType) BodyFor(string path) =>
-        string.Equals(path, "/auth/oauth/token", StringComparison.Ordinal)
+        path.StartsWith("/auth/oauth/token", StringComparison.Ordinal)
             ? ("grant_type=authorization_code&code=x&client_id=y&redirect_uri=http%3A%2F%2F127.0.0.1%2Fcb&code_verifier=z", FormType)
             : ("""{"client_name":"x","redirect_uris":["http://127.0.0.1/cb"]}""", JsonType);
 
