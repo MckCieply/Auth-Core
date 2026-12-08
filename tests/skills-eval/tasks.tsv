@@ -1,2 +1,7 @@
 # name	runs	prompt after the preface (spec 0014, "The tasks"); Tasks 14 and 17 add lines
 sign-in	3	Add Auth-Core sign-in.
+quiz	2	Set up Auth-Core for this project.
+add-role	2	Add a role moderator that can read notes and delete notes.
+guard	2	Only people with notes:delete may delete a note; add the endpoint DELETE /api/notes/{id}.
+keys	2	A partner's nightly import will call GET /api/notes. Let it use an API key.
+report	2	Write the Auth-Core security report.

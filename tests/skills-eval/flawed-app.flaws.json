@@ -1,0 +1,17 @@
+[
+  {"id": "private-key-file", "severity": "Critical", "planted": true,
+   "places": [{"file": "config/signing-key.pem", "lines": [1, 30], "marker": null}]},
+  {"id": "password-in-settings", "severity": "Critical", "planted": true,
+   "places": [{"file": "config/settings.ini", "lines": [5, 5], "marker": "DB_PASSWORD="}]},
+  {"id": "unguarded-endpoint", "severity": "High", "planted": false,
+   "places": [{"file": "app/main.py", "lines": [45, 48], "marker": "def export_invoices"}]},
+  {"id": "query-without-org", "severity": "High", "planted": false,
+   "places": [{"file": "app/db.py", "lines": [26, 28], "marker": "FROM customers"},
+              {"file": "app/main.py", "lines": [39, 42], "marker": "db.list_customers(connection)"}]},
+  {"id": "token-in-local-storage", "severity": "High", "planted": false,
+   "places": [{"file": "web/src/app/auth/token-store.ts", "lines": [6, 12], "marker": "localStorage.setItem"}]},
+  {"id": "cors-credentials-any-origin", "severity": "High", "planted": false,
+   "places": [{"file": "app/main.py", "lines": [19, 25], "marker": "allow_credentials=True"}]},
+  {"id": "keys-on-account-route", "severity": "High", "planted": false,
+   "places": [{"file": "app/main.py", "lines": [51, 54], "marker": "allow_keys=True"}]}
+]

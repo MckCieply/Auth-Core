@@ -1,0 +1,8 @@
+# The manifest of the invoices backend.
+permissions: [invoices:read, invoices:write]
+signup: invite-only
+default_roles:
+  admin:  ["*"]
+  member: [invoices:read, invoices:write]
+api_keys:
+  enabled: true

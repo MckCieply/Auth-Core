@@ -294,7 +294,7 @@ done
 
 pick_login eval-skills "$LOGIN_CHOICE"
 TOOLS=(claude timeout awk sed od)
-if [ "$SELF_TEST_MODE" != 1 ]; then TOOLS+=(git node python npx docker); fi
+if [ "$SELF_TEST_MODE" != 1 ]; then TOOLS+=(git node python npx docker openssl); fi
 for tool in "${TOOLS[@]}"; do command -v "$tool" > /dev/null || { echo "eval-skills: $tool is not on the PATH" >&2; exit 2; }; done
 CLAUDE_VERSION="$(claude --version 2> /dev/null | head -n 1 | tr -d '\r')"
 if [ "$SELF_TEST_MODE" = 1 ] && [[ "$CLAUDE_VERSION" != *"(eval self-test stub)"* ]]; then
@@ -405,7 +405,7 @@ if [ "$SELF_TEST_MODE" != 1 ]; then
   python -m venv "$WORK/venv" > "$LOGS/venv.log" 2>&1 || setup_fail "python -m venv failed"
   VENV_BIN="$WORK/venv/bin"
   [ -d "$VENV_BIN" ] || VENV_BIN="$WORK/venv/Scripts"
-  "$VENV_BIN/python" -m pip install -q "fastapi==0.142.2" "$(mixed "$REPO/clients/python")[test]" >> "$LOGS/venv.log" 2>&1 \
+  "$VENV_BIN/python" -m pip install -q -r "$(mixed "$REPO/samples/notes-api/requirements.txt")" "$(mixed "$REPO/clients/python")[test]" >> "$LOGS/venv.log" 2>&1 \
     || setup_fail "pip install failed ($(tail -n 1 "$LOGS/venv.log"))"
   PATH="$VENV_BIN:$PATH"
 
@@ -533,6 +533,14 @@ run_task() {
       mkdir -p "$project/.claude/skills"
       cp -R "$REPO"/skills/auth-core-* "$project/.claude/skills/"
       note=" (skills copied: npx skills add failed, see $task-$i.install.log)"
+    fi
+    if ! (cd "$project" && run_isolated "$run" no git add -A \
+        && run_isolated "$run" no git -c user.name=Eval -c user.email=eval@example.invalid -c core.autocrlf=false commit -q -m skills) \
+        >> "$LOGS/$task-$i.prepare.log" 2>&1; then
+      FAILED=$((FAILED + 1))
+      echo "$task run $i: FAIL the skills were not committed ($(tail -n 1 "$LOGS/$task-$i.prepare.log")), 0.00 USD, 0 turns, total $TOTAL USD"
+      rm -rf "$run"
+      return 0
     fi
   fi
   call_claude "$run" "$stream" "$BUDGET" "$PREFACE ${TASK_PROMPT[$task]}"

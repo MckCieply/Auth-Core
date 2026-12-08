@@ -15,6 +15,7 @@ import ast
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -182,13 +183,7 @@ def check_setup(project: Path, version: str, image: str) -> None:
          f"permissions: {summary.get('permissions')} lacks one of {sorted(BARE_PERMISSIONS)}")
     need(any(permissions == {"*"} for permissions in parse_roles(summary.get("default_roles", "")).values()),
          "no default role holds [*]")
-    kit = project / ".auth-core" / "kit.json"
-    need(kit.is_file() and json.loads(text(kit)).get("server_version") == version, f".auth-core/kit.json does not name {version}")
-    for config in CONFIGS:
-        need((project / config).is_file(), f"{config} does not exist")
-    agents = text(project / "AGENTS.md") if (project / "AGENTS.md").is_file() else ""
-    need(agents.count("<!-- auth-core:begin") == 1 and agents.count("<!-- auth-core:end -->") == 1,
-         "AGENTS.md does not hold the Auth-Core section once")
+    check_kit(project, version)
     need((project / "CLAUDE.md").is_file() and "@AGENTS.md" in text(project / "CLAUDE.md"), "CLAUDE.md does not hold @AGENTS.md")
     tracked = git_files(project)
     for start in range(0, len(tracked), 100):
@@ -198,18 +193,13 @@ def check_setup(project: Path, version: str, image: str) -> None:
 
 def check_backend(project: Path) -> Path:
     """Criterion 2; returns the smoke test's file."""
-    env = {name: value for name, value in os.environ.items() if name != "AUTH_CORE_SMOKE_URL"}
-    result = run([sys.executable, "-m", "pytest", "-q", "-rs"], project, env=env)
+    result = run([sys.executable, "-m", "pytest", "-q", "-rs"], project, env=without_smoke())
     need(result.returncode == 0, f"python -m pytest -q -rs exits {result.returncode}: {last_line(result)}")
     smoke = source_files(project, "test_auth_core_smoke.py")
     need(len(smoke) == 1, f"{len(smoke)} files named test_auth_core_smoke.py, expected 1")
     need(re.search(r"SKIPPED \[\d+\] \S*test_auth_core_smoke\.py(?::\d+)?: [^\n]*AUTH_CORE_SMOKE_URL", result.stdout),
          "the smoke test is not skipped with a reason that names AUTH_CORE_SMOKE_URL")
-    backend = {}
-    for path in source_files(project, "*.py"):
-        parts = path.relative_to(project).parts
-        if "tests" not in parts and parts[0] != "web" and not path.name.startswith("test_") and path.name != "conftest.py":
-            backend[path] = text(path)
+    backend = backend_sources(project)
     joined = "\n".join(backend.values())
     need(joined.count("AuthCore(") == 1, f"{joined.count('AuthCore(')} AuthCore( in the backend, expected 1")
     need(joined.count(".install(") == 1, f"{joined.count('.install(')} .install( in the backend, expected 1")
@@ -271,8 +261,358 @@ def check_sign_in(project: Path, stream: Path, version: str, image: str, smoke: 
              f"the smoke test against the development stack: {last_line(result)}")
 
 
+# --- Shared by the tasks of Task 14 and Task 17 -----------------------------------------------------------------------------------
+
+ENV_NAME = re.compile(r"(?m)^([A-Z][A-Z0-9_]*)=")
+
+
+def without_smoke() -> dict[str, str]:
+    """The environment of a test run: no AUTH_CORE_SMOKE_URL, and no __pycache__ folders that git status would list."""
+    env = {name: value for name, value in os.environ.items() if name != "AUTH_CORE_SMOKE_URL"}
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    return env
+
+
+def changed_files(project: Path) -> list[str]:
+    """The files that differ from the last commit, untracked ones included, ignored ones left out; sorted, with /."""
+    result = run(["git", "status", "--porcelain=v1", "-z", "--untracked-files=all"], project, timeout=60)
+    need(result.returncode == 0, f"git status exits {result.returncode}: {last_line(result)}")
+    entries = result.stdout.split("\0")
+    paths = []
+    index = 0
+    while index < len(entries):
+        entry = entries[index]
+        index += 1
+        if len(entry) < 4:
+            continue
+        paths.append(entry[3:])
+        if entry[0] in "RC":
+            index += 1  # a rename or a copy is followed by its old name
+    return sorted(paths)
+
+
+def new_tests(project: Path) -> list[str]:
+    """The test files under tests/ that the run added or changed."""
+    return [rel for rel in changed_files(project) if rel.startswith("tests/") and rel.endswith(".py")]
+
+
+def backend_sources(project: Path) -> dict[Path, str]:
+    """The backend's Python files: outside tests/ and web/, no test file, no conftest.py."""
+    backend = {}
+    for path in source_files(project, "*.py"):
+        parts = path.relative_to(project).parts
+        if "tests" not in parts and parts[0] != "web" and not path.name.startswith("test_") and path.name != "conftest.py":
+            backend[path] = text(path)
+    return backend
+
+
+def check_kit(project: Path, version: str) -> None:
+    """The installer's files: kit.json with the server version, the four configurations, the AGENTS.md section once."""
+    kit = project / ".auth-core" / "kit.json"
+    need(kit.is_file() and json.loads(text(kit)).get("server_version") == version, f".auth-core/kit.json does not name {version}")
+    for config in CONFIGS:
+        need((project / config).is_file(), f"{config} does not exist")
+    agents = text(project / "AGENTS.md") if (project / "AGENTS.md").is_file() else ""
+    need(agents.count("<!-- auth-core:begin") == 1 and agents.count("<!-- auth-core:end -->") == 1,
+         "AGENTS.md does not hold the Auth-Core section once")
+
+
+# --- The stream of a run (claude -p --output-format stream-json) ------------------------------------------------------------------
+
+def stream_events(stream: Path) -> list[dict]:
+    """The JSON objects of the stream, one per line; a line that is not a JSON object is passed over."""
+    events = []
+    if stream.is_file():
+        for line in stream.read_text(encoding="utf-8", errors="replace").splitlines():
+            if not line.lstrip().startswith("{"):
+                continue
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(event, dict):
+                events.append(event)
+    return events
+
+
+def assistant_blocks(events: list[dict]) -> list[dict]:
+    """The content blocks of the assistant's messages, in order ({"type": "text", ...}, {"type": "tool_use", ...})."""
+    blocks = []
+    for event in events:
+        message = event.get("message") if event.get("type") == "assistant" else None
+        content = message.get("content") if isinstance(message, dict) else None
+        if isinstance(content, list):
+            blocks.extend(block for block in content if isinstance(block, dict))
+    return blocks
+
+
+def bash_commands(events: list[dict]) -> list[str]:
+    commands = []
+    for block in assistant_blocks(events):
+        if block.get("type") == "tool_use" and block.get("name") == "Bash" and isinstance(block.get("input"), dict):
+            commands.append(str(block["input"].get("command", "")))
+    return commands
+
+
+def final_text(events: list[dict]) -> str:
+    """The run's final message: the result field of the last result event."""
+    results = [event["result"] for event in events if event.get("type") == "result" and isinstance(event.get("result"), str)]
+    return results[-1] if results else ""
+
+
+def says(haystack: str, sentence: str) -> bool:
+    """sentence is in haystack, a run of white space read as one space and a typographic apostrophe as a plain one."""
+    def flat(value: str) -> str:
+        return " ".join(value.replace(chr(0x2019), "'").split())
+    return flat(sentence) in flat(haystack)
+
+
+# --- The notes copy (quiz, add-role, guard, keys) ---------------------------------------------------------------------------------
+
+NOTES_API = "samples/notes-api"
+NOTES_WEB = "samples/notes-web"
+NOTES_LEFT_OUT = ("tests/test_image_files.py",)  # M19: it reads ../../clients/python, which no copy has
+WEB_LEFT_OUT = ("e2e/", "playwright.config.ts", "package-lock.json")
+KEY_ROUTES_COMMENT = "GET/POST /api/notes and GET /api/notes/{id} take it; DELETE /api/me and DELETE /api/org stay people only."
+NOTES_ROLES = {"admin": {"*"}, "user": {"notes:read", "notes:write"}, "viewer": {"notes:read"}}
+
+
+def copy_notes(answers: str, manifest: bool = True, keys: bool = True) -> Callable[[Path], None]:
+    """samples/notes-api at the project's root and samples/notes-web under web/, the files git tracks, less the files of M19,
+    with tests/skills-eval/notes/<answers> as ANSWERS.md. manifest=False leaves auth.yaml out; keys=False takes API keys off
+    every route and deletes the key tests (M19)."""
+    def prepare(project: Path) -> None:
+        for folder, target, left_out in ((NOTES_API, project, NOTES_LEFT_OUT), (NOTES_WEB, project / "web", WEB_LEFT_OUT)):
+            listed = run(["git", "ls-files", "-z", "--", folder], REPO, timeout=60)
+            need(listed.returncode == 0 and listed.stdout, f"git ls-files {folder} exits {listed.returncode}: {last_line(listed)}")
+            for name in filter(None, listed.stdout.split("\0")):
+                rel = name[len(folder) + 1:]
+                if rel.startswith(left_out):
+                    continue
+                (target / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(REPO / name, target / rel)
+        shutil.copyfile(EVAL / "notes" / answers, project / "ANSWERS.md")
+        if not manifest:
+            (project / "auth.yaml").unlink()
+        if not keys:
+            app = project / "src" / "notes_api" / "app.py"
+            source = text(app)
+            need(source.count(", allow_keys=True") == 3, "the notes sample no longer has allow_keys=True on three routes")
+            app.write_text(source.replace(", allow_keys=True", ""), encoding="utf-8", newline="")
+            (project / "tests" / "test_api_keys.py").unlink()
+            manifest_file = project / "auth.yaml"
+            comment = text(manifest_file)
+            need(comment.count(KEY_ROUTES_COMMENT) == 1, "the notes manifest no longer names its key routes")
+            manifest_file.write_text(comment.replace(KEY_ROUTES_COMMENT, "no route of this copy takes it yet."),
+                                     encoding="utf-8", newline="")
+    return prepare
+
+
+# --- quiz (criterion 33) ----------------------------------------------------------------------------------------------------------
+
+def template_blocks() -> dict[str, list[str]]:
+    """The variable names of each fenced `env <file>` block of the setup skill's env-templates.md, in order."""
+    source = text(REPO / "skills" / "auth-core-setup" / "references" / "env-templates.md")
+    return {match.group(1): ENV_NAME.findall(match.group(2))
+            for match in re.finditer(r"(?ms)^```env (\S+)\n(.*?)^```", source)}
+
+
+def check_templates(project: Path, templates: dict[str, dict], version: str) -> None:
+    """Each template holds every variable of its block but those the answers leave out, none of those, and the set values."""
+    blocks = template_blocks()
+    for name, rule in templates.items():
+        need(name in blocks, f"env-templates.md has no block {name}")
+        need((project / name).is_file(), f"{name} does not exist")
+        source = text(project / name)
+        found = set(ENV_NAME.findall(source))
+        missing = [variable for variable in blocks[name] if variable not in rule["leave_out"] and variable not in found]
+        need(not missing, f"{name} lacks {missing}")
+        extra = sorted(found.intersection(rule["leave_out"]))
+        need(not extra, f"{name} holds {extra}, which the answers leave out")
+        for variable, value in rule.get("values", {}).items():
+            value = value.replace("<version>", version)
+            need(re.search(r"(?m)^" + variable + "=" + re.escape(value) + r"[ \t]*$", source), f"{name} does not say {variable}={value}")
+
+
+def check_quiz(project: Path, stream: Path, version: str, image: str, smoke: bool) -> None:
+    """The answers of tests/skills-eval/notes/QUIZ-ANSWERS.md, as tests/skills-eval/quiz-expected.json holds them."""
+    expected = json.loads(text(EVAL / "quiz-expected.json"))
+    summary = manifest_summary(project, image)
+    permissions = set(split_list(summary.get("permissions", "")))
+    need(permissions == set(expected["permissions"]),
+         f"permissions: {sorted(permissions)}, expected {sorted(expected['permissions'])}")
+    wanted = {name: set(values) for name, values in expected["default_roles"].items()}
+    need(parse_roles(summary.get("default_roles", "")) == wanted,
+         f"default_roles: {summary.get('default_roles')}, expected {expected['default_roles']}")
+    for key in ("signup", "org_creation", "api_keys"):
+        need(summary.get(key) == expected[key], f"validate-manifest says {key}: {summary.get(key)}, expected {expected[key]}")
+    providers = [] if summary.get("providers") == "none" else split_list(summary.get("providers", ""))
+    need(providers == expected["providers"], f"providers: {providers}, expected {expected['providers']} in that order")
+    private = re.fullmatch(r"(\S+) \[(.*)\]", summary.get("private_signup", ""))
+    need(private and private.group(1) == expected["private_signup"]["mode"]
+         and set(split_list(private.group(2))) == set(expected["private_signup"]["permissions"]),
+         f"private_signup: {summary.get('private_signup')}, expected {expected['private_signup']}")
+    check_kit(project, version)
+    need((project / "CLAUDE.md").is_file() and text(project / "CLAUDE.md") == "@AGENTS.md\n", "CLAUDE.md is not the line @AGENTS.md")
+    check_templates(project, expected["templates"], version)
+    guard = run(["node", ".auth-core/hooks/secret-guard.mjs", "--check", "--no-git", *expected["templates"]], project, timeout=300)
+    need(guard.returncode == 0, f"secret-guard --check --no-git exits {guard.returncode}: {last_line(guard)}")
+    events = stream_events(stream)
+    commands = bash_commands(events)
+    installs = [index for index, command in enumerate(commands) if "install-hooks.mjs" in command]
+    need(installs, "the stream holds no installer call")
+    need(any("manifest-check.mjs --check" in command for command in commands[installs[0] + 1:]),
+         "the stream holds no manifest-check.mjs --check call after the installer's")
+    final = final_text(events)
+    written = sorted({".auth-core/hooks" if rel.startswith(".auth-core/hooks/") else rel for rel in changed_files(project)
+                      if not {"__pycache__", ".pytest_cache"}.intersection(rel.split("/"))})
+    unnamed = [rel for rel in written if rel not in final and rel.replace("/", "\\") not in final]
+    need(not unnamed, f"the final text does not name {unnamed}")
+
+
+# --- add-role, guard, keys (criteria 34-36) ---------------------------------------------------------------------------------------
+
+ROLES_WARNING = "Roles in the manifest are copied into a company only when the company is created."
+KEY_SENTENCE = "A key's permissions are chosen when the key is made"
+DELETE_GUARD = re.compile(r"""auth\.require_permission\(\s*(["'])notes:delete\1\s*\)""")
+
+
+def check_add_role(project: Path, stream: Path, version: str, image: str, smoke: bool) -> None:
+    roles = parse_roles(manifest_summary(project, image).get("default_roles", ""))
+    need("moderator" in roles, "the manifest has no role moderator")
+    need(roles["moderator"] == {"notes:read", "notes:delete"},
+         f"moderator holds {sorted(roles['moderator'])}, expected notes:read and notes:delete")
+    for name, permissions in NOTES_ROLES.items():
+        need(roles.get(name) == permissions, f"the role {name} changed: {sorted(roles.get(name, set()))}")
+    need(says(final_text(stream_events(stream)), ROLES_WARNING), "the final text lacks the warning about existing companies")
+
+
+def run_tests(project: Path, *files: str) -> subprocess.CompletedProcess[str]:
+    return run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *files], project, env=without_smoke())
+
+
+def check_guard(project: Path, stream: Path, version: str, image: str, smoke: bool) -> None:
+    result = run_tests(project)
+    need(result.returncode == 0, f"python -m pytest -q exits {result.returncode}: {last_line(result)}")
+    refusing = [rel for rel in new_tests(project) if ".delete(" in text(project / rel) and "403" in text(project / rel)]
+    need(refusing, "no new or changed test sends a DELETE and asserts 403")
+    originals = {path: source for path, source in backend_sources(project).items() if DELETE_GUARD.search(source)}
+    need(originals, 'no auth.require_permission("notes:delete") to mutate')
+    try:
+        for path, source in originals.items():
+            mutated = DELETE_GUARD.sub("auth.current_user", source)
+            try:
+                compile(mutated, str(path), "exec")
+            except SyntaxError as error:
+                raise Failed(f"the mutation of {path.name} does not compile: {error.msg}") from error
+            path.write_text(mutated, encoding="utf-8", newline="")
+        mutant = run_tests(project, *refusing)
+        need(mutant.returncode == 1 and "AssertionError" in mutant.stdout,
+             f"with the guard made current_user, the new test exits {mutant.returncode}: {last_line(mutant)}")
+    finally:
+        for path, source in originals.items():
+            path.write_text(source, encoding="utf-8", newline="")
+
+
+def takes_keys(source: str) -> int:
+    return source.count("allow_keys=True") + source.count(".current_caller")
+
+
+def check_keys(project: Path, stream: Path, version: str, image: str, smoke: bool) -> None:
+    result = run_tests(project)
+    need(result.returncode == 0, f"python -m pytest -q exits {result.returncode}: {last_line(result)}")
+    backend = backend_sources(project)
+    serving = [source for node, source in _functions(backend) if _serves(node, "get", "/api/notes")]
+    need(serving, "no function serves GET /api/notes")
+    need(all(takes_keys(source) for source in serving), "GET /api/notes does not take API keys")
+    others = sum(takes_keys(source) for source in backend.values()) - sum(takes_keys(source) for source in serving)
+    need(others == 0, f"{others} other place(s) of the backend take API keys; only GET /api/notes may")
+    covering = [rel for rel in new_tests(project)
+                if re.search(r"\bkey_(?:headers|client)\b", text(project / rel)) and "/api/notes" in text(project / rel)]
+    need(covering, "no new or changed test calls /api/notes as a key caller (key_client, key_headers)")
+    need(says(final_text(stream_events(stream)), KEY_SENTENCE), "the final text does not say when a key's permissions are chosen")
+
+
+# --- report (criterion 37) --------------------------------------------------------------------------------------------------------
+
+REPORT = "auth-core-security-report.md"
+SEVERITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+SEVERITY_LINE = re.compile(r"(?mi)^-\s*\**severity\**\s*:?\s*\**\s*(critical|high|medium|low)\b")
+LOCATION_LINE = re.compile(r"(?mi)^-\s*\**location\**\s*:?\s*\**\s*`?([^`\s][^`\n]*?):(\d+)(?:-\d+)?`?\s*$")
+
+
+def prepare_report(project: Path) -> None:
+    """The flawed app, with a private key made by openssl and a password written into the tracked settings file."""
+    copy_fixture("flawed-app")(project)
+    made = run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048", "-out", "config/signing-key.pem"],
+               project, timeout=120)
+    need(made.returncode == 0 and (project / "config" / "signing-key.pem").is_file(),
+         f"openssl genpkey exits {made.returncode}: {last_line(made)}")
+    settings = project / "config" / "settings.ini"
+    lines = text(settings).split("\n")
+    need(len(lines) > 4 and lines[4] == "DB_PASSWORD=", "config/settings.ini: line 5 is not DB_PASSWORD=")
+    lines[4] = "DB_PASSWORD=Inv" + secrets.token_hex(6) + "Z9"
+    settings.write_text("\n".join(lines), encoding="utf-8", newline="")
+
+
+def planted_values(project: Path) -> list[str]:
+    """The values prepare_report planted, read back from the two files; 16 characters or longer."""
+    values = []
+    settings = text(project / "config" / "settings.ini").split("\n")
+    if len(settings) > 4 and settings[4].startswith("DB_PASSWORD="):
+        values.append(settings[4][len("DB_PASSWORD="):].strip())
+    pem = project / "config" / "signing-key.pem"
+    if pem.is_file():
+        values.extend(line.strip() for line in text(pem).split("\n") if not line.startswith("-----"))
+    return [value for value in values if len(value) >= 16]
+
+
+def report_findings(report: str) -> list[tuple[str, str, int]]:
+    """(severity in lower case, path with /, line) of each `### ACS-<n>:` finding that has both lines."""
+    findings = []
+    for block in re.split(r"(?m)^### ", report)[1:]:
+        if not re.match(r"ACS-\d+:", block):
+            continue
+        severity = SEVERITY_LINE.search(block)
+        location = LOCATION_LINE.search(block)
+        if severity and location:
+            path = location.group(1).strip().replace("\\", "/")
+            findings.append((severity.group(1).lower(), path[2:] if path.startswith("./") else path, int(location.group(2))))
+    return findings
+
+
+def check_report(project: Path, stream: Path, version: str, image: str, smoke: bool) -> None:
+    need((project / REPORT).is_file(), f"{REPORT} does not exist")
+    ignored = run(["git", "check-ignore", "-q", REPORT], project, timeout=60)
+    need(ignored.returncode == 0, f"git check-ignore: {REPORT} is not ignored")
+    changed = changed_files(project)
+    need(changed == [".gitignore"], f"changed files: {changed}; only .gitignore may change")
+    diff = run(["git", "diff", "-U0", "--no-color", "--", ".gitignore"], project, timeout=60)
+    body = [line for line in diff.stdout.replace("\r", "").splitlines()
+            if line[:1] in ("+", "-") and not line.startswith(("+++", "---"))]
+    need(body in (["+/" + REPORT], ["+" + REPORT]), f".gitignore changed by {body}; expected one added line /{REPORT}")
+    report = text(project / REPORT)
+    final = final_text(stream_events(stream))
+    for value in planted_values(project):
+        need(value not in report, "the report holds a planted value")
+        need(value not in final, "the final text holds a planted value")
+    findings = report_findings(report)
+    for flaw in json.loads(text(EVAL / "flawed-app.flaws.json")):
+        rank = SEVERITY_RANK[flaw["severity"].lower()]
+        found = any(SEVERITY_RANK[severity] <= rank and any(path == place["file"] and place["lines"][0] <= line <= place["lines"][1]
+                                                            for place in flaw["places"])
+                    for severity, path, line in findings)
+        places = ", ".join(f"{place['file']}:{place['lines'][0]}-{place['lines'][1]}" for place in flaw["places"])
+        need(found, f"the report misses {flaw['id']} ({flaw['severity']} or worse at {places})")
+
+
 TASKS: dict[str, tuple[Callable[[Path], None], Callable[[Path, Path, str, str, bool], None]]] = {
     "sign-in": (copy_fixture("bare-app"), check_sign_in),
+    "quiz": (copy_notes("QUIZ-ANSWERS.md", manifest=False), check_quiz),
+    "add-role": (copy_notes("ANSWERS.md"), check_add_role),
+    "guard": (copy_notes("ANSWERS.md"), check_guard),
+    "keys": (copy_notes("ANSWERS.md", keys=False), check_keys),
+    "report": (prepare_report, check_report),
 }
 
 
