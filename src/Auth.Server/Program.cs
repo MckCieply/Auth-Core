@@ -157,6 +157,7 @@ app.UseErrorHandling();
 app.UseSecurityHeaders();
 app.UseRouting();
 app.UseClientAddress(proxies);
+app.UseMiddleware<McpCorsMiddleware>();
 app.UseMiddleware<RateLimitMiddleware>();
 app.UseJsonCharsetGuard();
 // Spec 0011, Amendment A2: a provider's callback is read with the scheme and host of the return address, before OpenIddict's client judges it.

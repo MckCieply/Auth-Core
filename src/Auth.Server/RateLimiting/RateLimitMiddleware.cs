@@ -11,16 +11,19 @@ namespace Auth.Server.RateLimiting;
 /// policy per minute, before the answer is sent; the write never fails the request.
 /// </summary>
 public sealed class RateLimitMiddleware(
-    RequestDelegate next, SlidingWindowLimiter limiter, RateLimitSettings settings, RateLimitAudit audit, ApiKeys.ApiKeyFeature apiKeys)
+    RequestDelegate next, SlidingWindowLimiter limiter, RateLimitSettings settings, RateLimitAudit audit, ApiKeys.ApiKeyFeature apiKeys, Agents.McpFeature mcp)
 {
     // Spec 0020 -> Limits: the switch is read once. The pipeline builds the middleware after the manifest is activated.
     private readonly bool _apiKeysOn = apiKeys.Enabled;
+
+    // Spec 0023: read once as well.
+    private readonly bool _mcpOn = mcp.Enabled;
 
     public async Task InvokeAsync(HttpContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        if (settings.Enabled && RatePolicies.Classify(context.Request.Method, context.Request.Path, _apiKeysOn) is { } policy)
+        if (settings.Enabled && RatePolicies.Classify(context.Request.Method, context.Request.Path, _apiKeysOn, _mcpOn) is { } policy)
         {
             var limit = settings.PermitPerMinute(policy);
             var partition = ClientAddress.PartitionOf(context);
@@ -41,7 +44,9 @@ public sealed class RateLimitMiddleware(
                         cancellationToken: CancellationToken.None);
                 }
 
-                await new TooManyRequestsResult(decision.RetryAfterSeconds).ExecuteAsync(context);
+                await (_mcpOn && RatePolicies.IsOAuthPath(context.Request.Path)
+                    ? Agents.OAuthResults.TooManyRequests(decision.RetryAfterSeconds)
+                    : new TooManyRequestsResult(decision.RetryAfterSeconds)).ExecuteAsync(context);
                 return;
             }
         }
