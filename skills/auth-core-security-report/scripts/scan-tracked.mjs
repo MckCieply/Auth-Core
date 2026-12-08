@@ -24,9 +24,17 @@ function stop(line) {
   process.exitCode = 2;
 }
 
-/** A path as git gave it, or quoted as JSON when it holds a control character, so that one finding stays one line. */
+const ODD_CHARACTER = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\ud800-\udfff\p{Cf}\p{Co}\p{Cn}]/u;
+
+/**
+ * A path as git gave it, or quoted as JSON when it holds a control, format, private-use or unassigned character, a line or
+ * paragraph separator or a lone surrogate, so that one finding stays one line and nothing hides in it. The characters JSON
+ * leaves as they are get a backslash-u escape, like project.mjs printable (S9).
+ */
 function printable(path) {
-  return [...path].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127) ? JSON.stringify(path) : path;
+  if (!ODD_CHARACTER.test(path)) return path;
+  return JSON.stringify(path).replace(/[\u007f-\u009f\u2028\u2029\ud800-\udfff\p{Cf}\p{Co}\p{Cn}]/gu,
+    (ch) => Array.from({ length: ch.length }, (_, k) => '\\u' + ch.charCodeAt(k).toString(16).toUpperCase().padStart(4, '0')).join(''));
 }
 
 /** A UTF-16 text file starts with a byte order mark or has a NUL in every second byte. Returns the text, or null. */

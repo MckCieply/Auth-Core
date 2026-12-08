@@ -196,3 +196,15 @@ test('the self-test says Deadline for an entry that never answers, and a broken 
   const broken = await selfTested(q);
   for (const tool of TOOLS) assert.ok(broken.includes(`hooks self-test: FAILED ${tool} manifest-check: failed, RangeError`), tool);
 });
+
+test('the manifest check names a path with the same escapes as every other message: separators and format characters (S9)', async () => {
+  const p = await brokenProject('shared module missing');
+  const bs = String.fromCharCode(92);
+  const name = `a${String.fromCharCode(0x2028)}b${String.fromCharCode(0x202E)}c${String.fromCodePoint(0xE0041)}d.yaml`;
+  const input = { cwd: p.root, tool_name: 'Write', tool_input: { file_path: p.path('sub') + '/' + name, content: 'x' } };
+  const result = await runNode(p.path('.auth-core/hooks/manifest-check.mjs'), ['--tool', 'claude'], { input, cwd: p.root });
+  const text = JSON.parse(result.stdout).hookSpecificOutput.additionalContext;
+  assert.ok(text.includes(`a${bs}u2028b${bs}u202Ec${bs}uDB40${bs}uDC41d.yaml`), text);
+  for (const code of [0x2028, 0x202E]) assert.ok(!text.includes(String.fromCharCode(code)), code.toString(16));
+  assert.ok(!text.includes(String.fromCodePoint(0xE0041)), 'tag character');
+});

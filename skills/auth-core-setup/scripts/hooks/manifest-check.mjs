@@ -24,10 +24,22 @@ let pathText = checking && typeof args[1] === 'string' ? args[1] : null;
 // is the same.
 let errorClass = () => 'Error';
 
-/** Control characters out, cut at 200: the path came from the tool's input. */
+/**
+ * The path came from the tool's input: the rule of project.mjs printable (an entry has no static import, so this is an inline
+ * copy). Control, format, private-use and unassigned characters, line and paragraph separators, lone surrogates and the two
+ * quote marks U+00AB and U+00BB become a backslash, u and four hex digits; cut at 200 characters, then "..." (S9).
+ */
 function shown(text) {
-  const clean = [...String(text)].map((c) => (c.charCodeAt(0) < 0x20 || (c.charCodeAt(0) >= 0x7F && c.charCodeAt(0) <= 0x9F) ? '?' : c)).join('');
-  return clean.length > 200 ? clean.slice(0, 200) + '...' : clean;
+  let out = '';
+  for (const ch of String(text)) {
+    const c = ch.codePointAt(0);
+    const odd = c < 0x20 || (c >= 0x7F && c <= 0x9F) || c === 0x2028 || c === 0x2029 || (c >= 0xD800 && c <= 0xDFFF)
+      || c === 0xAB || c === 0xBB || /[\p{Cf}\p{Co}\p{Cn}]/u.test(ch);
+    const piece = odd ? Array.from({ length: ch.length }, (_, k) => '\\u' + ch.charCodeAt(k).toString(16).toUpperCase().padStart(4, '0')).join('') : ch;
+    if (out.length + piece.length > 200) return out + '...';
+    out += piece;
+  }
+  return out;
 }
 
 function finish(code, stdout, stderr) {

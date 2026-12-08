@@ -211,3 +211,16 @@ test('a file that cannot be read is skipped and named', async (t) => {
   chmodSync(file, 0o600);
   assert.ok(lines(run.stderr).includes('scan-tracked: skipped (unreadable): secret.py'), run.stderr);
 });
+
+test('a path with a line separator or a format character is printed quoted and escaped (S9)', async (t) => {
+  const project = await makeProject();
+  const bs = String.fromCharCode(92);
+  try {
+    project.write(`odd${String.fromCharCode(0x2028)}na${String.fromCharCode(0x202E)}me.py`, `KEY = "${secretShaped('apiKey')}"\n`);
+  } catch {
+    t.skip('this system does not allow these characters in a file name');
+    return;
+  }
+  const run = await runNode(SCANNER, [], { cwd: project.root });
+  assert.deepEqual(lines(run.stdout), [`"odd${bs}u2028na${bs}u202Eme.py":1: Auth-Core API key`]);
+});
