@@ -196,7 +196,7 @@ test('a path with a newline is printed quoted, so that one finding stays one lin
     return;
   }
   const run = await runNode(SCANNER, [], { cwd: project.root });
-  assert.deepEqual(lines(run.stdout), ['"odd\nname.py":1: Auth-Core API key']);
+  assert.deepEqual(lines(run.stdout), ['"odd\\nname.py":1: Auth-Core API key']);
 });
 
 test('a file that cannot be read is skipped and named', async (t) => {
