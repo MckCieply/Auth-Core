@@ -24,4 +24,16 @@ public sealed class ClientRegistrationSwitchTests(PostgresFixture postgres, KeyM
         Assert.Equal(AgentErrors.InvalidClient, await ResolveAsync(FakeMetadataServer.Url()));
         Assert.Equal(0, Metadata.Calls);
     }
+
+    [Fact]
+    public async Task An_unknown_https_client_id_at_authorize_is_invalid_client_without_a_fetch()
+    {
+        var url = FakeMetadataServer.Url();
+        Metadata.Serve(url);
+
+        using var response = await AuthorizeAsync(Query(url));
+
+        Assert.Equal("invalid_client", AgentFlows.ConsentErrorOf(response));
+        Assert.Equal(0, Metadata.Calls);
+    }
 }

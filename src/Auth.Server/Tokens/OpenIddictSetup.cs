@@ -120,6 +120,14 @@ public static class OpenIddictSetup
                     .AddEventHandler(McpMetadataWriter.Descriptor)
                     .AddEventHandler(McpMetadataTrimmer.Descriptor);
 
+                // Spec 0023 → How errors reach the consent URL: the authorization checks, and the diversion of every error before a decision.
+                options.RemoveEventHandler(OpenIddictServerHandlers.Authentication.ValidateClientRedirectUri.Descriptor)
+                    .AddEventHandler(AgentAuthorizeMethodGuard.Descriptor)
+                    .AddEventHandler(AgentClientResolver.Descriptor)
+                    .AddEventHandler(AgentRedirectUriValidator.Descriptor)
+                    .AddEventHandler(AgentAuthorizationRequestValidator.Descriptor)
+                    .AddEventHandler(AgentAuthorizationErrorRedirect.Descriptor);
+
                 // Only anonymous clients exist, so the token endpoint ignores client authentication: without this, an
                 // `Authorization: Basic ...` header would be taken as client credentials and fail with invalid_client.
                 options.RemoveEventHandler(OpenIddictServerAspNetCoreHandlers.ExtractBasicAuthenticationCredentials<OpenIddictServerEvents.ExtractTokenRequestContext>.Descriptor);

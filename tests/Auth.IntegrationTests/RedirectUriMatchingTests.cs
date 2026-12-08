@@ -1,3 +1,4 @@
+using Auth.IntegrationTests.Infrastructure;
 using Auth.Server.Agents;
 
 namespace Auth.IntegrationTests;
@@ -72,4 +73,59 @@ public sealed class RedirectUriMatchingTests
     [Fact]
     public void A_uri_of_2001_characters_is_refused() =>
         Assert.False(RedirectUriRule.IsAllowed("https://agent.example/" + new string('a', 2001 - 22), false));
+}
+
+public sealed class AuthorizeRedirectMatchingTests(PostgresFixture postgres, KeyMaterialFixture keys) : AgentTestBase(postgres, keys)
+{
+    // The row with %40 in the port is refused by OpenIddict's own redirect_uri syntax check (invalid_request) before Matches runs.
+    // Review 1, P1-1 and P2-5: every refused row names invalid_redirect_uri, so a refusal for another reason goes red; the hostile rows
+    // prove the endpoint refuses before Matches (TryParse first) and never sends the browser to the requested value.
+    [Theory]
+    [InlineData("http://127.0.0.1:33418/callback", null)]
+    [InlineData("http://127.0.0.1:50123/callback", null)]
+    [InlineData("http://localhost:33418/callback", "invalid_redirect_uri")]
+    [InlineData("http://[::1]:33418/callback", "invalid_redirect_uri")]
+    [InlineData("http://127.0.0.1:33418/callback?x=1", "invalid_redirect_uri")]
+    [InlineData("http://127.0.0.1@evil.example/callback", "invalid_redirect_uri")]
+    [InlineData("http://127.0.0.1.evil.example/callback", "invalid_redirect_uri")]
+    [InlineData("http://127.0.0.1:80%40evil.example/callback", "invalid_request")]
+    [InlineData("HTTP://127.0.0.1/callback", "invalid_redirect_uri")]
+    [InlineData("http://127.0.0.1:33418/callback/..", "invalid_redirect_uri")]
+    [InlineData("http://127.0.0.1.:33418/callback", "invalid_redirect_uri")]
+    [InlineData("http://localhost.:33418/callback", "invalid_redirect_uri")]
+    public async Task A_loopback_redirect_matches_on_any_port_and_nothing_else(string requested, string? error)
+    {
+        var client = await RegisterAsync("http://127.0.0.1/callback");
+
+        using var response = await AuthorizeAsync(Query(client, requested));
+
+        if (error is null)
+        {
+            // Task 11 ends a valid request at the hand-off; Task 12 makes it the 302 to ?request=. Here: no error diversion.
+            Assert.False((response.Headers.Location?.OriginalString ?? "").StartsWith(AuthAppFactory.McpConsentUrl + "?error=", StringComparison.Ordinal));
+        }
+        else
+        {
+            Assert.Equal(error, AgentFlows.ConsentErrorOf(response));
+        }
+    }
+
+    [Fact]
+    public async Task An_https_redirect_matches_exactly_only()
+    {
+        var client = await RegisterAsync("https://agent.example/cb", "web");
+
+        using var exact = await AuthorizeAsync(Query(client, "https://agent.example/cb"));
+        using var withPort = await AuthorizeAsync(Query(client, "https://agent.example:443/cb"));
+
+        using var withSlash = await AuthorizeAsync(Query(client, "https://agent.example/cb/"));
+        using var upperHost = await AuthorizeAsync(Query(client, "https://Agent.example/cb"));
+        using var trailingDot = await AuthorizeAsync(Query(client, "https://agent.example./cb"));
+
+        Assert.False((exact.Headers.Location?.OriginalString ?? "").Contains("?error=", StringComparison.Ordinal));
+        Assert.Equal("invalid_redirect_uri", AgentFlows.ConsentErrorOf(withPort));
+        Assert.Equal("invalid_redirect_uri", AgentFlows.ConsentErrorOf(withSlash));
+        Assert.Equal("invalid_redirect_uri", AgentFlows.ConsentErrorOf(upperHost));
+        Assert.Equal("invalid_redirect_uri", AgentFlows.ConsentErrorOf(trailingDot));
+    }
 }

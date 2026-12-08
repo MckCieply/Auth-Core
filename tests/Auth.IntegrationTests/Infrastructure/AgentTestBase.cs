@@ -1,3 +1,4 @@
+using System.Net;
 using Auth.Infrastructure.Persistence;
 using Auth.Server.Agents;
 using Microsoft.EntityFrameworkCore;
@@ -43,4 +44,44 @@ public abstract class AgentTestBase : AuditTestBase
 
     protected Task<AgentClient?> ClientRowAsync(string clientId) =>
         InDbAsync(db => db.AgentClients.AsNoTracking().SingleOrDefaultAsync(c => c.ClientId == clientId, TestContext.Current.CancellationToken));
+
+    private HttpClient? _agent;
+
+    /// <summary>The browser's and the agent's client: never follows a redirect.</summary>
+    protected HttpClient Agent => _agent ??= AgentFlows.NoRedirectClient(Factory);
+
+    protected AgentBrowser Browser { get; } = new();
+
+    protected async Task<string> RegisterAsync(string redirect = AgentFlows.LoopbackRedirect, string applicationType = "native")
+    {
+        var (response, body) = await AgentFlows.RegisterAsync(Client, AgentFlows.RegistrationBody(redirects: [redirect], applicationType: applicationType));
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return body.GetProperty("client_id").GetString()!;
+    }
+
+    /// <summary>A valid request for <paramref name="clientId"/> from port 33418 of the loopback redirect, with a fresh verifier.</summary>
+    protected static AuthorizeQuery Query(string clientId, string redirect = "http://127.0.0.1:33418/callback")
+    {
+        var verifier = AgentFlows.NewVerifier();
+        return new AuthorizeQuery(clientId, redirect, AgentFlows.ChallengeOf(verifier), Verifier: verifier);
+    }
+
+    protected async Task<HttpResponseMessage> AuthorizeAsync(AuthorizeQuery query, AgentBrowser? browser = null) =>
+        await AuthorizeRawAsync(McpPaths.Authorize + query, browser);
+
+    protected async Task<HttpResponseMessage> AuthorizeRawAsync(string pathAndQuery, AgentBrowser? browser = null)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, pathAndQuery);
+        (browser ?? Browser).AddTo(request);
+        var response = await Agent.SendAsync(request, TestContext.Current.CancellationToken);
+        (browser ?? Browser).Apply(response);
+        return response;
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        _agent?.Dispose();
+        await base.DisposeAsync();
+        GC.SuppressFinalize(this);
+    }
 }
