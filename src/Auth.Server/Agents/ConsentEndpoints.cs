@@ -114,7 +114,7 @@ public static class ConsentEndpoints
 
         // 4. Under the company lock (M2: either kind), the membership and every permission again (safety rule 1; M11: 403).
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        if (!await CompanyLock.AcquireSpaceAsync(db, companyId, cancellationToken)
+        if (!await ConsentIssuer.LockSpaceAsync(db, userId, companyId, cancellationToken)
             || await memberships.ReadInCompanyAsync(userId, companyId, cancellationToken) is not { } tenant)
         {
             return ApiResults.Error(TenancyErrors.NoMembership);

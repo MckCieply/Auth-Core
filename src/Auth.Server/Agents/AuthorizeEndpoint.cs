@@ -102,7 +102,7 @@ public static partial class AuthorizeEndpoint
 
         var issuer = http.RequestServices.GetRequiredService<ConsentIssuer>();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        await issuer.LockPersonalSpaceFirstAsync(request, cancellationToken);
+        var spaceThere = await issuer.LockForIssueAsync(request, cancellationToken);
         var consumed = await db.PendingAgentRequests
             .Where(r => r.Id == request.Id && r.ConsumedAt == null && r.TicketExpiresAt > now)
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.ConsumedAt, now), cancellationToken);
@@ -113,7 +113,7 @@ public static partial class AuthorizeEndpoint
 
         BindingCookies.Delete(http.Response, request.CookieLabel, environment.IsDevelopment());
         AgentAuthorizationErrorRedirect.MarkDecision(http);
-        var issue = request.Decision == PendingAgentRequest.Approved
+        var issue = request.Decision == PendingAgentRequest.Approved && spaceThere
             ? await issuer.IssueAsync(request, cancellationToken)
             : new ConsentIssue(null);
         await transaction.CommitAsync(cancellationToken);

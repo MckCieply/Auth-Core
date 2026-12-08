@@ -1,5 +1,6 @@
 using Auth.Infrastructure.Identity;
 using Auth.Infrastructure.Persistence;
+using Auth.Server.Agents;
 using Auth.Server.Lockout;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -25,6 +26,7 @@ internal static class AccountSessions
         var subject = user.Id.ToString();
         await tokens.RevokeBySubjectAsync(subject, cancellationToken);
         await authorizations.RevokeBySubjectAsync(subject, cancellationToken);
+        _ = await AgentApprovals.DenyUnusedAsync(db, user.Id, cancellationToken);
         await db.EmailTokens.Where(t => t.UserId == user.Id).ExecuteDeleteAsync(cancellationToken);
 
         var identifier = LoginIdentifier.HashOf(user.NormalizedEmail);

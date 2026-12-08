@@ -27,20 +27,16 @@ public sealed class ConsentIssuer(
     TimeProvider clock)
 {
     /// <summary>
-    /// First lock of a transaction that will issue for a personal space. Account deletion locks the person's membership rows, then the
-    /// account row (which cascades to this request's row and to the grant), and deletes the personal space's row last; a transaction that held
-    /// the space's row, or the request's row, and then waited for the account would meet it half way. So for a personal space, which only the
-    /// person's own deletion and this issuance ever touch, the membership rows are locked first, in deletion's order. An organization keeps
-    /// the order of its member removal and company deletion (the company row first), so it takes no lock here.
+    /// The lock order of every writer that touches an account and its spaces, taken before any request row is written. Account deletion
+    /// locks the person's membership rows, then the account row (which cascades to the request row and to the grants), then deletes the
+    /// personal space's row; member removal and company deletion lock the company row, then delete the account. A transaction that held
+    /// the request row and then waited for the space or the account would meet one of them half way (a deadlock, a 500 at the browser).
+    /// So: a personal space takes the person's membership rows first, then the space's row; an organization takes the company row. Only
+    /// then may the request row change. <see langword="false"/> when the space is gone.
     /// </summary>
-    public async Task LockPersonalSpaceFirstAsync(PendingAgentRequest request, CancellationToken cancellationToken)
+    public static async Task<bool> LockSpaceAsync(AuthDbContext db, Guid userId, Guid companyId, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(request);
-
-        if (request is not { Decision: PendingAgentRequest.Approved, UserId: { } userId, CompanyId: { } companyId })
-        {
-            return;
-        }
+        ArgumentNullException.ThrowIfNull(db);
 
         var personal = (short)CompanyKind.Personal;
         var isPersonal = await db.Database
@@ -52,6 +48,18 @@ public sealed class ConsentIssuer(
                 .SqlQuery<Guid>($"""SELECT "UserId" AS "Value" FROM "Memberships" WHERE "UserId" = {userId} ORDER BY "UserId", "CompanyId" FOR UPDATE""")
                 .ToListAsync(cancellationToken);
         }
+
+        return await CompanyLock.AcquireSpaceAsync(db, companyId, cancellationToken);
+    }
+
+    /// <summary>The first lock of the second arrival for an approved request (true: nothing to lock, or the space is there).</summary>
+    public Task<bool> LockForIssueAsync(PendingAgentRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        return request is { Decision: PendingAgentRequest.Approved, UserId: { } userId, CompanyId: { } companyId }
+            ? LockSpaceAsync(db, userId, companyId, cancellationToken)
+            : Task.FromResult(true);
     }
 
     public async Task<ConsentIssue> IssueAsync(PendingAgentRequest request, CancellationToken cancellationToken)
@@ -73,6 +81,13 @@ public sealed class ConsentIssuer(
         var client = await db.AgentClients.AsNoTracking().SingleOrDefaultAsync(c => c.ApplicationId == request.ApplicationId, cancellationToken);
         var tenant = await memberships.ReadInCompanyAsync(userId, companyId, cancellationToken);
         if (person is null || client is null || client.BlockedAt is not null || tenant is null)
+        {
+            return new ConsentIssue(null);
+        }
+
+        // The person left and came back after approving: a different membership (spec step 3, "same JoinedAt"). The approval time is the
+        // ticket's expiry less its lifetime, as DecideAsync wrote it.
+        if (request.TicketExpiresAt is { } expires && tenant.JoinedAt > expires - ConsentService.TicketLifetime)
         {
             return new ConsentIssue(null);
         }

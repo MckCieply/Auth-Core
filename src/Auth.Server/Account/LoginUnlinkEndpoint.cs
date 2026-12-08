@@ -115,7 +115,7 @@ public static class LoginUnlinkEndpoint
 
             // Waits for a sign-in that holds one of these rows (spec 0012 → Sign-in of a linked identity); that sign-in's session ends below.
             await db.UserLogins.Where(l => l.UserId == current.UserId && l.LoginProvider == provider).ExecuteDeleteAsync(CancellationToken.None);
-            await SessionRenewal.EndSessionsAsync(tokens, authorizations, current.UserId, CancellationToken.None);
+            await SessionRenewal.EndSessionsAsync(db, tokens, authorizations, current.UserId, CancellationToken.None);
             await notices.QueueAsync(db, MailKind.ProviderUnlinked, current.NormalizedEmail, provider, now, CancellationToken.None);
             audit.Stage(SettingsCallers.Entry(AuditKinds.ProviderUnlinked, current, new Dictionary<string, object?> { ["provider"] = provider }));
             return SessionRenewal.Issue(http, account, current, transaction, tokenOptions.Value.Audience, clock, _ => notices.Notify());

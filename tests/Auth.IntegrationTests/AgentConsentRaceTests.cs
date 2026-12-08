@@ -1,5 +1,8 @@
+using Auth.Infrastructure.Persistence;
 using Auth.IntegrationTests.Infrastructure;
+using Auth.Server.Email;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Auth.IntegrationTests;
 
@@ -82,5 +85,119 @@ public sealed class AgentConsentRaceTests(PostgresFixture postgres, KeyMaterialF
 
         Assert.Equal("invalid_request", AgentFlows.ConsentErrorOf(response));
         Assert.Equal(0, await InDbAsync(db => db.AgentGrants.CountAsync(TestContext.Current.CancellationToken)));
+    }
+
+    [Fact]
+    public async Task A_person_removed_and_added_again_after_approval_ends_in_access_denied()
+    {
+        var (company, userId, session) = await PersonAsync("member@acme.test", "reports:read");
+        var approved = await ApprovedAsync(session, company);
+        var role = await InDbAsync(db => db.Memberships.AsNoTracking().Where(m => m.UserId == userId && m.CompanyId == company)
+            .Select(m => m.RoleId).SingleAsync(TestContext.Current.CancellationToken));
+        await InDbAsync(db => db.Memberships.Where(m => m.CompanyId == company && m.UserId == userId).ExecuteDeleteAsync(TestContext.Current.CancellationToken));
+        Clock.Advance(TimeSpan.FromSeconds(5));
+        await InDbAsync(async db =>
+        {
+            db.Memberships.Add(new Membership { UserId = userId, CompanyId = company, RoleId = role, JoinedAt = StorableTime.Now(Clock) });
+            return await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        });
+
+        using var response = await FollowAsync(approved.RedirectTo);
+
+        Assert.Equal("access_denied", AgentFlows.ClientAnswerOf(response, approved.Started.Query.RedirectUri)["error"].ToString());
+        Assert.Equal(0, await InDbAsync(db => db.AgentGrants.CountAsync(TestContext.Current.CancellationToken)));
+    }
+
+    [Fact]
+    public async Task A_password_reset_after_approval_ends_in_access_denied()
+    {
+        var (company, userId, session) = await PersonAsync();
+        var approved = await ApprovedAsync(session, company);
+        const string token = "a-reset-link-of-the-person";
+        await InDbAsync(async db =>
+        {
+            db.EmailTokens.Add(new EmailToken
+            {
+                UserId = userId,
+                Kind = MailKind.PasswordReset,
+                TokenHash = EmailTokens.HashOf(token),
+                ExpiresAt = StorableTime.Now(Clock) + TimeSpan.FromHours(1),
+            });
+            return await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        });
+        using (var reset = await AccountApi.Reset(Client, token, "Fresh-Passw0rd-2"))
+        {
+            Assert.Equal(System.Net.HttpStatusCode.NoContent, reset.StatusCode);
+        }
+
+        using var response = await FollowAsync(approved.RedirectTo);
+
+        Assert.Equal("access_denied", AgentFlows.ClientAnswerOf(response, approved.Started.Query.RedirectUri)["error"].ToString());
+        Assert.Equal(0, await InDbAsync(db => db.AgentGrants.CountAsync(TestContext.Current.CancellationToken)));
+    }
+
+    [Fact]
+    public async Task A_logout_of_the_approving_session_ends_in_access_denied()
+    {
+        var (company, _, session) = await PersonAsync();
+        var approved = await ApprovedAsync(session, company);
+        using (var logout = await SessionApi.Logout(Client, session.RefreshToken))
+        {
+            Assert.Equal(System.Net.HttpStatusCode.NoContent, logout.StatusCode);
+        }
+
+        using var response = await FollowAsync(approved.RedirectTo);
+
+        Assert.Equal("access_denied", AgentFlows.ClientAnswerOf(response, approved.Started.Query.RedirectUri)["error"].ToString());
+        Assert.Equal(0, await InDbAsync(db => db.AgentGrants.CountAsync(TestContext.Current.CancellationToken)));
+    }
+
+    [Fact]
+    public async Task An_account_deleted_with_the_company_row_held_does_not_deadlock_the_second_arrival()
+    {
+        // Member removal holds the company row, then deletes the account, whose cascade needs the request row. The second arrival must not
+        // hold the request row while it waits for the company row.
+        var (company, userId, session) = await PersonAsync();
+        var approved = await ApprovedAsync(session, company);
+        var (db, transaction) = await HoldCompanyLockAsync(company);
+
+        var following = FollowAsync(approved.RedirectTo);
+        await WaitForLockWaitAsync(following);
+        await db.Users.Where(u => u.Id == userId).ExecuteDeleteAsync(TestContext.Current.CancellationToken);
+        await transaction.CommitAsync(TestContext.Current.CancellationToken);
+        await transaction.DisposeAsync();
+
+        using var response = await following;
+        Assert.Equal("invalid_request", AgentFlows.ConsentErrorOf(response));
+        Assert.Equal(0, await InDbAsync(d => d.AgentGrants.CountAsync(TestContext.Current.CancellationToken)));
+    }
+
+    [Fact]
+    public async Task An_approval_in_a_personal_space_does_not_deadlock_with_the_deletion_of_its_account()
+    {
+        Factory.WithManifest(AuthAppFactory.McpManifest + AuthAppFactory.PrivateBlock);
+        var (_, userId, session) = await PersonAsync();
+        var personal = await InDbAsync(db => db.Memberships.AsNoTracking()
+            .Where(m => m.UserId == userId && db.Companies.Any(c => c.Id == m.CompanyId && c.Kind == CompanyKind.Personal))
+            .Select(m => m.CompanyId).SingleAsync(TestContext.Current.CancellationToken));
+        var started = await StartAsync();
+        // Account deletion's order: the memberships first, then the account (cascade), then the space.
+        var scope = Factory.Services.CreateAsyncScope();
+        var held = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+        var transaction = await held.Database.BeginTransactionAsync(TestContext.Current.CancellationToken);
+        _ = await held.Database.SqlQuery<Guid>($"""SELECT "UserId" AS "Value" FROM "Memberships" WHERE "UserId" = {userId} ORDER BY "UserId", "CompanyId" FOR UPDATE""")
+            .ToListAsync(TestContext.Current.CancellationToken);
+
+        var approving = ApproveAsync(session, started, personal);
+        await WaitForLockWaitAsync(approving);
+        await held.Users.Where(u => u.Id == userId).ExecuteDeleteAsync(TestContext.Current.CancellationToken);
+        await held.Companies.Where(c => c.Id == personal).ExecuteDeleteAsync(TestContext.Current.CancellationToken);
+        await transaction.CommitAsync(TestContext.Current.CancellationToken);
+        await transaction.DisposeAsync();
+        await scope.DisposeAsync();
+
+        using var response = await approving;
+        Assert.True((int)response.StatusCode is >= 400 and < 500, "the approval is refused, not a 5xx: " + response.StatusCode);
+        Assert.Equal(0, await InDbAsync(d => d.PendingAgentRequests.CountAsync(TestContext.Current.CancellationToken)));
     }
 }

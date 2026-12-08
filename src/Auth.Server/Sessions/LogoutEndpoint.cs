@@ -39,6 +39,7 @@ public static class LogoutEndpoint
             if (Guid.TryParse(subject, out var userId))
             {
                 // The account the cookie's session belonged to, from the token store; a logout with no valid cookie writes nothing.
+                _ = await AgentApprovals.DenyUnusedAsync(db, userId, CancellationToken.None);
                 audit.Stage(new AuditEntry { Kind = AuditKinds.Logout, ActorUserId = userId, SubjectUserId = userId });
                 await db.SaveChangesAsync(CancellationToken.None);
             }

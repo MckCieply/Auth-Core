@@ -1,4 +1,6 @@
 using Auth.Infrastructure.Identity;
+using Auth.Infrastructure.Persistence;
+using Auth.Server.Agents;
 using Auth.Server.Api;
 using Auth.Server.Audit;
 using Auth.Server.Login;
@@ -30,14 +32,16 @@ internal static class SessionRenewal
     /// the sessions, without the email links and the streak. It runs before the new session is issued, which it would revoke too.
     /// </summary>
     public static async Task EndSessionsAsync(
-        IOpenIddictTokenManager tokens, IOpenIddictAuthorizationManager authorizations, Guid userId, CancellationToken cancellationToken)
+        AuthDbContext db, IOpenIddictTokenManager tokens, IOpenIddictAuthorizationManager authorizations, Guid userId, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(tokens);
         ArgumentNullException.ThrowIfNull(authorizations);
 
         var subject = userId.ToString();
         await tokens.RevokeBySubjectAsync(subject, cancellationToken);
         await authorizations.RevokeBySubjectAsync(subject, cancellationToken);
+        _ = await AgentApprovals.DenyUnusedAsync(db, userId, cancellationToken);
     }
 
     /// <summary>
