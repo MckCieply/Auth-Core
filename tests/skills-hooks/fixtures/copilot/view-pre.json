@@ -1,0 +1,17 @@
+{
+  "_tool": "copilot",
+  "_case": "view",
+  "_event": "PreToolUse",
+  "_verified": false,
+  "_source": "https://docs.github.com/en/copilot/reference/hooks-configuration",
+  "payload": {
+    "hook_event_name": "PreToolUse",
+    "session_id": "__ID__",
+    "timestamp": "__TIME__",
+    "cwd": "/__PROJECT__",
+    "tool_name": "view",
+    "tool_input": {
+      "path": "/__PROJECT__/note.txt"
+    }
+  }
+}

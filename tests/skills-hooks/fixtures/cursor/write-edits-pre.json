@@ -1,0 +1,27 @@
+{
+  "_tool": "cursor",
+  "_case": "write-edits",
+  "_event": "preToolUse",
+  "_verified": false,
+  "_source": "https://cursor.com/docs/hooks",
+  "payload": {
+    "conversation_id": "__ID__",
+    "generation_id": "__ID__",
+    "model": "__MODEL__",
+    "hook_event_name": "preToolUse",
+    "cursor_version": "__VERSION__",
+    "workspace_roots": ["/__PROJECT__"],
+    "user_email": "__EMAIL__",
+    "transcript_path": "/__TRANSCRIPT__",
+    "tool_name": "Write",
+    "tool_input": {
+      "file_path": "/__PROJECT__/notes/edited.txt",
+      "edits": [
+        { "old_string": "first", "new_string": "first line" },
+        { "old_string": "second", "new_string": "__TEXT__" }
+      ]
+    },
+    "tool_use_id": "__ID__",
+    "cwd": "/__PROJECT__"
+  }
+}

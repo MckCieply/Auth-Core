@@ -36,6 +36,17 @@ VARIABLE_SOURCES = ("deploy/.env.prod.example", "deploy/docker-compose.prod.yml"
 TEMPLATES = ("auth-core.local.env.example", "auth-core.env.example")
 SETUP = "skills/auth-core-setup"
 GUARD = SETUP + "/scripts/hooks/secret-guard.mjs"
+FIXTURES = "tests/skills-hooks/fixtures"
+README_TOOLS = (("claude", "Claude Code"), ("codex", "Codex"), ("copilot", "Copilot"), ("cursor", "Cursor"))
+SOURCES = {
+    "codex": ("https://learn.chatgpt.com/docs/hooks",),
+    "copilot": ("https://docs.github.com/en/copilot/reference/hooks-configuration",
+                "https://code.visualstudio.com/docs/copilot/customization/hooks"),
+    "cursor": ("https://cursor.com/docs/hooks", "https://cursor.com/docs/reference/third-party-hooks"),
+}
+AGENT_PART = "### With a coding agent"
+NOT_VERIFIED = "not verified yet"
+TOOL_BULLET = re.compile(r"^- \*\*(Claude Code|Codex|Copilot|Cursor)\*\*")
 
 LINK = re.compile(r"\[[^\]\n]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 GITHUB = re.compile(r"https://github\.com/MckCieply/Auth-Core/(blob|tree)/([^/\s)`\"'<>]+)/([^\s)`\"'<>#]*)")
@@ -617,7 +628,80 @@ def rule_13(tree, guard):
     return []
 
 
-RULES = [rule_1, rule_2, rule_3, rule_4, rule_5, rule_6, rule_7, rule_8, rule_9, rule_10, rule_11, rule_12, rule_13]
+def readme_bullets(text):
+    """{tool label: [[bullet text, line], ...]} of the README part "With a coding agent", or None without that part.
+    A bullet runs over its indented continuation lines; fenced blocks are skipped; the next heading ends the part."""
+    lines = text.replace("\r\n", "\n").split("\n")
+    if AGENT_PART not in lines:
+        return None
+    found, current, fenced = {}, None, False
+    for index in range(lines.index(AGENT_PART) + 1, len(lines)):
+        line = lines[index]
+        if line.startswith("```"):
+            fenced, current = not fenced, None
+            continue
+        if fenced:
+            continue
+        if re.match(r"^#{1,3} ", line):
+            break
+        match = TOOL_BULLET.match(line)
+        if match is not None:
+            current = match.group(1)
+            found.setdefault(current, []).append([line, index + 1])
+        elif line.startswith("- ") or line.strip() == "":
+            current = None
+        elif current is not None:
+            found[current][-1][0] += " " + line.strip()
+    return found
+
+
+def rule_14(tree, guard):
+    out = []
+    recorded = {}
+    for tool, _ in README_TOOLS:
+        folder = f"{FIXTURES}/{tool}/"
+        files = [f for f in tree.under(folder) if f.endswith(".json") and "/" not in f[len(folder):]]
+        recorded[tool] = f"{folder}RECORDED.json" in files
+        fixtures = [f for f in files if not f.endswith("/RECORDED.json")]
+        if not fixtures:
+            out.append(f"{folder.rstrip('/')}:1: no fixture for {tool}")
+        if tool == "claude" and not recorded[tool]:
+            out.append(f"{folder}RECORDED.json:1: missing: the Claude Code fixtures are recorded by scripts/record-claude-hook-fixtures.sh")
+            continue
+        for rel in fixtures:
+            try:
+                fixture = json.loads(tree.text(rel))
+            except ValueError:
+                out.append(f"{rel}:1: not valid JSON")
+                continue
+            if not isinstance(fixture, dict):
+                out.append(f"{rel}:1: a fixture is a JSON object")
+            elif recorded[tool]:
+                if fixture.get("_verified") is not True:
+                    out.append(f'{rel}:1: the folder holds RECORDED.json, so the fixture needs "_verified": true')
+            else:
+                if fixture.get("_verified") is not False:
+                    out.append(f'{rel}:1: a hand-written fixture needs "_verified": false')
+                if fixture.get("_source") not in SOURCES[tool]:
+                    out.append(f"{rel}:1: _source must be one of the documentation pages of {tool}: {', '.join(SOURCES[tool])}")
+    if not tree.exists("README.md"):
+        return out + ["README.md:1: missing"]
+    bullets = readme_bullets(tree.text("README.md"))
+    if bullets is None:
+        return out + [f"README.md:1: has no line {AGENT_PART!r}"]
+    for tool, label in README_TOOLS:
+        entries = bullets.get(label, [])
+        if len(entries) != 1:
+            out.append(f'README.md:1: the part "With a coding agent" must hold one bullet for {label} (found {len(entries)})')
+            continue
+        text, number = entries[0]
+        if (NOT_VERIFIED in text) == recorded[tool]:
+            state, want = ("recorded", "must not say") if recorded[tool] else ("hand-written", "must say")
+            out.append(f'README.md:{number}: the {label} fixtures are {state}, so its bullet {want} "{NOT_VERIFIED}"')
+    return out
+
+
+RULES = [rule_1, rule_2, rule_3, rule_4, rule_5, rule_6, rule_7, rule_8, rule_9, rule_10, rule_11, rule_12, rule_13, rule_14]
 
 
 def run_rules(tree, guard, rules=None):
@@ -695,6 +779,16 @@ SAMPLE = {
     "deploy/auth.yaml": "signup: invite-only\n",
     "src/Auth.Server/JwtOptions.cs": ("public sealed class JwtOptions { public const string SectionName = \"Auth:Jwt\";"
                                      " public string Issuer { get; set; } = \"\"; }\n"),
+    "README.md": ("# Product\n\n## How to use it\n\n### With a coding agent\n\n"
+                  "- **Claude Code**: tested.\n"
+                  "- **Codex**: configured from its documentation,\n  not verified yet.\n"
+                  "- **Copilot**: configured from its documentation, not verified yet.\n"
+                  "- **Cursor**: configured from its documentation, not verified yet.\n\n"
+                  "```bash\n# by hand\nnode .auth-core/hooks/secret-guard.mjs --check\n```\n\n## License\n"),
+    "tests/skills-hooks/fixtures/claude/RECORDED.json": '{"tool": "claude", "version": "2.1.259"}\n',
+    "tests/skills-hooks/fixtures/claude/write-pre.json": '{"_tool": "claude", "_verified": true, "payload": {}}\n',
+    **{f"tests/skills-hooks/fixtures/{tool}/write-pre.json":
+       json.dumps({"_tool": tool, "_verified": False, "_source": SOURCES[tool][0], "payload": {}}) + "\n" for tool in SOURCES},
     ADMIN_ARGUMENTS: '        ["create-org"] = (["name"], []),\n',
     MANIFEST_PARSER: ("internal sealed class ManifestDocument\n{\n    public List<string?>? Permissions { get; set; }\n"
                       "    public string? Signup { get; set; }\n    public PrivateDocument? Private { get; set; }\n"
@@ -762,6 +856,10 @@ BAD_CASES = [
     (12, "a value the stack does not print", changed(f"{SETUP}/references/env-templates.md", "AUTH_DEV_SEED_PASSWORD=\n", "AUTH_API_KEYS_VERIFIER_SECRET=\n"), "scripts/dev-stack.sh does not print it"),
     (12, "a third block", changed(f"{SETUP}/references/env-templates.md", "# Templates\n", "# Templates\n\n```env extra.env\nX=1\n```\n"), "exactly two fenced blocks"),
     (13, "another python tag", changed("skills/auth-core-integrate/references/fastapi.md", "python-v0.2.0", "python-v0.1.1"), "python-fastapi.md names python-v0.2.0"),
+    (14, "a hand-written fixture marked verified", changed("tests/skills-hooks/fixtures/codex/write-pre.json", '"_verified": false', '"_verified": true'), 'needs "_verified": false'),
+    (14, "a fixture citing another page", changed("tests/skills-hooks/fixtures/cursor/write-pre.json", "https://cursor.com/docs/hooks", "https://example.com/hooks"), "_source must be one of"),
+    (14, "a README bullet without the mark", changed("README.md", "- **Copilot**: configured from its documentation, not verified yet.", "- **Copilot**: configured from its documentation."), 'Copilot fixtures are hand-written, so its bullet must say'),
+    (14, "a recorded tool still marked", changed("README.md", "- **Claude Code**: tested.", "- **Claude Code**: tested, not verified yet."), 'Claude Code fixtures are recorded, so its bullet must not say'),
 ]
 
 
