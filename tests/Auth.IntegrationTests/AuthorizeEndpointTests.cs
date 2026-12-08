@@ -1,4 +1,5 @@
 using System.Net;
+using Auth.Infrastructure.Persistence;
 using Auth.IntegrationTests.Infrastructure;
 using Auth.Server.Agents;
 using Microsoft.AspNetCore.WebUtilities;
@@ -9,11 +10,11 @@ namespace Auth.IntegrationTests;
 /// <summary>Spec 0023, criteria 12 and 13: the checks before any decision, and the first arrival.</summary>
 public sealed class AuthorizeEndpointTests(PostgresFixture postgres, KeyMaterialFixture keys) : AgentTestBase(postgres, keys)
 {
-    // Where OpenIddict raises the error itself its code stands (spec 0023): an unknown client_id is invalid_request, and a request or
+    // Where OpenIddict raises the error itself its code stands (spec 0023): a request or
     // request_uri parameter is request_not_supported / request_uri_not_supported, each before any check of this spec runs.
     public static TheoryData<string, string> Failures => new()
     {
-        { "unknown_client", "invalid_request" },
+        { "unknown_client", "invalid_client" },
         { "blocked_client", "invalid_client" },
         { "unregistered_redirect", "invalid_redirect_uri" },
         { "near_match_redirect", "invalid_redirect_uri" },
@@ -141,6 +142,68 @@ public sealed class AuthorizeEndpointTests(PostgresFixture postgres, KeyMaterial
         Assert.Equal("temporarily_unavailable", AgentFlows.ConsentErrorOf(response));
         Assert.Equal(0, Metadata.Calls);
     }
+
+    [Fact]
+    public async Task A_host_block_covers_a_client_through_every_redirect_uri_it_registered()
+    {
+        var (response, body) = await AgentFlows.RegisterAsync(Client, AgentFlows.RegistrationBody(
+            redirects: ["https://good.example/cb", "https://blocked.example/cb"], applicationType: "web"));
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var client = body.GetProperty("client_id").GetString()!;
+        await BlockHostAsync("blocked.example");
+
+        using var answer = await AuthorizeAsync(Query(client, "https://good.example/cb"));
+
+        Assert.Equal("invalid_client", AgentFlows.ConsentErrorOf(answer));
+    }
+
+    [Fact]
+    public async Task A_host_block_covers_a_client_through_its_client_uri()
+    {
+        var (response, body) = await AgentFlows.RegisterAsync(Client, AgentFlows.RegistrationBody(
+            redirects: ["https://good.example/cb"], applicationType: "web", clientUri: "https://blocked.example/about"));
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var client = body.GetProperty("client_id").GetString()!;
+        await BlockHostAsync("blocked.example");
+
+        using var answer = await AuthorizeAsync(Query(client, "https://good.example/cb"));
+
+        Assert.Equal("invalid_client", AgentFlows.ConsentErrorOf(answer));
+    }
+
+    [Fact]
+    public async Task A_host_block_covers_a_document_client_whose_stored_copy_lists_the_host()
+    {
+        var url = FakeMetadataServer.Url();
+        Metadata.Serve(url, FakeMetadataServer.DocumentOf(url, redirects: ["https://good.example/cb", "https://blocked.example/cb"]));
+        Assert.Null(await ResolveAsync(url));
+        await BlockHostAsync("blocked.example");
+
+        using var answer = await AuthorizeAsync(Query(url, "https://good.example/cb"));
+
+        Assert.Equal("invalid_client", AgentFlows.ConsentErrorOf(answer));
+    }
+
+    [Fact]
+    public async Task A_blocked_document_client_with_an_expired_copy_is_not_fetched_again()
+    {
+        var url = FakeMetadataServer.Url();
+        Metadata.Serve(url);
+        Assert.Null(await ResolveAsync(url));
+        await BlockAsync(url);
+        Clock.Advance(TimeSpan.FromDays(2));
+
+        using var answer = await AuthorizeAsync(Query(url));
+
+        Assert.Equal("invalid_client", AgentFlows.ConsentErrorOf(answer));
+        Assert.Equal(1, Metadata.Calls);
+    }
+
+    private Task<int> BlockHostAsync(string host) => InDbAsync(async db =>
+    {
+        db.AgentClientHostBlocks.Add(new AgentClientHostBlock { Host = host, BlockedAt = Clock.GetUtcNow() });
+        return await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+    });
 
     private Task<int> BlockAsync(string clientId) => InDbAsync(async db =>
     {

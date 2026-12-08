@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore;
+using Microsoft.AspNetCore.WebUtilities;
 using OpenIddict.Server;
 using OpenIddict.Server.AspNetCore;
 
@@ -42,7 +43,7 @@ public sealed class AgentAuthorizationErrorRedirect(McpFeature feature) : IOpenI
 
         var response = context.Transaction.GetHttpRequest()!.HttpContext.Response;
         response.StatusCode = StatusCodes.Status302Found;
-        response.Headers.Location = feature.ConsentUrl + "?error=" + Uri.EscapeDataString(context.Error);
+        response.Headers.Location = QueryHelpers.AddQueryString(feature.ConsentUrl.AbsoluteUri, "error", context.Error);
         response.Headers.CacheControl = "no-store";
         response.Headers.Pragma = "no-cache";
         context.HandleRequest();

@@ -1,5 +1,7 @@
 using Auth.Server.Network;
+using Auth.Infrastructure.Persistence;
 using Microsoft.AspNetCore;
+using OpenIddict.Abstractions;
 using OpenIddict.Server;
 
 namespace Auth.Server.Agents;
@@ -8,7 +10,7 @@ namespace Auth.Server.Agents;
 /// Spec 0023 → How errors reach the consent URL: before OpenIddict reads the client, checks the sizes and resolves a metadata-document
 /// client, so the client exists when OpenIddict looks it up. Also refuses a blocked client or host.
 /// </summary>
-public sealed class AgentClientResolver(ClientMetadataResolver resolver, AgentClientStore store)
+public sealed class AgentClientResolver(ClientMetadataResolver resolver, AgentClientStore store, IOpenIddictApplicationManager applications)
     : IOpenIddictServerHandler<OpenIddictServerEvents.ValidateAuthorizationRequestContext>
 {
     public static OpenIddictServerHandlerDescriptor Descriptor { get; } =
@@ -43,21 +45,57 @@ public sealed class AgentClientResolver(ClientMetadataResolver resolver, AgentCl
             return;   // OpenIddict's own check answers a missing client_id
         }
 
-        if (ClientMetadataUrl.IsMetadataUrl(clientId)
+        // An operator's block stops the request before any fetch: a blocked metadata client is not fetched again.
+        var isDocument = ClientMetadataUrl.IsMetadataUrl(clientId);
+        if (await store.FindByClientIdAsync(clientId, http.RequestAborted) is { } known && await IsBlockedAsync(known, http.RequestAborted))
+        {
+            context.Reject(AgentErrors.InvalidClient, "The client cannot be used.");
+            return;
+        }
+
+        if (isDocument
             && await resolver.ResolveAsync(clientId, ClientAddress.PartitionOf(http), http.RequestAborted) is { } error)
         {
             context.Reject(error, "The client cannot be used.");
             return;
         }
 
-        if (await store.FindByClientIdAsync(clientId, http.RequestAborted) is { } client
-            && (client.BlockedAt is not null || await store.AnyHostBlockedAsync(BlockableHosts(client.ClientId), http.RequestAborted)))
+        var application = await applications.FindByClientIdAsync(clientId, http.RequestAborted);
+        var client = await store.FindByClientIdAsync(clientId, http.RequestAborted);
+        if (application is null || (client is not null && await IsBlockedAsync(client, http.RequestAborted)))
         {
+            // Unknown (never registered, or pruned) and blocked clients are the same answer: the page asks the person to restart the agent.
             context.Reject(AgentErrors.InvalidClient, "The client cannot be used.");
         }
     }
 
-    /// <summary>The metadata URL's host; redirect hosts are checked by <see cref="AgentRedirectUriValidator"/>, which reads them.</summary>
-    private static IEnumerable<string> BlockableHosts(string clientId) =>
-        ClientMetadataUrl.IsMetadataUrl(clientId) ? [clientId] : [];
+    /// <summary>
+    /// Blocked by the operator, or by a host block that covers the metadata URL, the client_uri or any registered redirect URI of the client
+    /// (spec 0023, Operator commands), not only the redirect URI of this request.
+    /// </summary>
+    private async Task<bool> IsBlockedAsync(AgentClient client, CancellationToken cancellationToken)
+    {
+        if (client.BlockedAt is not null)
+        {
+            return true;
+        }
+
+        var uris = new List<string>();
+        if (ClientMetadataUrl.IsMetadataUrl(client.ClientId))
+        {
+            uris.Add(client.ClientId);
+        }
+
+        if (client.ClientUri is not null)
+        {
+            uris.Add(client.ClientUri);
+        }
+
+        if (await applications.FindByClientIdAsync(client.ClientId, cancellationToken) is { } application)
+        {
+            uris.AddRange(await applications.GetRedirectUrisAsync(application, cancellationToken));
+        }
+
+        return await store.AnyHostBlockedAsync(uris, cancellationToken);
+    }
 }

@@ -20,8 +20,10 @@ public sealed class AuthorizeErrorRedirectTests(PostgresFixture postgres, KeyMat
         int Order<T>() => handlers.Single(h => h.ServiceDescriptor.ServiceType == typeof(T)).Order;
 
         Assert.DoesNotContain(handlers, h => h.ServiceDescriptor.ServiceType == typeof(OpenIddictServerHandlers.Authentication.ValidateClientRedirectUri));
-        Assert.True(Order<AgentAuthorizeMethodGuard>() > OpenIddict.Server.AspNetCore.OpenIddictServerAspNetCoreHandlers
+        // The guard sits after the switch and before the extraction that reads a POST body, so no body is read for a method it refuses.
+        Assert.True(Order<AgentAuthorizeMethodGuard>() < OpenIddict.Server.AspNetCore.OpenIddictServerAspNetCoreHandlers
             .ExtractGetOrPostRequest<OpenIddictServerEvents.ExtractAuthorizationRequestContext>.Descriptor.Order);
+        Assert.True(Order<AgentAuthorizeMethodGuard>() > Order<McpAuthorizationSwitch>());
         Assert.True(Order<AgentClientResolver>() < OpenIddictServerHandlers.Authentication.ValidateClientIdParameter.Descriptor.Order);
         Assert.True(Order<AgentClientResolver>() < OpenIddictServerHandlers.Authentication.ValidateAuthentication.Descriptor.Order);
         Assert.Equal(OpenIddictServerHandlers.Authentication.ValidateClientRedirectUri.Descriptor.Order, Order<AgentRedirectUriValidator>());
@@ -71,6 +73,18 @@ public sealed class AuthorizeErrorRedirectTests(PostgresFixture postgres, KeyMat
         using var response = await AuthorizeAsync(Query(client) with { Resource = "https://elsewhere.example/mcp" });
 
         Assert.Equal("invalid_target", AgentFlows.ConsentErrorOf(response));
+    }
+
+    [Fact]
+    public async Task A_consent_url_with_a_query_gets_the_error_added_to_it()
+    {
+        Factory.WithSetting(McpSettings.ConsentUrlKey, AuthAppFactory.McpConsentUrl + "?lang=pl");
+        var client = await RegisterAsync();
+
+        using var response = await AuthorizeAsync(Query(client) with { Scope = "unknown" });
+
+        Assert.Equal(System.Net.HttpStatusCode.Found, response.StatusCode);
+        Assert.Equal(AuthAppFactory.McpConsentUrl + "?lang=pl&error=invalid_scope", response.Headers.Location!.OriginalString);
     }
 
     [Fact]
