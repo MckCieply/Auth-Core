@@ -45,6 +45,14 @@ public static class AuditKinds
     public const string ApiKeyExpired = "api_key.expired";
     public const string ApiKeyVerificationRefused = "api_key.verification_refused";
 
+    // Spec 0023 → Audit events.
+    public const string AgentClientAdded = "agent_client.added";
+    public const string AgentClientBlocked = "agent_client.blocked";
+    public const string AgentClientUnblocked = "agent_client.unblocked";
+    public const string AgentConsentGranted = "agent.consent_granted";
+    public const string AgentConsentDenied = "agent.consent_denied";
+    public const string AgentGrantRevoked = "agent.grant_revoked";
+
     public static IReadOnlyList<string> All { get; } =
     [
         LoginSucceeded, LoginFailed, LoginLocked, Logout, RefreshReuseDetected,
@@ -58,5 +66,6 @@ public static class AuditKinds
         AccountConfirmed, AccountConfirmRefused, ProviderUnlinked, PasswordChanged,
         OrgSwitched,
         ApiKeyCreated, ApiKeyRevoked, ApiKeyExpired, ApiKeyVerificationRefused,
+        AgentClientAdded, AgentClientBlocked, AgentClientUnblocked, AgentConsentGranted, AgentConsentDenied, AgentGrantRevoked,
     ];
 }

@@ -37,7 +37,7 @@ public sealed class AuditProviderFlowsTests(PostgresFixture postgres, KeyMateria
     [Fact]
     public void The_audit_log_knows_thirty_seven_kinds()   // spec 0011, criterion 28; spec 0012, criterion 25; spec 0015: org.switched
     {
-        Assert.Equal(37, AuditKinds.All.Count);   // 37 since spec 0020 (four api_key kinds)
+        Assert.Equal(43, AuditKinds.All.Count);   // 43 since spec 0023 (six agent kinds)
         Assert.Contains("org.switched", AuditKinds.All);
         Assert.Contains("provider.linked", AuditKinds.All);
         Assert.Contains("provider.reauthenticated", AuditKinds.All);
