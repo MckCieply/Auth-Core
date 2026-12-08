@@ -135,4 +135,18 @@ public sealed class McpConfigTests(PostgresFixture postgres, KeyMaterialFixture 
         Assert.Equal("Healthy", await health.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.DoesNotContain(Warnings, line => line.Contains(McpSettings.ConsentUrlKey, StringComparison.Ordinal));
     }
+
+    [Fact]
+    public async Task A_broken_key_leaves_every_path_unmapped()
+    {
+        Factory.WithMcp().WithSetting(McpSettings.ConsentUrlKey, "");
+
+        foreach (var (path, unmapped) in McpHost.OffPaths)
+        {
+            using var expected = await Client.GetAsync(unmapped);
+            using var actual = await Client.GetAsync(path);
+
+            Assert.Equal(await McpHost.FingerprintAsync(expected), await McpHost.FingerprintAsync(actual));
+        }
+    }
 }

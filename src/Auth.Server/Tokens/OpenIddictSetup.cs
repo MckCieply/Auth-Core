@@ -1,10 +1,12 @@
 using Auth.Infrastructure.Persistence;
+using Auth.Server.Agents;
 using Auth.Server.Account;
 using Auth.Server.Keys;
 using Auth.Server.Login;
 using Auth.Server.Providers;
 using Auth.Server.Sessions;
 using Auth.Server.Signup;
+using OpenIddict.Abstractions;
 using OpenIddict.Server;
 using OpenIddict.Server.AspNetCore;
 using OpenIddict.Validation.AspNetCore;
@@ -63,6 +65,7 @@ public static class OpenIddictSetup
             {
                 options.SetIssuer(issuer)
                     .SetTokenEndpointUris(
+                        McpPaths.Token.TrimStart('/'),
                         JsonLoginRequestHandler.LoginPath.TrimStart('/'),
                         RefreshRequestHandler.RefreshPath.TrimStart('/'),
                         SessionPaths.Switch.TrimStart('/'),
@@ -73,8 +76,18 @@ public static class OpenIddictSetup
                         SettingsRequestHandler.UnlinkPath.TrimStart('/'),
                         SettingsRequestHandler.PasswordPath.TrimStart('/'))
                     .SetJsonWebKeySetEndpointUris("auth/.well-known/jwks.json")
-                    // No discovery document: it is built from the Host header and is not part of the contract.
-                    .SetConfigurationEndpointUris(Array.Empty<Uri>());
+                    // Spec 0023: the configuration endpoint serves the three metadata paths; McpMetadataWriter writes every address from the issuer, never from the request.
+                    .SetConfigurationEndpointUris(McpPaths.Metadata.Select(p => p.TrimStart('/')).ToArray())
+                    .SetAuthorizationEndpointUris(McpPaths.Authorize.TrimStart('/'));
+
+                // Spec 0023: the authorization code flow, with S256 only. Resources and scopes are checked by Auth-Core, not by OpenIddict's stores (plan 0023, M3).
+                options.AllowAuthorizationCodeFlow()
+                    .RequireProofKeyForCodeExchange()
+                    .DisableResourceValidation()
+                    .IgnoreResourcePermissions()
+                    .DisableScopeValidation()
+                    .IgnoreScopePermissions();
+                options.Configure(o => o.CodeChallengeMethods.Remove(OpenIddictConstants.CodeChallengeMethods.Plain));
 
                 // The password flow serves the login and, as a placeholder request, the sign-up completion; the refresh-token flow renews a session.
                 options.AllowPasswordFlow()
@@ -100,6 +113,11 @@ public static class OpenIddictSetup
                     .AddEventHandler(SettingsRequestHandler.Descriptor)
                     .AddEventHandler(UnhandledTokenRequestGuard.Descriptor);
 
+                // Spec 0023: while the feature is off, the three endpoints it adds answer as unmapped paths.
+                options.AddEventHandler(McpAuthorizationSwitch.Descriptor)
+                    .AddEventHandler(McpConfigurationSwitch.Descriptor)
+                    .AddEventHandler(McpTokenSwitch.Descriptor);
+
                 // Only anonymous clients exist, so the token endpoint ignores client authentication: without this, an
                 // `Authorization: Basic ...` header would be taken as client credentials and fail with invalid_client.
                 options.RemoveEventHandler(OpenIddictServerAspNetCoreHandlers.ExtractBasicAuthenticationCredentials<OpenIddictServerEvents.ExtractTokenRequestContext>.Descriptor);
@@ -124,6 +142,7 @@ public static class OpenIddictSetup
                 // HTTPS is enforced by the reverse proxy; the container port itself speaks plain HTTP.
                 options.UseAspNetCore()
                     .EnableTokenEndpointPassthrough()
+                    .EnableAuthorizationEndpointPassthrough()
                     .DisableTransportSecurityRequirement();
             })
             // The company API takes the service's own access tokens as a consumer would: signature against the

@@ -1,4 +1,5 @@
 using Auth.Server.Account;
+using Auth.Server.Agents;
 using Auth.Server.Providers;
 using Auth.Server.Signup;
 using Microsoft.AspNetCore;
@@ -38,6 +39,7 @@ public sealed class LoginResponseShaper : IOpenIddictServerHandler<OpenIddictSer
     /// </summary>
     internal static bool ShouldShape(OpenIddictRequest? request, PathString path) =>
         request is not null
+        && !McpPaths.IsToken(path)   // spec 0023: the code exchange has its own answer
         && request.IsPasswordGrantType()
         && (JsonLoginRequestHandler.IsLoginPath(path) || SignupCompleteRequestHandler.IsCompletePath(path)
             || ProviderRequestHandler.IsProviderTokenPath(path)   // spec 0011: the sign-ins through a provider answer as a login
