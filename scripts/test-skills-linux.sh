@@ -7,7 +7,8 @@
 #   1. copies the files git knows (tracked, and untracked but not ignored) into a scratch directory, as scripts/test-linux.sh does:
 #      the container never sees the rest of the working tree and never writes it;
 #   2. runs `node tests/skills-hooks/run.mjs` there, in the container, as the image's unprivileged user node, with the copy mounted
-#      read-only and no network; extra arguments go to run.mjs (for example: scripts/test-skills-linux.sh secret-guard);
+#      read-only and no network, with an init process (--init) that reaps the killed git the deadline tests wait for; extra
+#      arguments go to run.mjs (for example: scripts/test-skills-linux.sh secret-guard);
 #   3. removes the scratch directory on exit.
 #
 # Needs docker (Docker Desktop or Docker Engine), tar and git. Exit code: that of run.mjs (0 all passed).
@@ -34,7 +35,7 @@ fi
 
 echo "Linux run of the skills tests: $IMAGE"
 code=0
-MSYS_NO_PATHCONV=1 docker run --rm --network none --user node \
+MSYS_NO_PATHCONV=1 docker run --rm --init --network none --user node \
   -v "$(host_path "$scratch/src"):/src:ro" \
   -w /src \
   "$IMAGE" \
