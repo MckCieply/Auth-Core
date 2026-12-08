@@ -37,13 +37,22 @@ public sealed class AgentGrantPruner(AuthDbContext db, AgentGrantRevoker revoker
             .Where(g => g.FirstUsedAt != null && g.RevokedAt == null
                 && (g.ExpiresAt <= now || g.RefreshExpiresAt <= now
                     || !db.Set<OpenIddictEntityFrameworkCoreAuthorization>().Any(a => a.Id == g.AuthorizationId && a.Status == Statuses.Valid)))
-            .Select(g => new { g.Id, g.ExpiresAt, g.RefreshExpiresAt })
+            .Select(g => new
+            {
+                g.Id,
+                g.ExpiresAt,
+                g.RefreshExpiresAt,
+                AuthorizationEnded = !db.Set<OpenIddictEntityFrameworkCoreAuthorization>().Any(a => a.Id == g.AuthorizationId && a.Status == Statuses.Valid),
+            })
             .ToListAsync(cancellationToken);
         foreach (var grant in candidates)
         {
             // The conditional update inside the revoker (RevokedAt is null) makes a grant that another path ended since the list a no-op,
             // so it gets no second audit row.
-            var (reason, audited) = grant.ExpiresAt <= now ? (AgentGrant.ReasonExpired, true)
+            // An authorization that is no longer valid means the grant was ended elsewhere (a replay, a revoke) whatever its dates say:
+            // it is recorded as ended, not as a lapse it did not die of.
+            var (reason, audited) = grant.AuthorizationEnded ? (AgentGrant.ReasonEnded, false)
+                : grant.ExpiresAt <= now ? (AgentGrant.ReasonExpired, true)
                 : grant.RefreshExpiresAt <= now ? (AgentGrant.ReasonIdle, true)
                 : (AgentGrant.ReasonEnded, false);
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -99,6 +108,8 @@ public sealed class AgentGrantPruner(AuthDbContext db, AgentGrantRevoker revoker
         return c => c.BlockedAt == null && c.Method != AgentClient.Operator
             // never a client with a grant that is live, unredeemed, or revoked less than 14 days ago
             && !db.AgentGrants.Any(g => g.ApplicationId == c.ApplicationId && (g.RevokedAt == null || g.RevokedAt > keepSince))
+            // never a client that a request in flight names (the run deleted the expired requests first, so these are live)
+            && !db.PendingAgentRequests.Any(r => r.ApplicationId == c.ApplicationId)
             && (c.RegisteredFrom != null
                 // never redeemed (RegisteredFrom goes null at the first redemption, Task 15): an hour after the latest of registration
                 // or last fetch (RegisteredAt) and the last request that named it (LastUsedAt)

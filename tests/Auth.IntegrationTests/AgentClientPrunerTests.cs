@@ -46,6 +46,20 @@ public sealed class AgentClientPrunerTests : AgentTestBase
     }
 
     [Fact]
+    public async Task A_client_with_a_request_in_flight_is_kept_however_old_its_dates_are()
+    {
+        var client = await RegisterAsync();
+        await StartAsync(Query(client));
+        // Only the request can keep it: both dates say it is long unused.
+        await InDbAsync(db => db.AgentClients.ExecuteUpdateAsync(s => s.SetProperty(c => c.LastUsedAt, Clock.GetUtcNow().AddDays(-200))
+            .SetProperty(c => c.RegisteredAt, Clock.GetUtcNow().AddDays(-200)), TestContext.Current.CancellationToken));
+
+        await RunAgentPrunerAsync();
+
+        Assert.NotNull(await ClientRowAsync(client));
+    }
+
+    [Fact]
     public async Task A_metadata_client_fetched_again_within_the_hour_is_kept()
     {
         var doc = FakeMetadataServer.Url();
@@ -234,6 +248,25 @@ public sealed class AgentClientPrunerTests : AgentTestBase
         Assert.Equal(AgentGrant.ReasonExpired, rows[expired.GrantId].RevokedReason);
         Assert.Equal(AgentGrant.ReasonEnded, rows[ended.GrantId].RevokedReason);
         Assert.Single(await AuditAsync("agent.grant_revoked"));
+    }
+
+    [Fact]
+    public async Task A_grant_past_its_end_whose_authorization_was_revoked_elsewhere_is_recorded_ended_not_expired()
+    {
+        var (company, _, session) = await PersonAsync();
+        var tokens = await TokensAsync(await CodeAsync(session, company));
+        await InDbAsync(db => db.Database.ExecuteSqlAsync(
+            $"""UPDATE "OpenIddictAuthorizations" SET "Status" = 'revoked' WHERE "Id" = (SELECT "AuthorizationId" FROM "AgentGrants" WHERE "Id" = {tokens.GrantId})""",
+            TestContext.Current.CancellationToken));
+        await InDbAsync(db => db.AgentGrants.Where(g => g.Id == tokens.GrantId)
+            .ExecuteUpdateAsync(s => s.SetProperty(g => g.ExpiresAt, Clock.GetUtcNow()), TestContext.Current.CancellationToken));
+        Clock.Advance(TimeSpan.FromSeconds(1));
+
+        await RunAgentPrunerAsync();
+
+        var row = await InDbAsync(db => db.AgentGrants.AsNoTracking().SingleAsync(g => g.Id == tokens.GrantId, TestContext.Current.CancellationToken));
+        Assert.Equal(AgentGrant.ReasonEnded, row.RevokedReason);
+        Assert.Empty(await AuditAsync("agent.grant_revoked"));
     }
 
     private async Task RevokeAsync(Guid grantId)

@@ -15,10 +15,13 @@ public sealed class AgentGrantPruningServiceTests(PostgresFixture postgres, KeyM
     /// <summary>Fails the first run of the pruner with a cancellation nobody asked for, as a timed-out command surfaces, and counts the runs.</summary>
     private sealed class FailingFirstRun : DbCommandInterceptor
     {
+        private readonly TaskCompletionSource _first = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _second = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _runs;
 
-        public Task SecondRun => _second.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        public Task FirstRun => _first.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        public Task SecondRunTask => _second.Task;
 
         public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
             DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
@@ -30,6 +33,7 @@ public sealed class AgentGrantPruningServiceTests(PostgresFixture postgres, KeyM
 
             if (Interlocked.Increment(ref _runs) == 1)
             {
+                _first.TrySetResult();
                 throw new TaskCanceledException("A command timed out.");
             }
 
@@ -47,9 +51,18 @@ public sealed class AgentGrantPruningServiceTests(PostgresFixture postgres, KeyM
         var service = factory.Services.GetServices<IHostedService>().OfType<AgentGrantPruningService>().Single();
 
         Clock.Advance(AgentGrantPruner.Interval);
-        await Task.Delay(500, TestContext.Current.CancellationToken);   // the first run fails; the loop must survive it
-        Clock.Advance(AgentGrantPruner.Interval);
-        await failing.SecondRun;
+        await failing.FirstRun;
+        // The race: the loop arms its next timer on the fake clock only after it has logged the failed run, and an advance that lands before
+        // that arming is lost. So the clock advances again until the second run shows (bounded by the deadline), instead of one advance
+        // after a fixed wait.
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (!failing.SecondRunTask.IsCompleted && DateTime.UtcNow < deadline)
+        {
+            Clock.Advance(AgentGrantPruner.Interval);
+            await Task.WhenAny(failing.SecondRunTask, Task.Delay(50, TestContext.Current.CancellationToken));
+        }
+
+        Assert.True(failing.SecondRunTask.IsCompleted, "the loop did not run again after a failed run");
 
         Assert.False(service.ExecuteTask!.IsCompleted);
     }
