@@ -35,6 +35,9 @@ public sealed class RedirectUriMatchingTests
     [InlineData("http://127.0.0.1:33418/%2e%2e/callback", "http://127.0.0.1/callback", false)]
     [InlineData("http://127.0.0.1:99999/callback", "http://127.0.0.1/callback", false)]
     [InlineData("not a uri", "http://127.0.0.1/callback", false)]
+    [InlineData("https://agent.example./cb", "https://agent.example./cb", false)]
+    [InlineData("https://agent.example./cb", "https://agent.example/cb", false)]
+    [InlineData("http://127.0.0.1@127.0.0.1/callback", "http://127.0.0.1/callback", false)]
     public void A_requested_uri_matches_by_the_rule(string requested, string registered, bool matches) =>
         Assert.Equal(matches, RedirectUriRule.Matches(requested, [registered]));
 
@@ -59,6 +62,10 @@ public sealed class RedirectUriMatchingTests
     [InlineData("http://127.0.0.1/cb/..", false, false)]
     [InlineData("https://agent.example/a/%2E%2E/cb", false, false)]
     [InlineData("http://LOCALHOST/cb", false, false)]
+    [InlineData("https://agent.example@agent.example/cb", false, false)]
+    [InlineData("https://agent.example./cb", false, false)]
+    [InlineData("https://agent.example.:8443/cb", false, false)]
+    [InlineData("http://localhost./cb", false, false)]
     public void A_redirect_uri_follows_the_rule(string uri, bool web, bool allowed) =>
         Assert.Equal(allowed, RedirectUriRule.IsAllowed(uri, web));
 

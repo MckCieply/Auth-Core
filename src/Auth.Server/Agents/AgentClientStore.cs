@@ -40,10 +40,19 @@ public sealed class AgentClientStore(AuthDbContext db, IOpenIddictApplicationMan
             || await counting.CountAsync(cancellationToken) >= TotalCap;
     }
 
-    public Task<bool> IsHostBlockedAsync(string host, CancellationToken cancellationToken)
+    public async Task<bool> IsHostBlockedAsync(string host, CancellationToken cancellationToken)
+    {
+        // Both sides go through NormalizeHost (lower-case, one trailing dot removed): "agent.example." is the same host as "agent.example",
+        // and an entry the operator typed with the dot blocks both. The list is the operator's own and short.
+        var wanted = NormalizeHost(host);
+        var blocked = await db.AgentClientHostBlocks.AsNoTracking().Select(b => b.Host).ToListAsync(cancellationToken);
+        return blocked.Any(entry => NormalizeHost(entry) == wanted);
+    }
+
+    private static string NormalizeHost(string host)
     {
         var lowered = host.ToLowerInvariant();
-        return db.AgentClientHostBlocks.AnyAsync(b => b.Host == lowered, cancellationToken);
+        return lowered.EndsWith('.') ? lowered[..^1] : lowered;
     }
 
     /// <summary>Whether any redirect URI's host, or the metadata URL's host, is blocked.</summary>

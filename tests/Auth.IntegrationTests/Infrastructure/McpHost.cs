@@ -16,6 +16,7 @@ public static class McpHost
         ("/.well-known/oauth-authorization-server/auth/", "/.well-known/no-such-path"),
         ("/.well-known/openid-configuration/auth/", "/.well-known/no-such-path"),
         ("/auth/oauth/register", "/auth/no-such-path"),
+        ("/auth/oauth/register/", "/auth/no-such-path"),
         ("/auth/oauth/requests/abc", "/auth/no-such-path"),
         ("/auth/oauth/requests/abc/approve", "/auth/no-such-path"),
         ("/auth/oauth/requests/abc/deny", "/auth/no-such-path"),

@@ -31,6 +31,8 @@ public sealed partial class ClientRegistrationTests(PostgresFixture postgres, Ke
         { AgentFlows.RegistrationBody(applicationType: null), "invalid_client_metadata" },
         { AgentFlows.RegistrationBody(applicationType: "desktop"), "invalid_client_metadata" },
         { AgentFlows.RegistrationBody(clientUri: "http://agent.example"), "invalid_client_metadata" },
+        { AgentFlows.RegistrationBody(redirects: ["https://agent.example./cb"]), "invalid_redirect_uri" },
+        { AgentFlows.RegistrationBody(clientUri: "https://agent.example./"), "invalid_client_metadata" },
         { """{"client_name":"a","redirect_uris":["http://127.0.0.1/cb"],"application_type":"native","grant_types":["password"]}""", "invalid_client_metadata" },
         { """{"client_name":"a","redirect_uris":["http://127.0.0.1/cb"],"application_type":"native","response_types":["token"]}""", "invalid_client_metadata" },
         { """["not an object"]""", "invalid_client_metadata" },
@@ -93,6 +95,62 @@ public sealed partial class ClientRegistrationTests(PostgresFixture postgres, Ke
     }
 
     [Fact]
+    public async Task A_blocked_host_is_found_through_its_dotted_and_upper_case_forms_and_a_dotted_entry()
+    {
+        Factory.WithMcp();
+        await InDbAsync(db =>
+        {
+            db.AgentClientHostBlocks.AddRange(
+                new AgentClientHostBlock { Host = "agent.example", BlockedAt = DateTimeOffset.UtcNow },
+                new AgentClientHostBlock { Host = "typed.example.", BlockedAt = DateTimeOffset.UtcNow });
+            return db.SaveChangesAsync();
+        });
+
+        using var scope = Factory.Services.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<Auth.Server.Agents.AgentClientStore>();
+        var ct = TestContext.Current.CancellationToken;
+
+        Assert.True(await store.IsHostBlockedAsync("agent.example", ct));
+        Assert.True(await store.IsHostBlockedAsync("agent.example.", ct));
+        Assert.True(await store.IsHostBlockedAsync("AGENT.Example.", ct));
+        Assert.True(await store.IsHostBlockedAsync("typed.example", ct));
+        Assert.True(await store.IsHostBlockedAsync("typed.example.", ct));
+        Assert.False(await store.IsHostBlockedAsync("other.example.", ct));
+    }
+
+    [Fact]
+    public async Task A_client_uri_on_a_blocked_host_is_refused()
+    {
+        Factory.WithMcp();
+        await InDbAsync(db =>
+        {
+            db.AgentClientHostBlocks.Add(new AgentClientHostBlock { Host = "agent.example", BlockedAt = DateTimeOffset.UtcNow });
+            return db.SaveChangesAsync();
+        });
+
+        var (response, json) = await AgentFlows.RegisterAsync(Client, AgentFlows.RegistrationBody(clientUri: "https://agent.example/"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("invalid_client_metadata", json.GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task A_charset_other_than_utf8_is_415_in_the_API_shape_ruling_C7_415()
+    {
+        Factory.WithMcp();
+        using var content = new StringContent(AgentFlows.RegistrationBody(), System.Text.Encoding.UTF8);
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json") { CharSet = "utf-16" };
+
+        using var response = await Client.PostAsync("/auth/oauth/register", content);
+        var json = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, response.StatusCode);
+        Assert.Equal("unsupported_media_type", json.GetProperty("error").GetString());
+        Assert.True(json.TryGetProperty("docs_url", out _));
+        Assert.Equal(0, await InDbAsync(db => db.AgentClients.CountAsync()));
+    }
+
+    [Fact]
     public async Task A_valid_body_answers_201_with_the_shape_and_auth_method_none()
     {
         Factory.WithMcp();
@@ -139,8 +197,10 @@ public sealed partial class ClientRegistrationTests(PostgresFixture postgres, Ke
 
         using var expected = await Client.PostAsync("/auth/no-such-path", new StringContent(AgentFlows.RegistrationBody(), System.Text.Encoding.UTF8, "application/json"));
         var (actual, _) = await AgentFlows.RegisterAsync(Client);
+        var (slash, _) = await AgentFlows.RegisterAsync(Client, path: "/auth/oauth/register/");
 
         Assert.Equal(await McpHost.FingerprintAsync(expected), await McpHost.FingerprintAsync(actual));
+        Assert.Equal(await McpHost.FingerprintAsync(expected), await McpHost.FingerprintAsync(slash));
     }
 
     [Fact]

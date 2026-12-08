@@ -4,7 +4,7 @@ namespace Auth.Server.Agents;
 
 /// <summary>
 /// Spec 0023 \→ Redirect URI rule and Matching (Decision 23). Both sides are parsed with <see cref="Uri.TryCreate(string?, UriKind, out Uri?)"/>
-/// and refused unless the text is in the plain form the rule allows (lower-case scheme, no user info, no zone, no fragment, no dot segment,
+/// and refused unless the text is in the plain form the rule allows (lower-case scheme, no user info, no zone, no fragment, no dot segment, no trailing dot on the host,
 /// printable ASCII). An https URI is then compared character for character; a loopback http URI by scheme, host, path and query, with the
 /// port ignored. Nothing is normalized or decoded, so a text a browser would read otherwise never matches.
 /// </summary>
@@ -35,7 +35,7 @@ public static class RedirectUriRule
 
         var authority = Authority(uri);
         if (authority.Length == 0 || authority.Contains('@', StringComparison.Ordinal) || authority.Contains('%', StringComparison.Ordinal)
-            || !Uri.TryCreate(uri, UriKind.Absolute, out var candidate) || candidate.UserInfo.Length > 0 || candidate.Host.Length == 0
+            || !Uri.TryCreate(uri, UriKind.Absolute, out var candidate) || candidate.UserInfo.Length > 0 || candidate.Host.Length == 0 || candidate.Host.EndsWith('.')
             || !authority.StartsWith(candidate.Host, StringComparison.Ordinal) || HasDotSegment(Rest(uri)))
         {
             return false;

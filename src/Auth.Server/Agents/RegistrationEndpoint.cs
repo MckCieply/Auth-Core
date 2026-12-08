@@ -53,7 +53,7 @@ public static partial class RegistrationEndpoint
         {
             clientUri = u.ValueKind == JsonValueKind.String ? u.GetString() : null;
             if (clientUri is null || clientUri.Length > RedirectUriRule.MaxLength || !Uri.TryCreate(clientUri, UriKind.Absolute, out var parsed)
-                || parsed.Scheme != Uri.UriSchemeHttps || parsed.UserInfo.Length > 0)
+                || parsed.Scheme != Uri.UriSchemeHttps || parsed.UserInfo.Length > 0 || parsed.Host.EndsWith('.'))
             {
                 return Metadata("client_uri must be an https URL.");
             }
