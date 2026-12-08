@@ -22,7 +22,9 @@ public sealed class ClientMetadataFlights(IServiceScopeFactory scopes, IHostAppl
     /// Takes or joins the resolve of <paramref name="clientId"/>. The join is made before the first await, so a caller never misses a resolve
     /// that started before it. The shared work has its own scope and the host's stopping token, never a caller's: a caller that leaves
     /// (<paramref name="cancellationToken"/>) stops waiting and nothing else. The cap on clients per address prefix is counted once per
-    /// resolve, with the prefix of the caller that started it: one resolve creates at most one client.
+    /// resolve, with the prefix of the caller that started it: one resolve creates at most one client. A caller that joins gets that count's
+    /// answer too, so while the starter's prefix is at its cap a joiner from another prefix gets <c>temporarily_unavailable</c> for the same
+    /// URL until the resolve ends (the cap check comes before the fetch, so the window is short, and the joiner can ask again).
     /// </summary>
     public Task<string?> RunAsync(string clientId, string? prefix, CancellationToken cancellationToken)
     {

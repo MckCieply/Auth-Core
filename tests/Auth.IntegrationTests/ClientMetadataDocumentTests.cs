@@ -307,6 +307,121 @@ public sealed class ClientMetadataDocumentTests(PostgresFixture postgres, KeyMat
         Assert.Equal(9, Metadata.Entered);
     }
 
+    [Fact]
+    public async Task A_waiter_that_leaves_does_not_cancel_the_fetch_the_other_waiter_needs()
+    {
+        var gate = new TaskCompletionSource();
+        Metadata.Hold(Doc, gate.Task, () => FakeMetadataServer.Json(System.Text.Json.JsonSerializer.Serialize(FakeMetadataServer.DocumentOf(Doc))));
+        var fetcher = Factory.Services.GetRequiredService<ClientMetadataFetcher>();
+        using var leaving = new CancellationTokenSource();
+
+        var first = fetcher.FetchAsync(Doc, leaving.Token);
+        var second = fetcher.FetchAsync(Doc, TestContext.Current.CancellationToken);
+        await Metadata.WaitForEnteredAsync(1);
+        await leaving.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        gate.SetResult();
+
+        Assert.NotNull(await second);
+        Assert.Equal(1, Metadata.Calls);
+    }
+
+    [Fact]
+    public async Task A_full_failure_memory_is_a_hard_cap_for_fetches_that_run_at_once()
+    {
+        var fetcher = Factory.Services.GetRequiredService<ClientMetadataFetcher>();
+        for (var i = 0; i < ClientMetadataFetcher.MaxRemembered - 2; i++)
+        {
+            Assert.Null(await fetcher.FetchAsync(FakeMetadataServer.Url($"missing{i}.json"), TestContext.Current.CancellationToken));
+        }
+
+        var gate = new TaskCompletionSource();
+        var urls = Enumerable.Range(1, 6).Select(i => FakeMetadataServer.Url($"burst{i}.json")).ToArray();
+        foreach (var url in urls)
+        {
+            Metadata.Hold(url, gate.Task, () => new HttpResponseMessage(HttpStatusCode.InternalServerError));
+        }
+
+        var fetches = urls.Select(u => fetcher.FetchAsync(u, TestContext.Current.CancellationToken)).ToArray();
+
+        // Two places are left: two fetches run, the other four are refused at once and never fetch.
+        Assert.Equal(4, fetches.Count(f => f.IsCompleted));
+        await Metadata.WaitForEnteredAsync(2);
+        gate.SetResult();
+        await Task.WhenAll(fetches);
+        Assert.Equal(2, Metadata.Entered);
+        Assert.Equal(ClientMetadataFetcher.MaxRemembered, fetcher.RememberedFailures);
+    }
+
+    [Fact]
+    public async Task A_full_failure_memory_is_swept_at_most_once_a_second()
+    {
+        var fetcher = Factory.Services.GetRequiredService<ClientMetadataFetcher>();
+        for (var i = 0; i < ClientMetadataFetcher.MaxRemembered; i++)
+        {
+            Assert.Null(await fetcher.FetchAsync(FakeMetadataServer.Url($"missing{i}.json"), TestContext.Current.CancellationToken));
+        }
+
+        var before = fetcher.Sweeps;
+        for (var i = 0; i < 50; i++)
+        {
+            Assert.Null(await fetcher.FetchAsync(FakeMetadataServer.Url($"refused{i}.json"), TestContext.Current.CancellationToken));
+        }
+
+        Assert.Equal(before + 1, fetcher.Sweeps);
+
+        Clock.Advance(TimeSpan.FromSeconds(2));
+        Assert.Null(await fetcher.FetchAsync(Doc, TestContext.Current.CancellationToken));
+        Assert.Equal(before + 2, fetcher.Sweeps);
+    }
+
+    [Fact]
+    public async Task A_resolve_that_throws_is_not_kept_and_the_next_one_runs()
+    {
+        Metadata.Answer(Doc, () => throw new InvalidOperationException("scripted fault"));
+        var flights = Factory.Services.GetRequiredService<ClientMetadataFlights>();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ResolveAsync(Doc));
+        Assert.Equal(0, flights.InFlight);
+
+        Metadata.Serve(Doc);
+        Assert.Null(await ResolveAsync(Doc));
+        Assert.Equal(2, Metadata.Calls);
+        Assert.NotNull(await ClientRowAsync(Doc));
+    }
+
+    [Fact]
+    public async Task A_caller_that_leaves_a_shared_resolve_does_not_stop_the_other_caller()
+    {
+        var gate = new TaskCompletionSource();
+        Metadata.Hold(Doc, gate.Task, () => FakeMetadataServer.Json(System.Text.Json.JsonSerializer.Serialize(FakeMetadataServer.DocumentOf(Doc))));
+        var flights = Factory.Services.GetRequiredService<ClientMetadataFlights>();
+        using var leaving = new CancellationTokenSource();
+
+        var first = flights.RunAsync(Doc, "203.0.113.7/32", leaving.Token);
+        var second = flights.RunAsync(Doc, "203.0.113.7/32", TestContext.Current.CancellationToken);
+        await Metadata.WaitForEnteredAsync(1);
+        await leaving.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        gate.SetResult();
+
+        Assert.Null(await second);
+        Assert.Equal(1, Metadata.Calls);
+        Assert.NotNull(await ClientRowAsync(Doc));
+    }
+
+    [Fact]
+    public async Task The_metadata_client_logs_no_url()
+    {
+        var logs = new CapturingLoggerProvider();
+        Factory.WithServices(services => services.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(logs));
+        Metadata.Serve(Doc);
+
+        Assert.Null(await ResolveAsync(Doc));
+
+        Assert.DoesNotContain("agent.example", logs.Text, StringComparison.Ordinal);
+    }
+
     public static TheoryData<string> BadUrls =>
     [
         "https://agent.example/client.json?x=1",

@@ -25,10 +25,22 @@ public sealed partial class ClientMetadataFetcher(IHttpClientFactory clients, Ti
     private readonly ConcurrentDictionary<string, Lazy<Task<FetchedDocument?>>> _inFlight = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DateTimeOffset> _failedUntil = new(StringComparer.Ordinal);
 
-    /// <summary>The most failed URLs remembered at once. Past it the fetch is refused, so attacker-chosen URLs cannot grow the memory.</summary>
+    /// <summary>
+    /// The most failed URLs remembered at once, and the most that can be remembered and in flight together: a fetch that runs can add one entry,
+    /// so a new URL is admitted only while the entries and the fetches in flight leave it a place. Past that the fetch is refused, never an
+    /// entry evicted, so attacker-chosen URLs can neither grow the memory nor flush it.
+    /// </summary>
     internal const int MaxRemembered = 10_000;
 
+    private readonly Lock _admission = new();
+    private long _lastSweepTicks;
+
     internal int RememberedFailures => _failedUntil.Count;
+
+    private int _sweeps;
+
+    /// <summary>Full sweeps of the failure memory since the start. For tests.</summary>
+    internal int Sweeps => Volatile.Read(ref _sweeps);
 
     /// <summary>The document, or <see langword="null"/> for any failure. The fetch is shared and is not cancelled by one waiter leaving.</summary>
     public async Task<FetchedDocument?> FetchAsync(string url, CancellationToken cancellationToken)
@@ -43,22 +55,40 @@ public sealed partial class ClientMetadataFetcher(IHttpClientFactory clients, Ti
             _failedUntil.TryRemove(new KeyValuePair<string, DateTimeOffset>(url, until));
         }
 
-        if (_failedUntil.Count >= MaxRemembered)
+        Lazy<Task<FetchedDocument?>>? shared;
+        lock (_admission)
         {
-            SweepExpired();
-            if (_failedUntil.Count >= MaxRemembered)
+            if (!_inFlight.TryGetValue(url, out shared))
             {
-                return null;   // full of live entries: no fetch, and the memory does not grow
+                if (_failedUntil.Count + _inFlight.Count >= MaxRemembered)
+                {
+                    SweepExpired();
+                    if (_failedUntil.Count + _inFlight.Count >= MaxRemembered)
+                    {
+                        return null;   // no place left for a failure: no fetch, and the memory does not grow
+                    }
+                }
+
+                shared = new Lazy<Task<FetchedDocument?>>(() => FetchOnceAsync(url));
+                _inFlight[url] = shared;
             }
         }
 
-        var shared = _inFlight.GetOrAdd(url, u => new Lazy<Task<FetchedDocument?>>(() => FetchOnceAsync(u)));
         return await shared.Value.WaitAsync(cancellationToken);
     }
 
+    /// <summary>At most one full pass a second: while the memory is full of live entries, a flood of new URLs must not each walk every entry.</summary>
     private void SweepExpired()
     {
         var now = clock.GetUtcNow();
+        var elapsed = now.UtcTicks - _lastSweepTicks;
+        if (elapsed is >= 0 and < TimeSpan.TicksPerSecond)
+        {
+            return;
+        }
+
+        _lastSweepTicks = now.UtcTicks;
+        Interlocked.Increment(ref _sweeps);
         foreach (var entry in _failedUntil)
         {
             if (entry.Value <= now)

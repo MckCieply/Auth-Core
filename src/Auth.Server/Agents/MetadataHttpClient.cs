@@ -18,7 +18,9 @@ public static class MetadataHttpClient
                 client.DefaultRequestVersion = HttpVersion.Version20;
                 client.DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower;
             })
-            .ConfigurePrimaryHttpMessageHandler(CreateHandler);
+            .ConfigurePrimaryHttpMessageHandler(CreateHandler)
+            // The factory's own handlers log "GET {Uri}" at Information: the URL was named by an anonymous caller and is not logged.
+            .RemoveAllLoggers();
 
     internal static SocketsHttpHandler CreateHandler() => new()
     {
