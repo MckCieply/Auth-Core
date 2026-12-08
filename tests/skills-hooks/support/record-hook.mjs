@@ -6,8 +6,8 @@
 import { readFileSync, readdirSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 
+const args = process.argv.slice(2);
 try {
-  const args = process.argv.slice(2);
   const out = args[args.indexOf('--out') + 1];
   const event = args[args.indexOf('--event') + 1];
   const chunks = [];
@@ -36,6 +36,5 @@ try {
 } catch {
   // A recording that fails is seen as a missing file; the run itself must not change.
 }
-const argv = process.argv.slice(2);
-if (argv.includes('--cursor') && argv[argv.indexOf('--event') + 1] === 'pre') writeSync(1, '{"permission":"allow"}\n');
+if (args.includes('--cursor') && args[args.indexOf('--event') + 1] === 'pre') writeSync(1, '{"permission":"allow"}\n');
 process.exit(0);

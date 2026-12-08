@@ -2,7 +2,8 @@
 
 The fixtures in `fixtures/codex/`, `fixtures/copilot/` and `fixtures/cursor/` are written by hand from each tool's
 documentation. They carry `"_verified": false` and a `"_source"` URL. This checklist replaces one tool's fixtures with
-recorded ones. Do one tool per change. Nothing in the kit waits for it.
+recorded ones. Do one tool per change. Nothing in the kit waits for it. Until then the three tools are not verified yet, and
+the README says so.
 
 ## Before you start
 

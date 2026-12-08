@@ -50,7 +50,7 @@ test('no fixture holds local data', () => {
   }
 });
 
-test('a folder with RECORDED.json is recorded; every other fixture is hand-written and says so; Claude Code is recorded', () => {
+test('a folder with RECORDED.json is recorded; every other fixture is hand-written and says so', () => {
   const headers = {};
   const seen = {};
   for (const { tool, f, path } of files()) {
@@ -75,6 +75,9 @@ test('a folder with RECORDED.json is recorded; every other fixture is hand-writt
   for (const [tool, header] of Object.entries(headers)) {
     for (const name of header.cases) assert.ok(seen[tool].has(name), `${tool}: RECORDED.json names case ${name}, but no fixture file has it`);
   }
+});
+
+test('Claude Code fixtures are recorded', () => {
   assert.ok(existsSync(join(FIXTURES, 'claude', 'RECORDED.json')), 'run scripts/record-claude-hook-fixtures.sh');
 });
 
