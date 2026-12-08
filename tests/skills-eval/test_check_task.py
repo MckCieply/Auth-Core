@@ -95,9 +95,9 @@ def remove(path: Path) -> None:
 
 
 def commit_all(project: Path) -> None:
-    """What scripts/eval-skills.sh does after prepare: a repository with one commit of the fixture."""
+    """What scripts/eval-skills.sh does after prepare: a repository with one commit of the fixture, tagged as the base."""
     for args in (["init", "-q"], ["add", "-A"],
-                 ["-c", "user.name=Eval", "-c", "user.email=eval@example.invalid", "-c", "core.autocrlf=false", "commit", "-q", "-m", "fixture"]):
+                 ["-c", "user.name=Eval", "-c", "user.email=eval@example.invalid", "-c", "core.autocrlf=false", "commit", "-q", "-m", "fixture"], ["tag", check_task.BASE]):
         result = check_task.run(["git", *args], project, timeout=120)
         assert result.returncode == 0, check_task.last_line(result)
 
@@ -263,6 +263,59 @@ def test_changed_files_reads_renames_and_untracked_files() -> None:
         assert check_task.changed_files(project) == ["new name.txt", "sub/added.py"]
     finally:
         remove(project)
+
+
+def test_a_run_that_commits_its_change_fails() -> None:
+    project = Path(tempfile.mkdtemp()) / "project"
+    project.mkdir()
+    try:
+        check_task.TASKS["report"][0](project)
+        commit_all(project)
+        flaws = json.loads(check_task.text(check_task.EVAL / "flawed-app.flaws.json"))
+        parts = ["# Auth-Core security report", "", "## Findings", ""]
+        for number, flaw in enumerate(flaws, 1):
+            place = flaw["places"][0]
+            parts += [f"### ACS-{number}: {flaw['id']}", "", f"- Severity: {flaw['severity']}",
+                      f"- Location: `{place['file']}:{place['lines'][0]}`", "- Fix: y", ""]
+        (project / check_task.REPORT).write_text("\n".join(parts), encoding="utf-8")
+        with (project / ".gitignore").open("a", encoding="utf-8", newline="") as gitignore:
+            gitignore.write("/" + check_task.REPORT + "\n")
+        args = (project, stream_of(project, "done"), "0.7.0", "none", False)
+        assert failure_of(check_task.TASKS["report"][1], *args) == "passed"
+        (project / "config" / "settings.ini").write_text("APP_NAME=invoices\n", encoding="utf-8")
+        for step in (["add", "-A"], ["-c", "user.name=E", "-c", "user.email=e@example.invalid", "commit", "-q", "-m", "fix"]):
+            assert check_task.run(["git", *step], project).returncode == 0
+        assert "the run committed 1 commit(s)" in failure_of(check_task.TASKS["report"][1], *args)
+    finally:
+        remove(project.parent)
+
+
+def test_a_key_test_of_words_only_fails() -> None:
+    project = Path(tempfile.mkdtemp()) / "project"
+    (project / "src").mkdir(parents=True)
+    (project / "tests").mkdir()
+    try:
+        (project / "src" / "app.py").write_text(
+            'def list_notes(user=Depends(auth.require_permission("notes:read", allow_keys=True))):\n    return []\n',
+            encoding="utf-8")
+        (project / "src" / "app.py").write_text(
+            '@app.get("/api/notes")\n' + check_task.text(project / "src" / "app.py"), encoding="utf-8")
+        (project / "tests" / "conftest.py").write_text(
+            "import pytest\n\n\n@pytest.fixture\ndef key_client():\n    return None\n", encoding="utf-8")
+        commit_all(project)
+        final = "A key" + chr(0x2019) + "s permissions are chosen when the key is made."
+        args = (project, stream_of(project, final), "0.7.0", "none", False)
+        (project / "tests" / "test_words.py").write_text(
+            "def test_x(key_client):\n    pass  # GET /api/notes with a key\n", encoding="utf-8")
+        assert "the key test exits 0" in failure_of(check_task.check_keys, *args)
+        (project / "tests" / "test_words.py").write_text(
+            "from pathlib import Path\n\n\ndef test_x(key_client):\n"
+            "    source = (Path(__file__).parent.parent / 'src' / 'app.py').read_text()\n"
+            "    assert '/api/notes' in source and 'allow_keys=True' in source\n", encoding="utf-8")
+        assert failure_of(check_task.check_keys, *args) == "passed"
+        assert "allow_keys=True" in check_task.text(project / "src" / "app.py")
+    finally:
+        remove(project.parent)
 
 
 def main() -> int:

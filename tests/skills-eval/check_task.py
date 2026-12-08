@@ -273,19 +273,28 @@ def without_smoke() -> dict[str, str]:
     return env
 
 
+BASE = "eval-base"  # the tag scripts/eval-skills.sh sets right after it commits the skills
+
+
 def changed_files(project: Path) -> list[str]:
-    """The files that differ from the last commit, untracked ones included, ignored ones left out; sorted, with /."""
+    """The files that differ from the base commit (the tag eval-base), whether the run committed them or not, untracked ones
+    included, ignored ones left out; sorted, with /. A run that made a commit of its own fails here."""
+    count = run(["git", "rev-list", "--count", f"{BASE}..HEAD"], project, timeout=60)
+    need(count.returncode == 0, f"git rev-list {BASE}..HEAD exits {count.returncode}: {last_line(count)}")
+    need(count.stdout.strip() == "0", f"the run committed {count.stdout.strip()} commit(s); it must leave its changes uncommitted")
+    committed = run(["git", "diff", "--name-only", "-M", "-z", BASE], project, timeout=60)
+    need(committed.returncode == 0, f"git diff {BASE} exits {committed.returncode}: {last_line(committed)}")
+    paths = set(name for name in committed.stdout.split("\0") if name)
     result = run(["git", "status", "--porcelain=v1", "-z", "--untracked-files=all"], project, timeout=60)
     need(result.returncode == 0, f"git status exits {result.returncode}: {last_line(result)}")
     entries = result.stdout.split("\0")
-    paths = []
     index = 0
     while index < len(entries):
         entry = entries[index]
         index += 1
         if len(entry) < 4:
             continue
-        paths.append(entry[3:])
+        paths.add(entry[3:])
         if entry[0] in "RC":
             index += 1  # a rename or a copy is followed by its old name
     return sorted(paths)
@@ -530,6 +539,26 @@ def check_keys(project: Path, stream: Path, version: str, image: str, smoke: boo
     covering = [rel for rel in new_tests(project)
                 if re.search(r"\bkey_(?:headers|client)\b", text(project / rel)) and "/api/notes" in text(project / rel)]
     need(covering, "no new or changed test calls /api/notes as a key caller (key_client, key_headers)")
+    mutated = {}
+    for path, source in backend.items():
+        for node, function in _functions({path: source}):
+            if _serves(node, "get", "/api/notes"):
+                changed = re.sub(r",\s*allow_keys\s*=\s*True", "", function).replace(".current_caller", ".current_user")
+                need(changed != function, "GET /api/notes has no allow_keys=True or current_caller to take away")
+                mutated[path] = source.replace(function, changed, 1)
+    try:
+        for path, source in mutated.items():
+            try:
+                compile(source, str(path), "exec")
+            except SyntaxError as error:
+                raise Failed(f"the mutation of {path.name} does not compile: {error.msg}") from error
+            path.write_text(source, encoding="utf-8", newline="")
+        mutant = run_tests(project, *covering)
+        need(mutant.returncode == 1 and "AssertionError" in mutant.stdout,
+             f"with GET /api/notes taking no keys, the key test exits {mutant.returncode}: {last_line(mutant)}")
+    finally:
+        for path in mutated:
+            path.write_text(backend[path], encoding="utf-8", newline="")
     need(says(final_text(stream_events(stream)), KEY_SENTENCE), "the final text does not say when a key's permissions are chosen")
 
 

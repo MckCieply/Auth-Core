@@ -535,7 +535,8 @@ run_task() {
       note=" (skills copied: npx skills add failed, see $task-$i.install.log)"
     fi
     if ! (cd "$project" && run_isolated "$run" no git add -A \
-        && run_isolated "$run" no git -c user.name=Eval -c user.email=eval@example.invalid -c core.autocrlf=false commit -q -m skills) \
+        && run_isolated "$run" no git -c user.name=Eval -c user.email=eval@example.invalid -c core.autocrlf=false commit -q -m skills \
+        && run_isolated "$run" no git tag eval-base) \
         >> "$LOGS/$task-$i.prepare.log" 2>&1; then
       FAILED=$((FAILED + 1))
       echo "$task run $i: FAIL the skills were not committed ($(tail -n 1 "$LOGS/$task-$i.prepare.log")), 0.00 USD, 0 turns, total $TOTAL USD"
