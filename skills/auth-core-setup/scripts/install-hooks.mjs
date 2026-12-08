@@ -207,7 +207,9 @@ function makePut(fileLines, refused) {
     // Written beside the file and renamed over it, so a kill or a full disk never leaves a user's config truncated (T6-M1).
     const temp = `${file}.auth-core-tmp`;
     try {
-      writeFileSync(temp, data);
+      // A link planted at the temp path is removed, never followed, and 'wx' (O_EXCL) never follows one either (S1).
+      rmSync(temp, { force: true });
+      writeFileSync(temp, data, { flag: 'wx' });
       renameSync(temp, file);
     } catch (error) {
       rmSync(temp, { force: true });

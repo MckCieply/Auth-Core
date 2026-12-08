@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { HOOKS_SOURCE, REPO, linkOut, makeProject, runNode } from './support/testkit.mjs';
@@ -146,6 +146,28 @@ test('a .claude or .auth-core folder linked out of the project is never written 
     assert.deepEqual(readdirSync(outside), [], folder);
     assert.ok(lines(result).some((l) => line.test(l)), `${folder}: ${result.stdout}`);
     if (folder === '.auth-core') assert.equal(lines(result).at(-1), 'hooks self-test: skipped (a refused .auth-core path)');
+  }
+});
+
+test('a link planted at <file>.auth-core-tmp is never written through, for every kind of file the installer writes (S1)', { skip: process.platform === 'win32' }, async () => {
+  const kinds = ['.auth-core/hooks/secret-guard.mjs', '.auth-core/kit.json', '.claude/settings.json', '.codex/hooks.json',
+    '.github/hooks/auth-core.json', '.cursor/hooks.json', 'AGENTS.md', 'CLAUDE.md'];
+  const p = await makeProject();
+  const outside = mkdtempSync(join(tmpdir(), 'auth-core-out-'));
+  const victims = kinds.map((rel, i) => {
+    const victim = join(outside, `victim-${i}.txt`);
+    writeFileSync(victim, 'untouched\n');
+    mkdirSync(dirname(p.path(rel)), { recursive: true });
+    symlinkSync(victim, `${p.path(rel)}.auth-core-tmp`, 'file');
+    return victim;
+  });
+  const result = await install(p);
+  assert.equal(result.code, 0, result.stderr);
+  for (const victim of victims) assert.equal(readFileSync(victim, 'utf8'), 'untouched\n', victim);
+  for (const rel of kinds) {
+    assert.ok(lstatSync(p.path(rel)).isFile(), rel);
+    assert.ok(!lstatSync(p.path(rel)).isSymbolicLink(), rel);
+    assert.ok(!existsSync(`${p.path(rel)}.auth-core-tmp`), rel);
   }
 });
 
