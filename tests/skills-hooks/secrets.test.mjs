@@ -349,3 +349,18 @@ test('a typed declaration does not hide the value: Python, TypeScript and Kotlin
     assert.deepEqual(detectors(line + '\n', 'app/settings.py'), [], line);
   }
 });
+
+test('a string prefix, parentheses and a subscript name do not hide a quoted value (S4)', () => {
+  const value = secretShaped('password');
+  for (const [line, path] of [[`SECRET_KEY = b"${value}"`, 'app/config.py'], [`password = r"${value}"`, 'app/config.py'],
+    [`password = f'${value}'`, 'app/config.py'], [`string password = @"${value}";`, 'src/Db.cs'], [`string password = $"${value}";`, 'src/Db.cs'],
+    [`password = ("${value}")`, 'app/config.py'], [`password = rb"${value}"`, 'app/config.py'],
+    [`os.environ["DB_PASSWORD"] = "${value}"`, 'app/config.py'], [`settings['api_key'] = '${value}'`, 'app/config.py'],
+    [`config[ "client_secret" ] = "${value}"`, 'app/config.py']]) {
+    assert.deepEqual(detectors(line + '\n', path), ['assigned secret'], line);
+  }
+  for (const line of ['SECRET_KEY = b"changeme"', 'password = f"{settings.db_password}"', 'password = ("<your password>")', 'password = ("${DB_PASSWORD}")',
+    'os.environ["DB_PASSWORD"] = "changeme"', "settings['api_key'] = 'see the vault'", 'values[0] = "Kq9xLm2Zp4!x7Rt"', 'string password = @"hunter22";']) {
+    assert.deepEqual(detectors(line + '\n', 'app/config.py'), [], line);
+  }
+});

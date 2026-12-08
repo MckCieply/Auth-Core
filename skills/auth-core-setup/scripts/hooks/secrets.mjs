@@ -155,6 +155,8 @@ function assignmentFollows(line, from, limit) {
   return false;
 }
 
+const QUOTE_LEAD = /^\(?[ \t]*(?:[bBrRfFuU@$]{1,2})?(?=["'`])|^/;
+
 /**
  * After `name:` in code, the index just past the '=' of `type = value`, or -1. The type is up to 64 characters of letters,
  * digits and `_ . [ ] | ? < > ,` and blanks, starting with a letter; the '=' is a single one (not ==, not =>).
@@ -206,6 +208,11 @@ function secretAssignments(line, from, limit, settingsLine) {
 
     let j = nameEnd - 1;
     while (j >= from && isBlank(line.charCodeAt(j))) j -= 1;
+    if (j >= from && line.charCodeAt(j) === 93) {
+      // A subscript target `os.environ["DB_PASSWORD"] = ...`: the name is the key inside the brackets (S4).
+      j -= 1;
+      while (j >= from && isBlank(line.charCodeAt(j))) j -= 1;
+    }
     if (j >= from && isQuote(line.charCodeAt(j))) j -= 1;
     const nameStop = j + 1;
     while (j >= from && nameStop - j <= 128 && isNameCode(line.charCodeAt(j))) j -= 1;
@@ -223,6 +230,8 @@ function secretAssignments(line, from, limit, settingsLine) {
         while (p < limit && isBlank(line.charCodeAt(p))) p += 1;
       }
     }
+    // A string prefix (b, r, f, u, @, $) and one '(' before the quote do not hide the value (S4).
+    p += QUOTE_LEAD.exec(line.slice(p, p + 6))[0].length;
     if (p < line.length && isQuote(line.charCodeAt(p))) {
       let end = line.indexOf(line[p], p + 1);
       while (end !== -1 && line.charCodeAt(end - 1) === BACKSLASH) end = line.indexOf(line[p], end + 1);
