@@ -208,3 +208,9 @@ test('the manifest check names a path with the same escapes as every other messa
   for (const code of [0x2028, 0x202E]) assert.ok(!text.includes(String.fromCharCode(code)), code.toString(16));
   assert.ok(!text.includes(String.fromCodePoint(0xE0041)), 'tag character');
 });
+
+test('both entry scripts keep the same INPUT_LIMIT (F5)', () => {
+  const limit = (name) => /^const INPUT_LIMIT = (.+);$/m.exec(readFileSync(join(HOOKS_SOURCE, name), 'utf8'))?.[1];
+  assert.ok(limit('secret-guard.mjs'), 'secret-guard.mjs has an INPUT_LIMIT');
+  assert.equal(limit('manifest-check.mjs'), limit('secret-guard.mjs'));
+});

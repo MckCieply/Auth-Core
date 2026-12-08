@@ -5,6 +5,7 @@
 //   node .auth-core/hooks/secret-guard.mjs --check [--no-git] <file>...
 // A payload above 64 MiB is not read to its end: the guard refuses it (fails closed) instead of running out of memory, which an
 // agent would read as "let through". 10 MiB of CR LF lines is 20 MiB of JSON, well under the limit.
+// The same limit stands in manifest-check.mjs, the twin of this entry; a test keeps the two equal (F5).
 const INPUT_LIMIT = 64 * 1024 * 1024;
 const CONFIG = { claude: '.claude/settings.json', codex: '.codex/hooks.json', copilot: '.github/hooks/auth-core.json', cursor: '.cursor/hooks.json' };
 const args = process.argv.slice(2);

@@ -4,6 +4,7 @@
 //   node .auth-core/hooks/manifest-check.mjs --tool claude|codex|copilot|cursor   (JSON on standard input)
 //   node .auth-core/hooks/manifest-check.mjs --check <path>
 // A payload above 64 MiB is not read to its end; the check lets the write through with its failure text (it fails open).
+// The same limit stands in secret-guard.mjs, the twin of this entry; a test keeps the two equal (F5).
 const INPUT_LIMIT = 64 * 1024 * 1024;
 const TOOLS = ['claude', 'codex', 'copilot', 'cursor'];
 const args = process.argv.slice(2);
