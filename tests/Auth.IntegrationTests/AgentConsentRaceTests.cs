@@ -266,6 +266,9 @@ public sealed class AgentConsentRaceTests(PostgresFixture postgres, KeyMaterialF
         await transaction.CommitAsync(TestContext.Current.CancellationToken);
 
         using var response = await following;
+        Assert.Equal("invalid_request", AgentFlows.ConsentErrorOf(response));
         Assert.Equal(0, await InDbAsync(db => db.AgentGrants.CountAsync(TestContext.Current.CancellationToken)));
+        // The refused consume left the ticket unused: nothing marks it consumed.
+        Assert.Equal(0, await InDbAsync(db => db.PendingAgentRequests.CountAsync(r => r.ConsumedAt != null, TestContext.Current.CancellationToken)));
     }
 }

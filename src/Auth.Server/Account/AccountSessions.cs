@@ -24,6 +24,8 @@ internal static class AccountSessions
         ApplicationUser user, CancellationToken cancellationToken)
     {
         var subject = user.Id.ToString();
+        // Deny before revoking: a second arrival that races this call sees the denial or finds nothing to consume, never a live grant
+        // on a session that is ending (spec 0023, Lock order; ticket consume checks Decision).
         _ = await AgentApprovals.DenyUnusedAsync(db, user.Id, cancellationToken);
         await tokens.RevokeBySubjectAsync(subject, cancellationToken);
         await authorizations.RevokeBySubjectAsync(subject, cancellationToken);
