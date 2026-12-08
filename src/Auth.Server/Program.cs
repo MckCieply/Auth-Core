@@ -74,6 +74,8 @@ builder.Services.AddSingleton<ApiKeyFeature>();
 builder.Services.AddSingleton<McpFeature>();
 builder.Services.AddScoped<AgentClientStore>();
 MetadataHttpClient.Add(builder.Services);
+builder.Services.AddSingleton<ClientMetadataFetcher>();
+builder.Services.AddScoped<ClientMetadataResolver>();
 builder.Services.AddSingleton<ApiKeyLimits>();
 builder.Services.AddScoped<IApiKeyStore, ApiKeyStore>();
 builder.Services.AddScoped<ApiKeyVerifier>();

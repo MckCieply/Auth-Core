@@ -117,4 +117,39 @@ public sealed class AgentClientStore(AuthDbContext db, IOpenIddictApplicationMan
 
     public Task<AgentClient?> FindByClientIdAsync(string clientId, CancellationToken cancellationToken) =>
         db.AgentClients.SingleOrDefaultAsync(c => c.ClientId == clientId, cancellationToken);
+
+    /// <summary>
+    /// A metadata document fetched again: the application's name and redirect URIs, and the row, in one transaction. RegisteredAt becomes
+    /// the fetch time: spec 0023, Storage counts the pruner's hour from the last fetch too (Task 17).
+    /// </summary>
+    public async Task UpdateFromDocumentAsync(
+        AgentClient row, ClientDocument document, DateTimeOffset fetchedAt, DateTimeOffset expiresAt, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(document);
+
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        var application = await applications.FindByIdAsync(row.ApplicationId, cancellationToken)
+            ?? throw new InvalidOperationException("An agent client has no OpenIddict application.");
+        var descriptor = new OpenIddictApplicationDescriptor();
+        await applications.PopulateAsync(descriptor, application, cancellationToken);
+        descriptor.DisplayName = document.Name;
+        descriptor.RedirectUris.Clear();
+        foreach (var redirect in document.RedirectUris)
+        {
+            descriptor.RedirectUris.Add(new Uri(redirect, UriKind.Absolute));
+        }
+
+        await applications.UpdateAsync(application, descriptor, cancellationToken);
+        var tracked = await db.AgentClients.SingleAsync(c => c.ApplicationId == row.ApplicationId, cancellationToken);
+        tracked.Name = document.Name;
+        tracked.ClientUri = document.ClientUri;
+        tracked.MetadataExpiresAt = expiresAt;
+        tracked.RegisteredAt = fetchedAt;
+        await db.SaveChangesAsync(cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+    }
 }
