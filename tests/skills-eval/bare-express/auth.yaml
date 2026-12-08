@@ -1,0 +1,10 @@
+# The manifest of the projects API.
+#
+# permissions    what the backend checks, named resource:action.
+# signup         self-service: a visitor starts a company (needs AUTH_FRONTEND_SIGNUP_URL).
+# default_roles  the roles every new company starts with a copy of.
+permissions: [projects:read, projects:write]
+signup: self-service
+default_roles:
+  admin: ["*"]
+  member: [projects:read, projects:write]

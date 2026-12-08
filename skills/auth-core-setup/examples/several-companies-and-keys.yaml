@@ -1,0 +1,20 @@
+# People who belong to several companies start new ones themselves; programs call the product with API keys.
+#
+# permissions    what the product's code checks, named resource:action. keys:manage is built in while api_keys is on.
+# signup         self-service: a visitor starts a company (needs AUTH_FRONTEND_SIGNUP_URL).
+# org_creation   self-service: a signed-in account creates another company of its own and switches between them.
+#                It needs no address. AUTH_MAX_COMPANIES_PER_ACCOUNT caps how many (20 when blank).
+# default_roles  "*" includes keys:manage while keys are on; the role "integrations" gets keys:manage without "*".
+# api_keys       enabled: true lets members who hold keys:manage issue, list and revoke the company's keys. It needs
+#                AUTH_API_KEYS_VERIFIER_SECRET in Auth-Core and the same value in the product's backend.
+#                max_lifetime_days bounds a key's lifetime (1 to 365; 90 when absent).
+permissions: [documents:read, documents:write, documents:approve]
+signup: self-service
+org_creation: self-service
+default_roles:
+  admin: ["*"]
+  integrations: [documents:read, keys:manage]
+  member: [documents:read, documents:write]
+api_keys:
+  enabled: true
+  max_lifetime_days: 30

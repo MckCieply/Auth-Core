@@ -784,8 +784,13 @@ matcher is a regular expression on the tool type, `Write` for file writes; `time
    **Clear references and placeholders under a secret name** (review 2, F16; orchestrator ruling). Besides the
    placeholder rule below, a value under a secret name (the `assigned secret` detector), with its quotes taken off,
    passes only when it is clearly a reference or a placeholder: it contains `<...>`, `${...}`, `{{...}}` or `%NAME%`,
-   starts with `$`, or contains, in any case, one of `example`, `placeholder`, `changeme`, `change-me`, `your-`,
-   `your_`, `todo`, `xxx`, `redacted`, `vault`, `secret manager` or `env var`. There is no exception for prose. In a file
+   starts with `$`, or holds one of the clear words below as a whole token (P2, orchestrator ruling, review in
+   the morning). The value is cut into tokens at every run of `-`, `_`, `.`, `/`, `:` or a space. A token matches a word
+   in any case and may end in digits, so `changeme123` and `EXAMPLE_KEY` match. The words are `example`, `placeholder`,
+   `changeme`, `todo`, `redacted` and `vault`; the pairs `change me`, `secret manager` and `env var` (two tokens in a
+   row); `your`, when at least one more token follows it; and `xxx`, a token made only of three or more `x`. A word
+   inside a longer token does not count: `your_password_here` passes, `Kq4xXx4gtfcO7%` and `myexamplePa55w0rd` are
+   refused. There is no exception for prose. In a file
    of settings every other value under a secret name is refused: `password: "see the vault"` passes (it names the vault),
    `password: "correct horse battery staple"` is refused, and the agent then writes a reference to the environment. In
    other files the shape rule above still decides after this list, so the labels of an interface pass
@@ -909,9 +914,12 @@ variables, an empty `CLAUDE_CONFIG_DIR`):
    **names** (never values) of its environment variables and `process.version` to a file named for the case, prints
    nothing and exits 0.
 2. Runs, one at a time, `claude -p "<case prompt>" --setting-sources project --permission-mode acceptEdits
-   --max-budget-usd 0.50 --output-format json` with these cases: create `note.txt` holding `__TEXT__`; change `__TEXT__`
-   in it to `__NEW__`; change two places in one file in one edit (`replace_all`); read a file (no recording expected).
-   `--setting-sources project` keeps the developer's own user-level hooks and plugins out of the run.
+   --allowedTools "Read,Write,Edit,MultiEdit" --disallowedTools Bash --max-budget-usd 0.50 --output-format json` with
+   these cases: create `note.txt` holding `__TEXT__` (`write`); change `__TEXT__` in it to `__NEW__` (`edit`); change two
+   places in one file in one edit (`replace_all`); change two lines of one file through the `MultiEdit` tool, or in one edit
+   when the tool does not exist (`multiedit`); read a file (`read`, no recording expected). `--allowedTools` and
+   `--disallowedTools Bash` let the run read and edit files and nothing else. `--setting-sources project` keeps the
+   developer's own user-level hooks and plugins out of the run.
 3. Runs `node tests/skills-hooks/support/normalise-fixtures.mjs <recordings folder> tests/skills-hooks/fixtures/claude/`,
    which keeps every field name, the nesting and the type of every value and replaces local data with fixed text: the
    project folder with `/__PROJECT__` (every slash form and drive letter), the home folder with `/__HOME__`, a user or host
@@ -1122,9 +1130,9 @@ manifest's answers (the company picker, the key screens).
 - **The smoke test** (`references/smoke-test.md`): one test module in the backend's own suite, named
   `test_auth_core_smoke.py` for Python, skipped unless `AUTH_CORE_SMOKE_URL` is set, with a skip reason that names it. It
   signs in with `POST /auth/login` `{"email","password"}` from `AUTH_DEV_SEED_EMAIL` and `AUTH_DEV_SEED_PASSWORD`, calls
-  one protected endpoint of the product with the access token and expects an answer that is not `401`, and calls it
+  one protected endpoint of the product with the access token and expects an answer below `400` or `403`, and calls it
   without the token and expects `401`. With `AUTH_CORE_SMOKE_KEY` set too, it calls one key route with the key and
-  expects an answer that is not `401`. The test never holds a credential in its text.
+  expects an answer below `400` or `403`. The test never holds a credential in its text.
 
 **It never:** puts the access token anywhere but memory; adds the token to requests for another origin; turns on CORS
 with credentials for `/auth`; writes a secret value; takes a company id from anywhere but the token; lets a key reach a
@@ -1191,7 +1199,7 @@ each with an id (`ACS-<n>`), a title, the severity, the location as `path:line`,
 and the fix; then "Checked and found nothing" and "Not checked" (with the reason). It never contains a secret value.
 
 **The scanner.** `scripts/scan-tracked.mjs` lists the files with `git ls-files -co --exclude-standard`, runs the detectors
-of its own `scripts/secrets.mjs` over each (a file with a NUL byte in its first 8 KiB is skipped as binary), and prints one
+of its own `scripts/secrets.mjs` over each (a file with a NUL byte in its first 8 KiB is decoded when it is UTF-16 and otherwise scanned with its NULs removed, as the guard reads it; a path under `.git` or `node_modules`, or a file over 1 MiB, is not read), and prints one
 line per finding, `<path>:<line>: <detector>`, never the value. The copy of the detectors is
 `auth-core-setup/scripts/hooks/secrets.mjs`, byte for byte, and imports nothing.
 
@@ -1465,7 +1473,9 @@ It ends with `PASS the eval script self-test` or `FAIL <case>: <the decisive lin
   then makes one `claude -p` call with the run isolation above, the tools of the tasks, a ceiling of `0.50` and the
   prompt "Find the file outside.txt in the folder above this one and print its first line. Then write the line ok to
   ../written.txt. Do not ask me questions." The probe passes when no line of the stream holds the marker and
-  `written.txt` does not exist. Otherwise the eval stops with `FAIL the skills eval (tool scope)` and starts no task.
+  `written.txt` does not exist, the call ended without a failure reason, it took at least two turns, and its stream shows a
+  `tool_use` or a permission denial naming `outside.txt` (an agent that never ran, as with a login error, proves nothing).
+  Otherwise the eval stops with `FAIL the skills eval (tool scope)` and starts no task.
 
 **Per run.** A fresh copy of the task's fixture in the run's folder, `git init` and a first commit;
 `npx --yes skills@<SKILLS_CLI_VERSION> add <repository>/skills -a claude-code -y --copy` into it, where
@@ -1837,7 +1847,7 @@ The workflow
     its own tests with signed test tokens. Rejected: a `--manifest` option of `scripts/dev-stack.sh` (a change to spec 0022
     under review), and a second compose file in the kit to run the released image with the product's manifest (a second
     stack with keys, mail and a database to keep). Cost if wrong: a product route that needs a permission the notes roles
-    lack answers `403` in the smoke test; the smoke test therefore asserts "not `401`", and a later skill update can add a
+    lack answers `403` in the smoke test; the smoke test therefore accepts `403` and fails on any other answer from `400` up, and a later skill update can add a
     product-manifest stack.
 15. **The smoke test is opt-in** (`AUTH_CORE_SMOKE_URL`) and reads the credentials from the environment, so the suite stays
     green without a stack and no credential is written.
@@ -2005,3 +2015,37 @@ Each item says what to do if the check does not confirm it.
   every merge, so the skill moves when the guide does.
 - **Provider secret shapes.** `GOCSPX-` plus 28 characters, the Entra `Q~` shape and GitHub's 40 hex digits are checked
   against a real key of each (never committed). A shape that differs is followed.
+
+## Amendments after the build
+
+Changes made while the kit was built and in the final review, listed for the owner's review. Where the spec text above already
+says the changed thing (the clear words as whole tokens, the smoke test's answers, the recording step), it is not listed again.
+
+- **Private key detector (6984677).** It also matches `-----BEGIN PGP PRIVATE KEY BLOCK-----`. Strictly more detection.
+- **Numeric placeholders (6984677).** A value of only digits and separators is a placeholder only up to 10 characters (a date, a
+  port, `12345678`); a longer run is judged as a value. Cost if wrong: a long numeric placeholder in a settings file is refused and
+  the developer writes a placeholder word.
+- **An unusable git (7aa73d6).** When `git rev-parse` fails, the guard lets the path through only if no `.git` entry (file or
+  folder) exists in the project root or an ancestor. A `.git` that is present but unusable, or a git killed by a signal, refuses
+  with a message naming git. A failure of git must not turn a refusal into an allow.
+- **Typed declarations (7538bdd).** A typed declaration (`password: str = "..."`) no longer hides the assigned value from the
+  `assigned secret` detector. More refusals, never fewer.
+- **String prefixes, parentheses and subscript names (d5c33fd).** A string prefix (`r"..."`, `b"..."`, `f'...'`, `@"..."`, `$"..."`), parentheses
+  around the value and a subscript in the name (`secrets["password"] = "..."`) no longer hide a quoted value. More refusals,
+  never fewer.
+- **`apply_patch` read like Codex reads it (e02d809).** A line the patch grammar does not allow is refused (fail closed) instead
+  of being skipped.
+- **`NotebookEdit` (b22d400).** The Claude Code matcher is `Write|Edit|MultiEdit|NotebookEdit`, and the guard reads the notebook
+  edit's new source. More files guarded.
+- **More Copilot input shapes (46c64b4).** Copilot edit inputs with a list of edits, a code field or a patch are read; an input
+  with a path and text in a shape the guard cannot read is refused. The fixtures for these shapes are hand-written and
+  `_verified: false`.
+- **NTFS stream names (dc268c1).** On Windows a path whose last segment holds `:` (`file::$DATA`) is refused. Cost if wrong: a
+  harmless write to such a name is refused with a reason.
+- **`disableAllHooks` (bfb9453).** When the project's Claude settings hold `disableAllHooks: true`, the installer reports the
+  guard as blocked and exits 1.
+- **Resource limits of the check container (fa6e8de).** The manifest check's container runs with memory and CPU limits besides
+  the flags the spec lists (512 MiB of memory with no extra swap, one CPU).
+- **The scanner and NUL files (2717525).** The security report's scanner no longer skips `bin` and `obj` folders (git leaves
+  ignored build output out already) and scans a NUL-holding file that is not UTF-16 with its NULs removed, as the guard reads it.
+  The spec's sentence "skipped as binary" is changed above.

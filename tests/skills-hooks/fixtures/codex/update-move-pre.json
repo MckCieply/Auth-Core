@@ -1,0 +1,21 @@
+{
+  "_tool": "codex",
+  "_case": "update-move",
+  "_event": "PreToolUse",
+  "_verified": false,
+  "_source": "https://learn.chatgpt.com/docs/hooks",
+  "payload": {
+    "session_id": "__ID__",
+    "transcript_path": "/__TRANSCRIPT__",
+    "cwd": "/__PROJECT__",
+    "hook_event_name": "PreToolUse",
+    "model": "__MODEL__",
+    "turn_id": "__ID__",
+    "permission_mode": "default",
+    "tool_name": "apply_patch",
+    "tool_use_id": "__ID__",
+    "tool_input": {
+      "command": "*** Begin Patch\n*** Update File: /__PROJECT__/note.txt\n*** Move to: /__PROJECT__/notes/moved.txt\n@@\n-old text\n+__TEXT__\n*** End Patch\n"
+    }
+  }
+}

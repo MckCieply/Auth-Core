@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "hooks": {
+    "PreToolUse": [
+      { "type": "command", "command": "node .auth-core/hooks/secret-guard.mjs --tool copilot", "cwd": ".", "timeout": 15, "timeoutSec": 15 }
+    ],
+    "PostToolUse": [
+      { "type": "command", "command": "node .auth-core/hooks/manifest-check.mjs --tool copilot", "cwd": ".", "timeout": 90, "timeoutSec": 90 }
+    ]
+  }
+}

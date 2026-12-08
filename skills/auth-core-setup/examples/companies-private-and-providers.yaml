@@ -1,0 +1,17 @@
+# Companies and private persons both sign up, with the three sign-in buttons.
+#
+# permissions    what the product's code checks, named resource:action.
+# signup         self-service: a visitor starts a company (needs AUTH_FRONTEND_SIGNUP_URL).
+# private        a private person signs up alone, into a hidden one-person space.
+# providers      the sign-in buttons, in this order. Each needs its keys and AUTH_FRONTEND_PROVIDER_URL
+#                (docs/deployment/provider-keys.md); a listed provider without them is not offered and /auth/health says Degraded.
+# default_roles  the roles every new company starts with a copy of.
+permissions: [documents:read, documents:write, documents:approve]
+signup: self-service
+private:
+  signup: self-service
+  permissions: [documents:read, documents:write]
+providers: [google, microsoft, github]
+default_roles:
+  admin: ["*"]
+  member: [documents:read, documents:write]

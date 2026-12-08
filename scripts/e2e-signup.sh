@@ -444,7 +444,7 @@ pass "step 6: a weak password -> 400 weak_password naming the rules (no cookie; 
 login new E2E_NEW_EMAIL E2E_PASSWORD
 BODY="$(jwt_payload "$tmp/new.auth")"
 expect_eq "step 7: roles" "$(val 'd["roles"]')" "['admin']"
-expect_eq "step 7: permissions" "$(val 'd["permissions"]')" "['documents:approve', 'documents:read', 'documents:write', 'members:manage', 'org:delete', 'org:manage', 'roles:manage']"
+expect_eq "step 7: permissions" "$(val 'd["permissions"]')" "['documents:approve', 'documents:read', 'documents:write', 'keys:manage', 'members:manage', 'org:delete', 'org:manage', 'roles:manage']"
 NEW_ORG="$(val 'd["org_id"]')"
 NEW_SUB="$(val 'd["sub"]')"
 expect_eq "step 7: a login names the company of the completion's token" "$NEW_ORG" "$COMPLETION_ORG"

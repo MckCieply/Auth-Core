@@ -1,0 +1,13 @@
+# Invite-only: the operator creates each company (admin create-org) and invites its first admin; nobody signs up alone.
+#
+# permissions    what the product's code checks, named resource:action. members:manage, roles:manage, org:manage and
+#                org:delete are built in: never list them here.
+# signup         invite-only (the default): no visitor can start a company.
+# default_roles  the roles every new company starts with a copy of. "*" is every permission of the catalog, org:delete included.
+#                At least one role holds members:manage or "*".
+permissions: [documents:read, documents:write, documents:approve]
+signup: invite-only
+default_roles:
+  admin: ["*"]
+  editor: [documents:read, documents:write]
+  reader: [documents:read]

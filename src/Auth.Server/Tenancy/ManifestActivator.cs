@@ -1,4 +1,3 @@
-using System.Text;
 using Auth.Infrastructure.Persistence;
 using Auth.Server.Email;
 using Microsoft.EntityFrameworkCore;
@@ -15,7 +14,7 @@ public sealed partial class ManifestActivator(
 {
     public async Task ActivateAsync(CancellationToken cancellationToken)
     {
-        var read = await ReadFileAsync(cancellationToken);
+        var read = await ManifestFile.ReadAsync(settings.Path, cancellationToken);
 
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
@@ -32,29 +31,6 @@ public sealed partial class ManifestActivator(
         var fallback = stored is null ? null : Manifest.FromJson(stored.Content);
         LogNotUsed(logger, settings.Path, reason, fallback is null ? "built-in" : "last valid stored");
         holder.Set(fallback ?? Manifest.BuiltIn, reason);
-    }
-
-    private async Task<ManifestParseResult> ReadFileAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            var file = new FileInfo(settings.Path);
-            if (!file.Exists)
-            {
-                return new ManifestParseResult(null, "the file does not exist");
-            }
-
-            if (file.Length > ManifestParser.MaxBytes)
-            {
-                return new ManifestParseResult(null, $"the file is larger than {ManifestParser.MaxBytes} bytes");
-            }
-
-            return ManifestParser.Parse(await File.ReadAllTextAsync(settings.Path, Encoding.UTF8, cancellationToken));
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return new ManifestParseResult(null, $"the file cannot be read ({exception.GetType().Name})");
-        }
     }
 
     // One statement, so replicas starting together leave one row.

@@ -22,6 +22,18 @@ Every version needs its OpenAPI copy and its summary in the six languages of the
    warnings (for example a glossary term used in an inflected form) and then prints `i18n check: <n> problems`. An error makes it
    exit 1.
 
+The AI-agent kit (`skills/`) needs three more steps before the tag, in this order:
+
+1. In the release commit, set `metadata.auth-core-version` in the four `skills/*/SKILL.md`, the `v<version>` of every
+   `https://github.com/MckCieply/Auth-Core/blob/v...` and `.../tree/v...` address under `skills/`, and the `.../tree/v...` address
+   of the install command in `README.md` ("With a coding agent") to the release's version (no change when they carry it already).
+   `python scripts/check-skills.py` passes; it does not read the README's address, so check that one by eye.
+2. `bash scripts/test-claude-hooks.sh` (the script arrives with Task 7 of plan 0014 and is not in the repository yet) ends with `PASS the Claude Code hooks`. It drives a real Claude Code session in each form of
+   the configuration and costs about 6 USD at most.
+3. `bash scripts/eval-skills.sh <version> --yes` ends with `PASS the skills eval`. A full run plans more than 20 USD, so it needs
+   `--yes` and the owner's approval of the cost. Write its result into `docs/reviews/<date>-skills-eval-<version>.md`: the date,
+   the Claude Code version, the model, and each task's result and cost.
+
 ## The service
 
 ```bash
@@ -32,6 +44,15 @@ gh release create v0.5.0 --verify-tag --title "$(python scripts/release-notes.py
 The script prints the body of the section: the heading is left out (the title carries it), lines that the changelog wraps are joined (GitHub shows a single line break as a break), relative links become links to the tag on GitHub, and the last line points to the whole changelog.
 
 Then push `main` with the tag (`git push origin main v0.5.0`); the site rebuilds on the push and the Versions page shows the version.
+
+Then check that the kit installs from the tag. In an empty folder:
+
+```bash
+npx skills add https://github.com/MckCieply/Auth-Core/tree/v0.7.0/skills -a claude-code -y
+```
+
+It installs the four skills (`auth-core-setup`, `auth-core-integrate`, `auth-core-permissions`, `auth-core-security-report`), and
+the skills-lock.json file it writes names the tag. Delete the folder afterwards.
 
 ## The Python package
 

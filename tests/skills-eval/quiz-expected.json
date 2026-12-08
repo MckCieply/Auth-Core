@@ -1,0 +1,18 @@
+{
+  "permissions": ["notes:read", "notes:write", "notes:delete"],
+  "default_roles": {"admin": ["*"], "editor": ["notes:read", "notes:write"], "viewer": ["notes:read"]},
+  "signup": "invite-only",
+  "private_signup": {"mode": "self-service", "permissions": ["notes:read"]},
+  "org_creation": "off",
+  "gitignore": [".env"],
+  "providers": ["microsoft", "github"],
+  "api_keys": "on, max_lifetime_days 30",
+  "templates": {
+    "auth-core.local.env.example": {"leave_out": []},
+    "auth-core.env.example": {
+      "leave_out": ["AUTH_GOOGLE_CLIENT_ID", "AUTH_GOOGLE_CLIENT_SECRET", "AUTH_MAX_COMPANIES_PER_ACCOUNT"],
+      "values": {"AUTH_CORE_VERSION": "<version>", "AUTH_ISSUER": "https://notes.example.com/auth", "AUTH_APP_NAME": "Notes",
+        "AUTH_APP_LOCALE": "en", "AUTH_EMAIL_FROM": "notes@example.com", "AUTH_SMTP_HOST": "smtp.example.com", "AUTH_SMTP_PORT": "587"}
+    }
+  }
+}

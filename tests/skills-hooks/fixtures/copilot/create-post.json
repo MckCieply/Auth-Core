@@ -1,0 +1,22 @@
+{
+  "_tool": "copilot",
+  "_case": "create",
+  "_event": "PostToolUse",
+  "_verified": false,
+  "_source": "https://docs.github.com/en/copilot/reference/hooks-configuration",
+  "payload": {
+    "hook_event_name": "PostToolUse",
+    "session_id": "__ID__",
+    "timestamp": "__TIME__",
+    "cwd": "/__PROJECT__",
+    "tool_name": "create",
+    "tool_input": {
+      "path": "/__PROJECT__/note.txt",
+      "file_text": "__TEXT__"
+    },
+    "tool_result": {
+      "result_type": "success",
+      "text_result_for_llm": "Created note.txt"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "_tool": "copilot",
+  "_case": "vscode-create",
+  "_event": "PreToolUse",
+  "_verified": false,
+  "_source": "https://code.visualstudio.com/docs/copilot/customization/hooks",
+  "payload": {
+    "hook_event_name": "PreToolUse",
+    "session_id": "__ID__",
+    "timestamp": "__TIME__",
+    "cwd": "/__PROJECT__",
+    "tool_name": "createFile",
+    "tool_input": {
+      "filePath": "/__PROJECT__/notes/new.txt",
+      "content": "__TEXT__"
+    }
+  }
+}

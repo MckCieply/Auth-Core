@@ -170,6 +170,24 @@ Principles (adapted from `speech-to-mail`'s `spec-review.md` / `e2e-review.md`):
   merge.
 - **Before merging to `main`:** build + tests pass locally **and** all verifiers
   return PASS. A merge happens only then; a red build is work, not "done".
+  The repository's checks pass as well:
+  - `python scripts/check-docs.py`, `python scripts/check-pins.py` and
+    `scripts/secret-scan.sh`;
+  - `python scripts/check-skills.py` (the four skills of `skills/` against the
+    repository);
+  - `node tests/skills-hooks/run.mjs` (the kit's hooks under Node's test runner,
+    Node 20 or newer) and `scripts/test-skills-linux.sh` (the same tests on Linux);
+  - `scripts/eval-skills.sh --self-test` (free: a stub replaces `claude`).
+
+  Each of these scripts that has a `--self-test` passes it too (`check-docs.py`,
+  `check-pins.py`, `check-skills.py`, `eval-skills.sh`). The C# tests of the kit
+  (`validate-manifest` and the example manifests) run with the suite.
+- **An API or manifest change updates the skills in the same merge.** An endpoint
+  added, removed or renamed, a request or response member, an error code, a
+  manifest key, rule or reason, or a setting or variable a skill names: the same
+  merge updates `skills/` and `docs/api/openapi.json`. The realization verifier
+  checks it. Spec 0023 is the first change under this rule; its skill text is the
+  "later skill update" of spec 0014, Decision 21.
 - **The Linux run is part of that checklist.** The service runs on Linux and the
   suite is usually run on Windows, so before each merge to `main` run
   `scripts/test-linux.sh`: the whole suite in the official .NET 10 SDK container,

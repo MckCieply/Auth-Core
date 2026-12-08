@@ -1,0 +1,10 @@
+valid
+permissions: documents:read, documents:write, documents:approve
+default_roles: admin [*]; user [documents:read, documents:write]
+signup: self-service
+private_signup: self-service [documents:read, documents:write]
+org_creation: self-service
+providers: none
+api_keys: on, max_lifetime_days 90
+note: sign-up needs Auth:App:FrontendUrls:CompleteSignup (AUTH_FRONTEND_SIGNUP_URL); without it sign-up stays off and /auth/health says Degraded
+note: API keys need Auth:ApiKeys:VerifierSecret (AUTH_API_KEYS_VERIFIER_SECRET) in Auth-Core and the same value in the product backend; without it /auth/health says Degraded and no key works

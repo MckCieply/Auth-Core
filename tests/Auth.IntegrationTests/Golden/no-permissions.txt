@@ -1,0 +1,8 @@
+valid
+permissions:
+default_roles: admin [*]; guest []
+signup: invite-only
+private_signup: off
+org_creation: off
+providers: none
+api_keys: off

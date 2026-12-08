@@ -1,0 +1,23 @@
+{
+  "_tool": "cursor",
+  "_case": "read",
+  "_event": "preToolUse",
+  "_verified": false,
+  "_source": "https://cursor.com/docs/hooks",
+  "payload": {
+    "conversation_id": "__ID__",
+    "generation_id": "__ID__",
+    "model": "__MODEL__",
+    "hook_event_name": "preToolUse",
+    "cursor_version": "__VERSION__",
+    "workspace_roots": ["/__PROJECT__"],
+    "user_email": "__EMAIL__",
+    "transcript_path": "/__TRANSCRIPT__",
+    "tool_name": "Read",
+    "tool_input": {
+      "file_path": "/__PROJECT__/note.txt"
+    },
+    "tool_use_id": "__ID__",
+    "cwd": "/__PROJECT__"
+  }
+}

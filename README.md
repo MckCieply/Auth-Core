@@ -128,10 +128,61 @@ in another language checks the JWT with any library that reads a JWKS.
 
 ### 5. Connect your frontend
 
-An Angular app copies three files (a service, an interceptor and a guard) and adds the screens the mail links open. The guide is
+An Angular app copies four files (a service, an interceptor, a guard and the account API they use) and adds the screens the mail links open. The guide is
 [`docs/integration/angular.md`](docs/integration/angular.md), with the working app [`samples/notes-web`](samples/notes-web/README.md) (its section "Several companies" shows the company picker).
 
 The API is described in OpenAPI at `/auth/openapi/v1.json`.
+
+### With a coding agent
+
+Four Agent Skills teach a coding agent (Claude Code, Codex, Copilot or Cursor) to do steps 1 to 5 in your product. Install them in
+your product's repository, at the tag of the Auth-Core version you run:
+
+```bash
+npx skills add https://github.com/MckCieply/Auth-Core/tree/v0.7.0/skills -a claude-code -y
+```
+
+`-a` picks the agents (`claude-code`, `codex`, `github-copilot`, `cursor`); `-y` skips the questions. The short form
+`npx skills add MckCieply/Auth-Core` installs from `main`; each skill then checks its version against your server's and tells you
+when they differ. The skills-lock.json file records what was installed.
+
+- `auth-core-setup`: asks who gets an account, which sign-in buttons to show, what the app protects and who may do what, then writes
+  `auth.yaml`, two environment templates with no secret value, the hooks and a section of AGENTS.md.
+- `auth-core-integrate`: connects a FastAPI backend and an Angular frontend: token checks, permissions, the sign-in screens, several
+  companies, API keys for programs and a smoke test against the development stack.
+- `auth-core-permissions`: adds a role or a permission, guards an endpoint and adds the test that it refuses a token without it.
+- `auth-core-security-report`: writes a security report of the integration, each finding with its place, its severity and the fix.
+
+Then ask the agent, for example, "add Auth-Core sign-in". The setup installs two hooks into your project. The secret guard runs
+before each file edit (in Claude Code `Write`, `Edit`, `MultiEdit` and `NotebookEdit`) and refuses a secret value in a file git
+would publish, and tells the agent to put it in the git-ignored `.env`. It also refuses an edit whose input it cannot read. The manifest check runs after each edit of the manifest and checks it with the server's own `validate-manifest`, in the
+Auth-Core image of your version, with no network. The hooks need Node 20 on every machine where the agent works. The manifest
+check also needs Docker and that image on the machine (it never pulls); without them it says the file was not checked and lets
+the edit through.
+
+- **Claude Code**: configured from its documentation, not verified yet. The hooks are in `.claude/settings.json`, and Claude Code
+  asks you to trust them. Claude Code 2.1.295 or later blocks an edit when the guard cannot start; an older version lets it
+  through, and the setup says so.
+- **Codex**: configured from its documentation, not verified yet. The hooks are in `.codex/hooks.json`. Codex runs them only after
+  you trust them with `/hooks`, and asks again after they change.
+- **Copilot**: configured from its documentation, not verified yet. The hooks are in `.github/hooks/auth-core.json`.
+- **Cursor**: configured from its documentation, not verified yet. The hooks are in `.cursor/hooks.json`.
+
+The agent runs the same checks by hand when its tool runs no hooks; you can too:
+
+```bash
+node .auth-core/hooks/secret-guard.mjs --check <file>...
+node .auth-core/hooks/manifest-check.mjs --check auth.yaml
+```
+
+When the secret guard cannot run (Node missing or older than 20, a file of the hooks missing or broken), it refuses edits of
+files git would publish until you fix it or remove it. Run the setup again to fix it. To remove the hooks, delete the .auth-core
+folder and `.github/hooks/auth-core.json`, and delete the entries that name `.auth-core/hooks/` from `.claude/settings.json`,
+`.codex/hooks.json` and `.cursor/hooks.json`.
+
+The files in the .auth-core folder and the four hook configurations are code that runs on every teammate's machine at each edit.
+Review a change to them like a change to source code. The setup and both `--check` runs print a hash of the hooks, so a changed
+copy shows.
 
 ## Develop it
 
@@ -224,6 +275,7 @@ samples/notes-web/            its Angular frontend
 deploy/                       the development compose file, the production compose file, the manifest example
 scripts/                      dev keys and the e2e checks of every slice
 site/                         the project site (Astro Starlight), published to GitHub Pages
+skills/                       the AI-agent kit: four Agent Skills a product's coding agent installs (MIT)
 docs/                         design brief, ADRs, integration guides, deployment, operations, security, specs and plans
 ```
 
@@ -243,7 +295,7 @@ The service is source-available under the [Business Source License 1.1](LICENSE)
 - **Price:** EUR 490 a year per product, net of VAT, flat, for any number of users. It covers production use and best-effort email support, with a reply usually within two working days.
 - **Security fixes:** they are released to everyone at the same time, and each one has top priority.
 - **Change to Apache 2.0:** each version becomes available under the Apache License 2.0 three years after it is first published.
-- **MIT:** `clients/`, `samples/`, `docs/`, `site/` and `tools/i18n/` are under the MIT License (see the `LICENSE` file in each).
+- **MIT:** `clients/`, `samples/`, `docs/`, `site/`, `tools/i18n/` and `skills/` are under the MIT License (see the `LICENSE` file in each).
 - **Earlier releases:** `v0.1.0` and everything published before this change stay under the MIT License.
 
 © 2026 Aleksander Torka

@@ -8,6 +8,9 @@ All notable changes to Auth-Core. The format follows [Keep a Changelog](https://
 Docs an agent can read, errors that link the fix, and a development stack in one command
 ([spec 0022](docs/superpowers/specs/0022-ai-readable-docs-and-dev-stack.md)).
 
+An AI-agent kit for products built on Auth-Core, and the server command `validate-manifest`
+([spec 0014](docs/superpowers/specs/0014-ai-agent-kit.md)).
+
 ### Added
 
 - The site publishes `llms.txt`, `llms-full.txt` and a Markdown copy of every English page (`<page>.md`), and from 0.7.0 on the OpenAPI
@@ -20,12 +23,26 @@ Docs an agent can read, errors that link the fix, and a development stack in one
 - `scripts/dev-stack.sh up` starts PostgreSQL, Auth-Core and the notes sample with an admin, a member, an unverified user, a second
   company and an API key, and prints them ([`docs/integration/dev-stack.md`](docs/integration/dev-stack.md)).
 - `docs/api/openapi.json`, the committed OpenAPI document, and `scripts/openapi-snapshot.sh`, which rewrites it.
+- The AI-agent kit in `skills/`, under the MIT License: four Agent Skills (`auth-core-setup`, `auth-core-integrate`,
+  `auth-core-permissions`, `auth-core-security-report`), installed with
+  `npx skills add https://github.com/MckCieply/Auth-Core/tree/v0.7.0/skills`. They write a product's `auth.yaml` and environment
+  templates, connect a FastAPI backend and an Angular frontend, change roles and permissions, and write a security report. The README
+  part "With a coding agent" describes them.
+- Two hooks the setup skill installs into a product: a secret guard that refuses a secret value in a file git would publish, and a
+  manifest check that runs `validate-manifest` from the Auth-Core image with no network. They are configured for four tools, Claude
+  Code, Codex, Copilot and Cursor, from their documentation, and none is verified against the real tool yet. The hook scripts are
+  tested with hand-written payloads for each tool's edit tools; recorded payloads come with a later check. They need Node 20.
+- `validate-manifest <path>`, a command of the server image. It checks a manifest with the server's own parser, with no database and
+  no settings, and prints the summary (exit 0), the reason (exit 1) or why the file could not be read (exit 3).
+- AGENTS.md at the root of the repository, for coding agents that work on Auth-Core itself.
 
 ### Changed
 
 - The development seeder runs only on a Development host with `Auth__DevSeed__Enabled=true`; `deploy/docker-compose.yml` sets it. It now
   also seeds a member with the plain role. With seed values but no opt-in it seeds nothing and logs a warning.
 - The OpenAPI document's error schemas have the `docs_url` property.
+- The Angular guide and the README say four files to copy: `account-api.ts` goes with the three files of `auth/`, because the
+  service imports it.
 
 ### Upgrading
 

@@ -1,0 +1,22 @@
+# The manifest of the notes app, as the auth-core-setup skill wrote it.
+#
+# permissions    what the product's code checks, named resource:action.
+# signup         invite-only: a company admin invites each person; no visitor starts a company.
+# private        signup: self-service lets a private person sign up alone (it needs AUTH_FRONTEND_SIGNUP_URL).
+#                permissions: what the private person may do in their own space.
+# default_roles  the roles every new company starts with a copy of.
+# api_keys       enabled: true lets members who hold keys:manage issue, list and revoke the company's keys. It needs
+#                AUTH_API_KEYS_VERIFIER_SECRET in Auth-Core and the same value in the product's backend.
+#                max_lifetime_days bounds a key's lifetime.
+permissions: [notes:read, notes:write, notes:delete]
+signup: invite-only
+private:
+  signup: self-service
+  permissions: [notes:read]
+default_roles:
+  admin: ["*"]
+  editor: [notes:read, notes:write]
+  viewer: [notes:read]
+api_keys:
+  enabled: true
+  max_lifetime_days: 30

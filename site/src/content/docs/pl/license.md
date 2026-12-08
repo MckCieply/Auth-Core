@@ -19,7 +19,7 @@ Kod źródłowy serwera Auth-Core jest publicznie dostępny na licencji Business
 
 ## Co pozostaje na licencji MIT
 
-- `clients/`, `samples/`, `docs/`, `site/` i `tools/i18n/` są na licencji MIT. Każdy z tych katalogów ma własny plik `LICENSE`.
+- `clients/`, `samples/`, `docs/`, `site/`, `tools/i18n/` i `skills/` są na licencji MIT. Każdy z tych katalogów ma własny plik `LICENSE`.
 - Wszystko, co wydano przed zmianą licencji, w tym `v0.1.0`, pozostaje na licencji MIT.
 
 ## Przejście na Apache 2.0

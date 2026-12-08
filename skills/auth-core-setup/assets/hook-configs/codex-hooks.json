@@ -1,0 +1,12 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "apply_patch|Edit|Write",
+        "hooks": [ { "type": "command", "command": "node \"$(git rev-parse --show-toplevel)/.auth-core/hooks/secret-guard.mjs\" --tool codex", "timeout": 15 } ] }
+    ],
+    "PostToolUse": [
+      { "matcher": "apply_patch|Edit|Write",
+        "hooks": [ { "type": "command", "command": "node \"$(git rev-parse --show-toplevel)/.auth-core/hooks/manifest-check.mjs\" --tool codex", "timeout": 90 } ] }
+    ]
+  }
+}

@@ -11,7 +11,9 @@
 #      the Content-Security-Policy, Referrer-Policy no-referrer, Cross-Origin-Resource-Policy same-origin, Cache-Control no-store,
 #      Pragma no-cache), no Server header and no Strict-Transport-Security (HSTS is the proxy's); no interactive reference; a login
 #      is answered (the database is reached and migrated: /auth/health does not say so); Auth-Core's database role is not a superuser,
-#      owns the database and every table, cannot connect to the maintenance database, run a program or make a role (Decision 14).
+#      owns the database and every table, cannot connect to the maintenance database, run a program or make a role (Decision 14);
+#      the AI-agent kit's manifest check (skills/auth-core-setup/scripts/hooks) runs this image's validate-manifest: deploy/auth.yaml is
+#      valid, a copy with no default role is not.
 #   3. the first company from the CLI (create-org prints the id), an invitation for its admin: the mail arrives over STARTTLS (Mailpit
 #      refuses plain SMTP; the relay's certificate is checked for revocation against the list the test authority publishes, which the
 #      container fetches over HTTP (it cannot cache it: the root file system is read-only)) and names the https frontend URL; no seed user exists.
@@ -69,7 +71,7 @@ pass() { echo "PASS $*"; }
 # (suffix of lower-case letters, digits and hyphens). Never on the development stack (auth-core) or on a project of something else.
 [[ "$COMPOSE_PROJECT_NAME" =~ ^auth-core-prodtest(-[a-z0-9-]+)?$ ]] \
   || fail "COMPOSE_PROJECT_NAME must be auth-core-prodtest or auth-core-prodtest-<suffix> (suffix: a-z, 0-9, -): this script removes the volumes of its project; use such a name"
-for tool in docker openssl curl python3; do command -v "$tool" > /dev/null || fail "$tool is not on the PATH"; done
+for tool in docker openssl curl python3 node; do command -v "$tool" > /dev/null || fail "$tool is not on the PATH"; done
 # A project of that name that has containers (running or stopped) or volumes is not touched: the clean start and the final down -v would remove it.
 if [[ -n "$(docker ps -aq --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" 2>/dev/null || true)" \
    || -n "$(docker volume ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" 2>/dev/null || true)" ]]; then
@@ -312,14 +314,14 @@ security_opt="$(docker inspect -f '{{.HostConfig.SecurityOpt}}' "$auth_id" | tr 
 expect_eq "step 2: the root file system is read-only" "$read_only" "true"
 [[ "$cap_drop" == *ALL* ]] || fail "step 2: the container does not drop every capability"
 [[ "$security_opt" == *no-new-privileges* ]] || fail "step 2: the container may gain privileges"
-memory="$(docker inspect -f '{{.HostConfig.Memory}}' "$auth_id" | tr -d '')" || fail "step 2: docker inspect of the auth container failed"
+memory="$(docker inspect -f '{{.HostConfig.Memory}}' "$auth_id" | tr -d '\r')" || fail "step 2: docker inspect of the auth container failed"
 expect_eq "step 2: the memory ceiling is the default of AUTH_MEM_LIMIT (512m)" "$memory" "536870912"
 # The container's own health check (the binary asks /auth/health itself: the image has no shell and no curl). Its first run comes one interval
 # (30 s) after the start.
 health=""
 deadline=$((SECONDS + 150))
 while (( SECONDS < deadline )); do
-  health="$(docker inspect -f '{{.State.Health.Status}}' "$auth_id" | tr -d '')" || fail "step 2: docker inspect of the auth container failed"
+  health="$(docker inspect -f '{{.State.Health.Status}}' "$auth_id" | tr -d '\r')" || fail "step 2: docker inspect of the auth container failed"
   [[ "$health" == "healthy" ]] && break
   sleep 3
 done
@@ -354,6 +356,39 @@ done
 [[ "$ready" == "1" ]] || { "${compose[@]}" logs --no-color --tail 30 auth >&2 || true; fail "step 2: a login was not answered with 401 within 120s (HTTP $HTTP_CODE): the database is not reached or not migrated"; }
 check_app_role "step 2"
 pass "step 2: the image has its labels; the container is read-only with no capability and no privilege gain, has a memory ceiling and a healthy health check, serves /auth/health and answers a login (as a role that is not a superuser and owns the database and its tables); the headers of the table, no Server header; no interactive reference"
+
+# The manifest check of the AI-agent kit (spec 0014): the hook runs THIS image's validate-manifest in a container of its own.
+hookproj="$tmp/hook-project"
+mkdir -p "$hookproj/.auth-core/hooks"
+cp "$root"/skills/auth-core-setup/scripts/hooks/*.mjs "$hookproj/.auth-core/hooks/"
+cp "$root/deploy/auth.yaml" "$hookproj/auth.yaml"
+skills_version="$(sed -n 's/^[[:space:]]*auth-core-version:[[:space:]]*"\{0,1\}\([^"[:space:]]*\)"\{0,1\}[[:space:]]*$/\1/p' "$root/skills/auth-core-setup/SKILL.md" | head -n 1)"
+[[ -n "$skills_version" ]] || fail "step 2: skills/auth-core-setup/SKILL.md holds no auth-core-version"
+python3 - "$(host_path "$hookproj/.auth-core/kit.json")" "$skills_version" "$IMAGE" <<'PY'
+import json, sys
+path, version, image = sys.argv[1:4]
+with open(path, "w", encoding="utf-8", newline="\n") as f:
+    json.dump({"kit_version": version, "server_version": version, "image": image, "manifests": ["auth.yaml"]}, f, indent=2)
+    f.write("\n")
+PY
+hook_code=0
+hook_out="$(cd "$hookproj" && node .auth-core/hooks/manifest-check.mjs --check "$(host_path "$hookproj/auth.yaml")" 2>&1)" || hook_code=$?
+[[ "$hook_code" == 0 ]] || { printf '%s\n' "$hook_out" | tail -n 3 >&2; fail "step 2: the hook's manifest check of deploy/auth.yaml exited $hook_code"; }
+[[ "$hook_out" == *"auth.yaml is valid for Auth-Core $skills_version."* ]] || fail "step 2: the hook's manifest check did not print the 'is valid' line"
+python3 - "$(host_path "$hookproj/auth.yaml")" <<'PY'
+import re, sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+broken = re.sub(r"^default_roles:\n(?:[ \t]+.*\n)+", "default_roles: {}\n", text, flags=re.M)
+if broken == text:
+    sys.exit("step 2: deploy/auth.yaml has no default_roles block to replace")
+open(path, "w", encoding="utf-8", newline="\n").write(broken)
+PY
+hook_code=0
+hook_out="$(cd "$hookproj" && node .auth-core/hooks/manifest-check.mjs --check "$(host_path "$hookproj/auth.yaml")" 2>&1)" || hook_code=$?
+[[ "$hook_code" == 1 ]] || { printf '%s\n' "$hook_out" | tail -n 3 >&2; fail "step 2: the hook's manifest check of a manifest with no role exited $hook_code, not 1"; }
+[[ "$hook_out" == *"default_roles must hold between 1 and 100 roles"* ]] || fail "step 2: the hook's manifest check did not give the server's reason for a manifest with no role"
+pass "step 2: the AI-agent kit's manifest check runs the image's validate-manifest: deploy/auth.yaml is valid, a copy with no default role is refused with the server's reason"
 
 # --- Step 3: the first company from the CLI, the mail over STARTTLS ----------------------------------------------------------------------
 ADMIN_EMAIL="boss-$run@prodtest.example"
