@@ -154,8 +154,8 @@ when they differ. The skills-lock.json file records what was installed.
 - `auth-core-security-report`: writes a security report of the integration, each finding with its place, its severity and the fix.
 
 Then ask the agent, for example, "add Auth-Core sign-in". The setup installs two hooks into your project. The secret guard runs
-before each file edit and refuses a secret value in a file git would publish, and tells the agent to put it in the git-ignored
-`.env`. The manifest check runs after each edit of the manifest and checks it with the server's own `validate-manifest`, in the
+before each file edit (in Claude Code `Write`, `Edit`, `MultiEdit` and `NotebookEdit`) and refuses a secret value in a file git
+would publish, and tells the agent to put it in the git-ignored `.env`. It also refuses an edit whose input it cannot read. The manifest check runs after each edit of the manifest and checks it with the server's own `validate-manifest`, in the
 Auth-Core image of your version, with no network. The hooks need Node 20 on every machine where the agent works. The manifest
 check also needs Docker and that image on the machine (it never pulls); without them it says the file was not checked and lets
 the edit through.

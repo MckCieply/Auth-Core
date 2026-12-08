@@ -72,4 +72,6 @@ docs/superpowers/specs/0014-ai-agent-kit.md:generic-api-key:1503
 docs/superpowers/specs/0014-ai-agent-kit.md:generic-api-key:1506
 # 0014 spec after the P2 edit (whole-token clear words, +5 lines): the same line is now 1511 in the working tree.
 docs/superpowers/specs/0014-ai-agent-kit.md:generic-api-key:1511
+# 0014 spec: the same line is 1513 after later commits (final fix Y).
+docs/superpowers/specs/0014-ai-agent-kit.md:generic-api-key:1513
 docs/superpowers/plans/0014-acceptance-map.md:generic-api-key:49
