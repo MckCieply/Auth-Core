@@ -408,3 +408,15 @@ test('a name with an NTFS stream suffix is refused, whatever the text (S7)', { s
   }
   allowed(await guard(p, write(p, 'notes.txt', 'hello\n')));
 });
+
+test('inside an Update File an indented header is a context line, as Codex reads it (R1)', async () => {
+  const p = await project();
+  p.write('.gitignore', '.env\n');
+  const secret = `A_PASSWORD=${secretShaped('password')}`;
+  const run = (body) => guard(p, { cwd: p.root, tool_name: 'apply_patch', tool_input: { command: `*** Begin Patch\n${body}*** End Patch\n` } }, { tool: 'codex' });
+  for (const marker of [' *** Add File: .env', ' *** Update File: .env', ' *** Move to: .env', ' *** Delete File: x']) {
+    const message = denial(await run(`*** Update File: a.ini\n@@\n ctx\n${marker}\n+${secret}\n`));
+    assert.match(message, /a\.ini is tracked/, marker);
+  }
+  allowed(await run('*** Update File: m.txt\n@@\n ctx\n *** Add File: .env\n+hello\n'));
+});

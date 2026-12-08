@@ -46,7 +46,9 @@ export function patchTargets(patch) {
   let begun = false;
   let ended = false;
   for (const line of lines) {
-    const trimmed = line.trim();
+    // Codex matches a header on the trimmed line, except inside an Update File: there on the line without its trailing blanks, so
+    // an indented "*** ..." is a context line (R1).
+    const trimmed = kind === 'Update File' ? line.trimEnd() : line.trim();
     if (ended) refuse ??= 'text after *** End Patch';
     if (trimmed.startsWith('***')) {
       const header = /^\*\*\* (Add File|Update File|Move to|Delete File): (.+)$/.exec(trimmed);
