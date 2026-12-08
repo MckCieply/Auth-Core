@@ -199,7 +199,8 @@ public sealed class AgentConsentRaceTests(PostgresFixture postgres, KeyMaterialF
         await scope.DisposeAsync();
 
         using var response = await approving;
-        Assert.True((int)response.StatusCode is >= 400 and < 500, "the approval is refused, not a 5xx: " + response.StatusCode);
+        // Refused with the membership's own answer, never a 500 (a 40P01 deadlock would surface as one).
+        await TenancyApi.AssertErrorAsync(response, HttpStatusCode.Forbidden, "no_membership");
         Assert.Equal(0, await InDbAsync(d => d.PendingAgentRequests.CountAsync(TestContext.Current.CancellationToken)));
     }
 

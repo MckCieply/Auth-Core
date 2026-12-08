@@ -233,6 +233,44 @@ public sealed class AgentConsentApiTests(PostgresFixture postgres, KeyMaterialFi
     }
 
     [Fact]
+    public async Task A_confirmation_window_that_ends_while_approve_waits_for_the_lock_is_confirmation_required()
+    {
+        // The window is read before the lock and again under it: a wait for the lock can outlast the window.
+        var (company, _, session) = await PersonAsync();
+        var started = await StartAsync();
+        var (_, transaction) = await HoldCompanyLockAsync(company);
+
+        var approving = ApproveAsync(session, started, company);
+        await WaitForLockWaitAsync(approving);
+        Clock.Advance(TimeSpan.FromMinutes(5) + TimeSpan.FromSeconds(1));
+        await transaction.CommitAsync(TestContext.Current.CancellationToken);
+        await transaction.DisposeAsync();
+
+        using var response = await approving;
+        await TenancyApi.AssertErrorAsync(response, HttpStatusCode.Forbidden, "confirmation_required");
+        Assert.Null((await PendingRowAsync(started.Handle)).Decision);
+    }
+
+    [Fact]
+    public async Task A_session_ended_while_approve_waits_for_the_lock_is_session_required()
+    {
+        var (company, userId, session) = await PersonAsync();
+        var started = await StartAsync();
+        var (db, transaction) = await HoldCompanyLockAsync(company);
+
+        var approving = ApproveAsync(session, started, company);
+        await WaitForLockWaitAsync(approving);
+        var subject = userId.ToString();
+        await db.Database.ExecuteSqlAsync($"""UPDATE "OpenIddictAuthorizations" SET "Status" = 'revoked' WHERE "Subject" = {subject}""", TestContext.Current.CancellationToken);
+        await transaction.CommitAsync(TestContext.Current.CancellationToken);
+        await transaction.DisposeAsync();
+
+        using var response = await approving;
+        await TenancyApi.AssertErrorAsync(response, HttpStatusCode.Unauthorized, "session_required");
+        Assert.Null((await PendingRowAsync(started.Handle)).Decision);
+    }
+
+    [Fact]
     public async Task A_request_denied_while_approve_waits_for_the_lock_stays_denied()
     {
         // One decision per request: approve found the request undecided, then the lock held it; deny decides first, and approve's own

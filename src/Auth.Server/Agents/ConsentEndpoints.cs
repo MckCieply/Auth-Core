@@ -5,6 +5,8 @@ using Auth.Server.Api;
 using Auth.Server.ApiKeys;
 using Auth.Server.Audit;
 using Auth.Server.Email;
+using Auth.Server.Requests;
+using Auth.Server.Sessions;
 using Auth.Server.Tenancy;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.EntityFrameworkCore;
@@ -146,6 +148,19 @@ public static class ConsentEndpoints
             return ApiResults.Error(TenancyErrors.NoMembership);
         }
 
+        // The session and its window again, under the lock: the wait for the lock can outlast either (as OrgKeyService.CreateAsync reads them).
+        var now = StorableTime.Now(clock);
+        var session = await DeviceSessions.ReadAsync(db, caller.Session.TokenId, userId, now, cancellationToken, caller.Session.Company);
+        if (session is null)
+        {
+            return ApiResults.Error(TenancyErrors.SessionRequired);
+        }
+
+        if (!session.IsConfirmedAt(now))
+        {
+            return ApiResults.Error(TenancyErrors.ConfirmationRequired);
+        }
+
         if (!permissions.All(tenant.Holds))
         {
             return ApiResults.Error(TenancyErrors.PermissionNotHeld);
@@ -219,25 +234,16 @@ public static class ConsentEndpoints
             : (null, userId, ApiResults.Error(AgentErrors.RequestNotYours));
     }
 
-    private const int MaxApprovalBytes = 8 * 1024;
-
     private static async Task<ConsentApproval?> ReadApprovalAsync(HttpContext http)
     {
-        if (!http.Request.HasJsonContentType() || http.Request.ContentLength is > MaxApprovalBytes)
+        if (!http.Request.HasJsonContentType() || http.Request.ContentLength is > JsonObjectBody.MaxBytes)
         {
             return null;
         }
 
         // Review 1, P2-15: a chunked body has no Content-Length, so the limit is counted while reading too; one byte past it refuses.
-        var buffer = new byte[MaxApprovalBytes + 1];
-        var read = 0;
-        int count;
-        while (read < buffer.Length && (count = await http.Request.Body.ReadAsync(buffer.AsMemory(read), http.RequestAborted)) > 0)
-        {
-            read += count;
-        }
-
-        if (read > MaxApprovalBytes)
+        var bytes = await JsonObjectBody.ReadBoundedAsync(http.Request.Body, JsonObjectBody.MaxBytes, http.RequestAborted);
+        if (bytes is null)
         {
             return null;
         }
@@ -245,7 +251,7 @@ public static class ConsentEndpoints
         var options = http.RequestServices.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions;
         try
         {
-            return JsonSerializer.Deserialize<ConsentApproval>(buffer.AsSpan(0, read), options);
+            return JsonSerializer.Deserialize<ConsentApproval>(bytes, options);
         }
         catch (JsonException)
         {
