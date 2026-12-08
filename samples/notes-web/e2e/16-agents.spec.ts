@@ -9,6 +9,11 @@ import { endConfirmationWindow } from './support/settings';
 // this file is on the issuer's origin (the consent screen must be: ADR 0004), so the file sets its own baseURL.
 test.use({ baseURL: apiUrl(), screenshot: 'off', video: 'off', trace: 'off' });
 
+// Chromium only. WebKit drops Secure cookies on plain http://localhost, and auth_rt is always Secure (RefreshCookie.cs), so a WebKit
+// page that reloads (the authorize redirect) loses its session. The consent screen must share the issuer's origin, which the test stack
+// serves over plain http; production runs https.
+test.skip(({ browserName }) => browserName === 'webkit', 'WebKit drops the Secure auth_rt cookie on plain http://localhost');
+
 const CALLBACK = 'http://127.0.0.1:33418/callback';
 const RESOURCE = `${apiUrl()}/mcp`;
 const base64url = (bytes: Buffer): string => bytes.toString('base64url');
