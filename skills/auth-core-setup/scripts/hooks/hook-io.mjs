@@ -1,5 +1,6 @@
 // The per-tool reading of a hook's input and writing of its answer (spec 0014, "Input, per tool" and "Answers, per tool").
-// Claude Code rows are verified by recorded payloads; Codex, Copilot and Cursor rows follow their documentation (not verified yet).
+// No row is verified against the real tool yet: all four follow the tools' documentation and are tested with hand-written payloads;
+// recorded Claude Code payloads come with a later check.
 
 export const TOOLS = Object.freeze(['claude', 'codex', 'copilot', 'cursor']);
 export const CONFIG_FILES = Object.freeze({

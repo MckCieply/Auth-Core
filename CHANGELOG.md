@@ -29,9 +29,9 @@ An AI-agent kit for products built on Auth-Core, and the server command `validat
   templates, connect a FastAPI backend and an Angular frontend, change roles and permissions, and write a security report. The README
   part "With a coding agent" describes them.
 - Two hooks the setup skill installs into a product: a secret guard that refuses a secret value in a file git would publish, and a
-  manifest check that runs `validate-manifest` from the Auth-Core image with no network. They are configured for four tools: Claude
-  Code (tested with a real session), and Codex, Copilot and Cursor (configured from their documentation, not verified yet). They need
-  Node 20.
+  manifest check that runs `validate-manifest` from the Auth-Core image with no network. They are configured for four tools, Claude
+  Code, Codex, Copilot and Cursor, from their documentation, and none is verified against the real tool yet. The hook scripts are
+  tested with hand-written payloads for each tool's edit tools; recorded payloads come with a later check. They need Node 20.
 - `validate-manifest <path>`, a command of the server image. It checks a manifest with the server's own parser, with no database and
   no settings, and prints the summary (exit 0), the reason (exit 1) or why the file could not be read (exit 3).
 - AGENTS.md at the root of the repository, for coding agents that work on Auth-Core itself.
