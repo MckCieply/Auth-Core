@@ -1,3 +1,5 @@
+@AGENTS.md
+
 # Auth-Core: instructions for Claude
 
 ## Release condition

@@ -5,7 +5,7 @@ forgotten password, confirm their email and join a company from an invitation, a
 steps. It points at a small working app in this repository, the **notes** frontend in
 [`samples/notes-web/`](../../samples/notes-web/), and every file it names exists there: when a step is unclear, read the file.
 
-What you get: three files that you copy (a service, an interceptor and a guard) and the screens that the links in Auth-Core's mails
+What you get: four files that you copy (a service, an interceptor, a guard and the account API they use) and the screens that the links in Auth-Core's mails
 open. The access token lives in memory only; the refresh token is Auth-Core's `HttpOnly` cookie
 ([ADR 0004](../adr/0004-same-origin-cookie-refresh.md)), which the app never sees. The app does not decode the token: it asks
 `GET /auth/me` who the person is and what they may do. Your backend checks the token itself
@@ -42,9 +42,12 @@ real HTTPS and this does not arise.
 
 ## 2. Copy `samples/notes-web/src/app/auth/` and register the initializer, the interceptor and the guard
 
-Copy the three files of [`samples/notes-web/src/app/auth/`](../../samples/notes-web/src/app/auth/) into your app:
-`auth.service.ts` (the token, the session, `login`, `completeSignup`, `logout`, `refresh`), `auth.interceptor.ts` and `auth.guard.ts`. They depend on
-nothing else of the sample. Register them in your application config
+Copy the files of [`samples/notes-web/src/app/auth/`](../../samples/notes-web/src/app/auth/) into your app:
+`auth.service.ts` (the token, the session, `login`, `completeSignup`, `logout`, `refresh`), `auth.interceptor.ts` and `auth.guard.ts`,
+and a fourth file, [`account-api.ts`](../../samples/notes-web/src/app/account-api.ts), from the folder above them into the folder
+above your `auth/`. The service and the account API import each other by relative path (`auth.service.ts` imports
+`'../account-api'` and `account-api.ts` imports `'./auth/auth.service'`), so keep that layout or change both imports. The four
+files depend on nothing else of the sample. Register them in your application config
 ([`app.config.ts`](../../samples/notes-web/src/app/app.config.ts)):
 
 ```ts
