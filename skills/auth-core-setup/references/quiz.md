@@ -49,8 +49,7 @@ the buttons."
 "For example: a nightly import, a script of a customer, another service."
 
 An API key is for a program that calls the product's API on behalf of a company with no person at the keyboard. A person in a
-browser or an app always signs in and gets a token. An AI agent acting for a person is MCP's case, which a later skill update
-covers. With keys on, a company admin who holds `keys:manage` makes and revokes the company's keys in the product's own screens,
+browser or an app always signs in and gets a token. An AI agent acting for a person is the case of question 4c. With keys on, a company admin who holds `keys:manage` makes and revokes the company's keys in the product's own screens,
 and the operator can make them with `admin create-key`. A key never holds `keys:manage` or another built-in permission.
 
 - yes: ask "How many days may a key live at most? (90 if you do not mind, at most 365)". Writes the block `api_keys:` with
@@ -60,6 +59,26 @@ and the operator can make them with `admin create-key`. A key never holds `keys:
 Keys on need `AUTH_API_KEYS_VERIFIER_SECRET` in Auth-Core and the same value in the product's backend; without it
 `/auth/health` says `Degraded` and no key works. How to run keys:
 https://github.com/MckCieply/Auth-Core/blob/v0.7.0/docs/operations/api-keys.md
+
+## 4c. Will AI agents act for signed-in people?
+
+"For example: a person asks their coding tool or desktop assistant to read their notes, through an MCP server your product runs."
+
+An AI agent (an MCP client) connects to an MCP server of the product. The person says yes on a screen of the product's own
+app, and the agent gets a token for that MCP server and one company. It never holds more than the person holds in that company,
+cut down to what the person approved. The person and a company admin can disconnect an agent. Say that this needs an MCP server in
+the product's backend, a consent screen and an agents screen in its frontend, and two settings. The next skill, `auth-core-integrate`,
+builds the product's side.
+
+- yes: writes the block `mcp:` with `enabled: true`. Leave `self_registration` and `dynamic_registration` out (both default to
+  true). Ask "Should only clients you add by hand be allowed?" only when the developer says agents must be limited; then write
+  `self_registration: false`.
+- no: writes no `mcp` block.
+
+Agents on need `AUTH_MCP_RESOURCE` (the exact `https` address of the MCP server, no trailing slash) and
+`AUTH_FRONTEND_AGENT_CONSENT_URL` (the consent screen, on the issuer's origin); without them `/auth/health` says `Degraded` and
+the feature does not exist. How to run it:
+https://github.com/MckCieply/Auth-Core/blob/v0.7.0/docs/operations/mcp.md
 
 ## 5. What may a private person do in their own space?
 

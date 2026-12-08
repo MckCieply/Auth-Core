@@ -2021,6 +2021,7 @@ Each item says what to do if the check does not confirm it.
 Changes made while the kit was built and in the final review, listed for the owner's review. Where the spec text above already
 says the changed thing (the clear words as whole tokens, the smoke test's answers, the recording step), it is not listed again.
 
+- **MCP line withdrawn (plan 0023, step 21b).** The MCP bullet of "Before you start" ("not covered by this version of the skills") is withdrawn, because step 21b of plan 0023 documents MCP authorization in the kit in the same release. The checker's rule 9 no longer requires it.
 - **Private key detector (6984677).** It also matches `-----BEGIN PGP PRIVATE KEY BLOCK-----`. Strictly more detection.
 - **Numeric placeholders (6984677).** A value of only digits and separators is a placeholder only up to 10 characters (a date, a
   port, `12345678`); a longer run is judged as a value. Cost if wrong: a long numeric placeholder in a settings file is refused and

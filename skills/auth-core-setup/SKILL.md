@@ -38,8 +38,6 @@ manifest after each edit. Every reason the server gives for refusing a manifest 
    - Text that is not a version (`latest`, `main`, a digest, a local tag, an unresolved `${...}`): say that you cannot
      compare it and ask whether to go on.
 
-MCP authorization (AI agents signing in to the product on a person's behalf) is not covered by this version of the skills; a later skill update covers it.
-
 ## Steps
 
 1. **Find the manifest.** The project's manifest is, in this order: the paths in `manifests` of `.auth-core/kit.json`; else a
@@ -50,11 +48,12 @@ MCP authorization (AI agents signing in to the product on a person's behalf) is 
 4. **Write the manifest**: `auth.yaml` at the project's root, or the path the developer names. Start it with a comment block
    that says in plain words what each key does (as
    https://github.com/MckCieply/Auth-Core/blob/v0.7.0/deploy/auth.yaml does), then the keys in this order: `permissions`,
-   `signup`, `org_creation`, `private`, `providers`, `default_roles`, `api_keys`. Leave out a key that stays at its default.
-   At most 64 KiB. The five files of `examples/` show finished manifests:
+   `signup`, `org_creation`, `private`, `providers`, `default_roles`, `api_keys`, `mcp`. Leave out a key that stays at its default.
+   At most 64 KiB. The six files of `examples/` show finished manifests:
    [invite-only](examples/invite-only.yaml), [company sign-up](examples/company-self-service.yaml),
    [private persons](examples/private-persons.yaml), [both, with the buttons](examples/companies-private-and-providers.yaml),
-   [several companies and keys](examples/several-companies-and-keys.yaml).
+   [several companies and keys](examples/several-companies-and-keys.yaml),
+   [AI agents (MCP)](examples/mcp-agents.yaml).
 5. **Write the environment templates** of question 6 from [the templates](references/env-templates.md): no secret value,
    ever; a secret line stays empty with its comment.
 6. **Keep `.env` out of git.** Run `git check-ignore -q .env`. When it fails, offer to add the line `.env` to `.gitignore`, and
@@ -99,9 +98,13 @@ Check every answer before you write. When one breaks a rule, say the server's re
 - `private.permissions` holds only permissions of the catalog, never `"*"` and never a built-in one: "private.permissions may not
   hold '<p>': a private account manages no company".
 - `api_keys.max_lifetime_days` is a whole number from 1 to 365; absent means 90.
+- `mcp` holds only `enabled`, `self_registration` and `dynamic_registration`, each `true` or `false`; `dynamic_registration: true`
+  needs `self_registration: true`. A manifest that breaks this is invalid. The block is read only while `enabled` is `true`.
 - When the answers turn these on, say what each needs, and write the variables into the templates:
   - company or private sign-up: `AUTH_FRONTEND_SIGNUP_URL`; without it sign-up stays off and `/auth/health` says `Degraded`;
   - a provider: its two keys and `AUTH_FRONTEND_PROVIDER_URL`;
+  - agents: `AUTH_MCP_RESOURCE` and `AUTH_FRONTEND_AGENT_CONSENT_URL` in Auth-Core; without them `/auth/health` says `Degraded` and
+    the feature does not exist;
   - keys: `AUTH_API_KEYS_VERIFIER_SECRET` in Auth-Core and the same value in the product's backend; without it `/auth/health`
     says `Degraded` and no key works;
   - `org_creation` needs no address.

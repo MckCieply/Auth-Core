@@ -32,8 +32,6 @@ line of `.gitignore`, until the developer asks for a fix.
    [the checks](references/checks.md); a newer server, or text that is not a version (`latest`, `main`, a digest, a local tag,
    an unresolved `${...}`), goes in the report's header as it is, with one sentence that the checks are those of 0.7.0.
 
-MCP authorization (AI agents signing in to the product on a person's behalf) is not covered by this version of the skills; a later skill update covers it.
-
 ## Steps
 
 1. **Git.** Run `git status --porcelain=v2 --branch`. Its line `# branch.oid <hash>` gives the commit (write the first 12
