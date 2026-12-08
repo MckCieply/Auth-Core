@@ -29,8 +29,7 @@ The AI-agent kit (`skills/`) needs three more steps before the tag, in this orde
    of the install command in `README.md` ("With a coding agent") to the release's version (no change when they carry it already).
    `python scripts/check-skills.py` passes; it does not read the README's address, so check that one by eye.
 2. `bash scripts/test-claude-hooks.sh` ends with `PASS the Claude Code hooks`. It drives a real Claude Code session in each form of
-   the configuration and costs about 6 USD at most. The exec form of this test has passed; the shell form has not passed yet, so the default `both`
-   run does not end in `PASS` until it does (see the acceptance map, rows 14 and 15).
+   the configuration and costs about 6 USD at most. Both forms have passed on Claude Code 2.1.259 (exec in run 4, shell in run 5; see the acceptance map, rows 14 and 15), each in its own run.
 3. `bash scripts/eval-skills.sh <version> --yes` ends with `PASS the skills eval`. A full run plans more than 20 USD, so it needs
    `--yes` and the owner's approval of the cost. Write its result into `docs/reviews/<date>-skills-eval-<version>.md`: the date,
    the Claude Code version, the model, and each task's result and cost.
