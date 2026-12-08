@@ -95,7 +95,17 @@ def _principal(claims: dict) -> Principal:
     org_kind = claims["org_kind"] if "org_kind" in claims else "organization"
     if not (isinstance(org_kind, str) and org_kind in _ORG_KINDS):
         raise TokenRejected("claims")
-    return Principal(sub=sub, org_id=org_id, roles=tuple(roles), permissions=frozenset(permissions), org_kind=org_kind)
+    common = {"sub": sub, "org_id": org_id, "roles": tuple(roles), "permissions": frozenset(permissions), "org_kind": org_kind}
+    # Spec 0023: an agent's token, and only an agent's, has client_id. A person's never does; a grant without a client is no token of
+    # Auth-Core. Present, both must be non-empty text.
+    if "client_id" not in claims:
+        if "grant_id" in claims:
+            raise TokenRejected("claims")
+        return Principal(**common)
+    client_id, grant_id = claims["client_id"], claims.get("grant_id")
+    if not (isinstance(client_id, str) and client_id and isinstance(grant_id, str) and grant_id):
+        raise TokenRejected("claims")
+    return Principal(**common, kind="agent", client_id=client_id, grant_id=grant_id)
 
 
 def _is_list_of_text(value: object) -> bool:

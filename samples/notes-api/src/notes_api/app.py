@@ -21,6 +21,7 @@ from starlette.routing import Match
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from .db import Note, make_engine, upgrade_database
+from .mcp import McpNotes, install_mcp
 from .settings import Settings
 
 log = logging.getLogger(__name__)
@@ -42,6 +43,7 @@ def create_app(
     *,
     engine: Engine | None = None,
     auth: AuthCore | None = None,
+    mcp_auth: AuthCore | None = None,
     migrate: bool = True,
 ) -> FastAPI:
     engine = engine or make_engine(settings.database_url)
@@ -90,14 +92,7 @@ def create_app(
     # The three notes routes take a program's API key too (spec 0020): a key's principal names its company as a token does.
     @app.get("/api/notes")
     def list_notes(user: Principal = Depends(auth.require_permission("notes:read", allow_keys=True))):
-        org_id = _org_id(user)
-        with Session(engine) as session:
-            statement = (
-                select(Note)
-                .where(Note.org_id == org_id)  # every query is filtered by the token's company
-                .order_by(Note.created_at.desc(), Note.id.desc())
-            )
-            return [_view(note) for note in session.scalars(statement)]
+        return _notes_of(engine, _org_id(user))
 
     @app.get("/api/notes/{note_id}")
     def get_note(note_id: str, user: Principal = Depends(auth.require_permission("notes:read", allow_keys=True))):
@@ -155,7 +150,32 @@ def create_app(
             session.commit()
         return Response(status_code=204)
 
+    if settings.auth_mcp_resource is not None:
+        # Spec 0023: a second AuthCore whose audience is the MCP server. The agent's token is read in /mcp only, and never sent on.
+        install_mcp(
+            app,
+            auth=mcp_auth or AuthCore(settings.auth_issuer, settings.auth_mcp_resource, settings.auth_jwks_url),
+            resource=settings.auth_mcp_resource,
+            issuer=settings.auth_issuer,
+            origins=settings.mcp_allowed_origins,
+            notes=McpNotes(
+                list_notes=lambda org_id: _notes_of(engine, org_id),
+                add_note=lambda org_id, sub, note_text: _insert_view(engine, org_id, sub, note_text),
+                valid_text=_valid_text,
+            ),
+        )
     return app
+
+
+def _notes_of(engine: Engine, org_id: uuid.UUID) -> list[dict]:
+    """The notes of one company, newest first: the only query for a list, from /api/notes and from the MCP tool."""
+    with Session(engine) as session:
+        statement = (
+            select(Note)
+            .where(Note.org_id == org_id)  # every query is filtered by the token's company
+            .order_by(Note.created_at.desc(), Note.id.desc())
+        )
+        return [_view(note) for note in session.scalars(statement)]
 
 
 def _org_id(user: Principal) -> uuid.UUID:
@@ -286,25 +306,34 @@ async def _read_text(request: Request) -> str:
     except (ValueError, RecursionError):  # not JSON, or nested deeper than the parser can follow
         raise InvalidRequest() from None
     value = document.get("text") if isinstance(document, dict) else None
-    if not isinstance(value, str) or not 1 <= len(value) <= MAX_TEXT_CHARACTERS:
+    if not _valid_text(value):
         raise InvalidRequest()
-    if "\x00" in value:
-        raise InvalidRequest()
-    try:
-        value.encode("utf-8")  # a lone surrogate (JSON allows one) cannot be stored
-    except UnicodeEncodeError:
-        raise InvalidRequest() from None
     return value
 
 
+def _valid_text(value: object) -> bool:
+    """A text of 1 to 1000 characters that Postgres can store."""
+    if not isinstance(value, str) or not 1 <= len(value) <= MAX_TEXT_CHARACTERS or chr(0) in value:
+        return False
+    try:
+        value.encode("utf-8")  # a lone surrogate (JSON allows one) cannot be stored
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def _insert(engine: Engine, org_id: uuid.UUID, author_sub: str, note_text: str) -> JSONResponse:
+    return JSONResponse(_insert_view(engine, org_id, author_sub, note_text), status_code=201)
+
+
+def _insert_view(engine: Engine, org_id: uuid.UUID, author_sub: str, note_text: str) -> dict:
     note = Note(org_id=org_id, author_sub=author_sub, text=note_text)
     with Session(engine) as session:
         session.add(note)
         session.flush()  # the id and the time are set now, so that the answer needs no second query
         view = _view(note)
         session.commit()
-    return JSONResponse(view, status_code=201)
+    return view
 
 
 def _view(note: Note) -> dict:

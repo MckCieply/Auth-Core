@@ -76,15 +76,46 @@ class AuthCore:
             return self._person(token)
         return self._program(token, request)
 
-    def require_permission(self, permission: str, allow_keys: bool = False) -> Callable[..., Principal]:
+    def current_agent(self, request: Request) -> Principal:
+        """FastAPI dependency: the agent calling (spec 0023), or 401, or 503 when the key cannot be had.
+
+        Agents only: a person's token is a 401 here, and so is an API key. An MCP server builds its `AuthCore` with its resource
+        as the audience and uses this. A plain `def`, as `current_user`.
+        """
+        return self._agent(self._bearer(request))
+
+    def caller(self, allow_keys: bool = False, allow_agents: bool = False) -> Callable[[Request], Principal]:
+        """A FastAPI dependency for the callers asked for: a person always; an API key with `allow_keys=True` (when keys are
+        configured); an agent with `allow_agents=True`.
+
+        The choice is made here, when the route is declared, and never by the request: a dependency's own parameters are filled from
+        the query string, so `current_caller` takes no switch (plan 0023, M15).
+        """
+
+        def dependency(request: Request) -> Principal:
+            token = self._bearer(request)
+            if allow_keys and self._key_verifier is not None and token.startswith(KEY_PREFIX):
+                return self._program(token, request)
+            principal = self._verified(token)
+            if principal.is_agent and not allow_agents:
+                log.debug("token rejected: an agent's token on a route that does not take agents")
+                raise AuthError(401)
+            return principal
+
+        return dependency
+
+    def require_permission(
+        self, permission: str, allow_keys: bool = False, allow_agents: bool = False
+    ) -> Callable[..., Principal]:
         """FastAPI dependency: the caller, if it holds `permission`; else 401 or 403 (or 429 or 503 for a key).
 
         A person's token is read only; Auth-Core is never called for it. With `allow_keys=True` the caller may also be an
-        API key, when keys are configured: Auth-Core checks it, and its answer is kept for up to 30 seconds.
+        API key, when keys are configured: Auth-Core checks it, and its answer is kept for up to 30 seconds. With
+        `allow_agents=True` it may also be an agent (spec 0023); its permissions are those granted to it.
         """
         if not permission:
             raise ValueError("permission must not be empty")
-        caller = self.current_caller if allow_keys else self.current_user
+        caller = self.caller(allow_keys, allow_agents)
 
         async def dependency(user: Principal = Depends(caller)) -> Principal:
             if permission not in user.permissions:
@@ -102,6 +133,20 @@ class AuthCore:
             raise AuthError(401) from None
 
     def _person(self, token: str) -> Principal:
+        principal = self._verified(token)
+        if principal.is_agent:
+            log.debug("token rejected: an agent's token where a person is wanted")
+            raise AuthError(401)
+        return principal
+
+    def _agent(self, token: str) -> Principal:
+        principal = self._verified(token)
+        if not principal.is_agent:
+            log.debug("token rejected: a person's token where an agent is wanted")
+            raise AuthError(401)
+        return principal
+
+    def _verified(self, token: str) -> Principal:
         try:
             if token.startswith(KEY_PREFIX):
                 raise TokenRejected("api_key")  # not where keys are taken: refused, and Auth-Core is not called

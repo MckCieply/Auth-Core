@@ -8,7 +8,7 @@ From the guide at the skill's tag: https://mckcieply.github.io/Auth-Core/develop
 Add this line to the backend's dependencies (`requirements.txt`, or `dependencies` of `pyproject.toml`), exactly:
 
 ```text
-auth-core-fastapi @ git+https://github.com/MckCieply/Auth-Core@python-v0.2.0#subdirectory=clients/python
+auth-core-fastapi @ git+https://github.com/MckCieply/Auth-Core@python-v0.3.0#subdirectory=clients/python
 ```
 
 ## Configure

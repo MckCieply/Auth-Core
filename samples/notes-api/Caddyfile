@@ -18,6 +18,24 @@ http://:8088 {
 		}
 		reverse_proxy notes-api:8000
 	}
+	# Spec 0023: the MCP server and its metadata are the notes service's; the two metadata addresses of Auth-Core outside /auth are
+	# Auth-Core's (docs/operations/mcp.md lists the same four routes for any proxy).
+	handle /mcp {
+		header {
+			X-Content-Type-Options nosniff
+			X-Frame-Options DENY
+		}
+		reverse_proxy notes-api:8000
+	}
+	handle /.well-known/oauth-protected-resource/mcp {
+		reverse_proxy notes-api:8000
+	}
+	handle /.well-known/oauth-authorization-server/auth {
+		reverse_proxy auth:8080
+	}
+	handle /.well-known/openid-configuration/auth {
+		reverse_proxy auth:8080
+	}
 	handle {
 		respond "not found" 404
 	}

@@ -17,6 +17,7 @@
 #                Needs the verifier secret on both sides (AUTH_API_KEYS_VERIFIER_SECRET in .env). Keys live 90 days at most.
 #                A company's admin issues, lists and revokes its keys too, on the web sample's /keys (spec 0021): "*" holds
 #                the built-in keys:manage while keys are on.
+# mcp            agents connected by a person (spec 0023): the notes service's /mcp takes their tokens; the consent screen is the web sample's /connect-agent.
 permissions: [notes:read, notes:write]
 signup: self-service
 org_creation: self-service
@@ -29,4 +30,6 @@ default_roles:
   user:   [notes:read, notes:write]
   viewer: [notes:read]
 api_keys:
+  enabled: true
+mcp:
   enabled: true
