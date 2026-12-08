@@ -28,7 +28,7 @@ The AI-agent kit (`skills/`) needs three more steps before the tag, in this orde
    `https://github.com/MckCieply/Auth-Core/blob/v...` and `.../tree/v...` address under `skills/`, and the `.../tree/v...` address
    of the install command in `README.md` ("With a coding agent") to the release's version (no change when they carry it already).
    `python scripts/check-skills.py` passes; it does not read the README's address, so check that one by eye.
-2. `bash scripts/test-claude-hooks.sh` (the script arrives with Task 7 of plan 0014 and is not in the repository yet) ends with `PASS the Claude Code hooks`. It drives a real Claude Code session in each form of
+2. `bash scripts/test-claude-hooks.sh` ends with `PASS the Claude Code hooks`. It drives a real Claude Code session in each form of
    the configuration and costs about 6 USD at most.
 3. `bash scripts/eval-skills.sh <version> --yes` ends with `PASS the skills eval`. A full run plans more than 20 USD, so it needs
    `--yes` and the owner's approval of the cost. Write its result into `docs/reviews/<date>-skills-eval-<version>.md`: the date,
