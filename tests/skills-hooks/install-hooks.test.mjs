@@ -171,6 +171,20 @@ test('a link planted at <file>.auth-core-tmp is never written through, for every
   }
 });
 
+test('disableAllHooks: true in a project Claude settings is reported and exits 1; false is not (S8)', async () => {
+  for (const file of ['.claude/settings.json', '.claude/settings.local.json']) {
+    const p = await makeProject();
+    p.write(file, JSON.stringify({ disableAllHooks: true }, null, 2) + '\n');
+    const result = await install(p);
+    assert.equal(result.code, 1, file);
+    assert.ok(lines(result).includes(`claude: hooks are turned off by disableAllHooks in ${file}; the guard does not run`), result.stdout);
+    assert.ok(!lines(result).some((l) => l.startsWith('claude: nothing to do')), result.stdout);
+  }
+  const p = await makeProject();
+  p.write('.claude/settings.json', JSON.stringify({ disableAllHooks: false }, null, 2) + '\n');
+  assert.equal((await install(p)).code, 0);
+});
+
 test('wrong arguments exit 2', async () => {
   const p = await makeProject();
   for (const args of [[], ['--project', p.root], ['--project', p.root, '--server-version', '0.7.0', '--claude-hook-form', 'pwsh'],

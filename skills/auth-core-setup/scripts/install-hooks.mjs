@@ -292,6 +292,16 @@ function mergeConfig(root, tool, wanted, put) {
   return put(root, rel, bom + JSON.stringify(merged, null, indent).split('\n').join(eol) + final);
 }
 
+/** The project file of Claude settings that sets disableAllHooks to true, or null: Claude Code then runs no hook at all (S8). */
+function hooksTurnedOff(root) {
+  for (const rel of ['.claude/settings.json', '.claude/settings.local.json']) {
+    try {
+      if (JSON.parse(readFileSync(join(root, ...rel.split('/')), 'utf8').replace(/^\uFEFF/, ''))?.disableAllHooks === true) return rel;
+    } catch { /* absent or not JSON: the merge reports it */ }
+  }
+  return null;
+}
+
 function toolLines(tool, { version, onFailure, gitRoot, root }) {
   const shown = version === null ? 'unknown' : version.join('.');
   switch (tool) {
@@ -412,6 +422,12 @@ async function install(argv) {
     const merged = mergeConfig(root, tool, template(tool, { form: options.form, onFailure, gitRoot }), put);
     if (merged === true) {
       configured.push(tool);
+      const off = tool === 'claude' ? hooksTurnedOff(root) : null;
+      if (off !== null) {
+        blocked = true;
+        tools.push(`claude: hooks are turned off by disableAllHooks in ${off}; the guard does not run`);
+        continue;
+      }
       tools.push(...toolLines(tool, { version, onFailure, gitRoot, root }));
     } else if (merged === 'outside' || refused.includes(CONFIG_FILES[tool])) {
       blocked = true;
