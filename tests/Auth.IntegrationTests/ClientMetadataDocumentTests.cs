@@ -37,7 +37,7 @@ public sealed class ClientMetadataDocumentTests(PostgresFixture postgres, KeyMat
     public static TheoryData<string> BadAnswers =>
     [
         "client_id_one_character_off", "redirect", "redirect_with_valid_body", "body_over_5_kib", "text_media_type", "server_error", "gzip", "json_array",
-        "bidi_name", "javascript_redirect", "secret_auth_method", "password_grant", "http_client_uri", "six_redirects",
+        "bidi_name", "javascript_redirect", "secret_auth_method", "password_grant", "http_client_uri", "trailing_dot_client_uri", "six_redirects",
     ];
 
     [Theory]
@@ -96,6 +96,9 @@ public sealed class ClientMetadataDocumentTests(PostgresFixture postgres, KeyMat
             case "password_grant":
                 document["grant_types"] = new[] { "authorization_code", "password" };
                 break;
+            case "trailing_dot_client_uri":
+                document["client_uri"] = "https://agent.example./";
+                break;
             case "http_client_uri":
                 document["client_uri"] = "http://agent.example";
                 break;
@@ -120,6 +123,76 @@ public sealed class ClientMetadataDocumentTests(PostgresFixture postgres, KeyMat
 
         Assert.Equal(AgentErrors.InvalidClient, await resolving.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
         Assert.Null(await ClientRowAsync(Doc));
+    }
+
+    [Fact]
+    public async Task A_body_cut_off_partway_is_invalid_client_and_remembered()
+    {
+        Metadata.Answer(Doc, () => ScriptedBodyContent.Response((n, buffer, _) =>
+        {
+            if (n > 0)
+            {
+                throw new HttpIOException(HttpRequestError.ResponseEnded);
+            }
+
+            var half = Encoding.UTF8.GetBytes("{\"client_id\":");
+            half.CopyTo(buffer);
+            return ValueTask.FromResult(half.Length);
+        }));
+
+        Assert.Equal(AgentErrors.InvalidClient, await ResolveAsync(Doc));
+        Assert.Equal(AgentErrors.InvalidClient, await ResolveAsync(Doc));
+
+        Assert.Equal(1, Metadata.Calls);
+        Assert.Null(await ClientRowAsync(Doc));
+    }
+
+    [Fact]
+    public async Task A_body_that_drips_past_five_seconds_is_invalid_client()
+    {
+        Metadata.Answer(Doc, () => ScriptedBodyContent.Response(async (n, buffer, cancellationToken) =>
+        {
+            if (n == 0)
+            {
+                buffer.Span[0] = (byte)'{';
+                return 1;
+            }
+
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return 0;
+        }));
+
+        var resolving = ResolveAsync(Doc);
+        await Metadata.WaitForEnteredAsync(1);
+        Clock.Advance(TimeSpan.FromSeconds(6));
+
+        Assert.Equal(AgentErrors.InvalidClient, await resolving.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        Assert.Null(await ClientRowAsync(Doc));
+    }
+
+    [Fact]
+    public async Task The_failure_memory_is_capped_and_swept()
+    {
+        var fetcher = Factory.Services.GetRequiredService<ClientMetadataFetcher>();
+        for (var i = 0; i < ClientMetadataFetcher.MaxRemembered; i++)
+        {
+            Assert.Null(await fetcher.FetchAsync(FakeMetadataServer.Url($"missing{i}.json"), TestContext.Current.CancellationToken));
+        }
+
+        Assert.Equal(ClientMetadataFetcher.MaxRemembered, fetcher.RememberedFailures);
+        var calls = Metadata.Calls;
+        Metadata.Serve(Doc);
+
+        // Full of live entries: the next URL is refused without a fetch, and nothing is added.
+        Assert.Null(await fetcher.FetchAsync(Doc, TestContext.Current.CancellationToken));
+        Assert.Equal(calls, Metadata.Calls);
+        Assert.Equal(ClientMetadataFetcher.MaxRemembered, fetcher.RememberedFailures);
+
+        // After five minutes every entry has expired: the sweep makes room and the fetch goes through.
+        Clock.Advance(TimeSpan.FromMinutes(5) + TimeSpan.FromSeconds(1));
+        Assert.NotNull(await fetcher.FetchAsync(Doc, TestContext.Current.CancellationToken));
+        Assert.Equal(calls + 1, Metadata.Calls);
+        Assert.True(fetcher.RememberedFailures < 10);
     }
 
     [Fact]
@@ -232,6 +305,7 @@ public sealed class ClientMetadataDocumentTests(PostgresFixture postgres, KeyMat
     public static TheoryData<string> BadUrls =>
     [
         "https://agent.example/client.json?x=1",
+        "https://agent.example./client.json",
         "https://agent.example/./client.json",
         "https://agent.example/a/../client.json",
         "https://agent.example/a/%2e%2e/client.json",

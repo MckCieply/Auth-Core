@@ -106,7 +106,8 @@ public sealed class ClientMetadataResolver(
         if (body.TryGetProperty("client_uri", out _))
         {
             if (!Text(body, "client_uri", out var u) || u.Length > RedirectUriRule.MaxLength
-                || !Uri.TryCreate(u, UriKind.Absolute, out var parsed) || parsed.Scheme != Uri.UriSchemeHttps || parsed.UserInfo.Length > 0)
+                || !Uri.TryCreate(u, UriKind.Absolute, out var parsed) || parsed.Scheme != Uri.UriSchemeHttps || parsed.UserInfo.Length > 0
+                || parsed.Host.EndsWith('.'))
             {
                 return null;
             }

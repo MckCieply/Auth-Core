@@ -28,7 +28,7 @@ public static class ClientMetadataUrl
 
         var authority = url[Scheme.Length..pathStart];
         if (authority.Contains('@', StringComparison.Ordinal) || !Uri.TryCreate(url, UriKind.Absolute, out var parsed)
-            || parsed.HostNameType != UriHostNameType.Dns || parsed.Port != 443)
+            || parsed.HostNameType != UriHostNameType.Dns || parsed.Host.EndsWith('.') || parsed.Port != 443)
         {
             return false;
         }

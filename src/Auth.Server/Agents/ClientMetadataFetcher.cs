@@ -25,16 +25,47 @@ public sealed partial class ClientMetadataFetcher(IHttpClientFactory clients, Ti
     private readonly ConcurrentDictionary<string, Lazy<Task<FetchedDocument?>>> _inFlight = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DateTimeOffset> _failedUntil = new(StringComparer.Ordinal);
 
+    /// <summary>The most failed URLs remembered at once. Past it the fetch is refused, so attacker-chosen URLs cannot grow the memory.</summary>
+    internal const int MaxRemembered = 10_000;
+
+    internal int RememberedFailures => _failedUntil.Count;
+
     /// <summary>The document, or <see langword="null"/> for any failure. The fetch is shared and is not cancelled by one waiter leaving.</summary>
     public async Task<FetchedDocument?> FetchAsync(string url, CancellationToken cancellationToken)
     {
-        if (_failedUntil.TryGetValue(url, out var until) && clock.GetUtcNow() < until)
+        if (_failedUntil.TryGetValue(url, out var until))
         {
-            return null;
+            if (clock.GetUtcNow() < until)
+            {
+                return null;
+            }
+
+            _failedUntil.TryRemove(new KeyValuePair<string, DateTimeOffset>(url, until));
+        }
+
+        if (_failedUntil.Count >= MaxRemembered)
+        {
+            SweepExpired();
+            if (_failedUntil.Count >= MaxRemembered)
+            {
+                return null;   // full of live entries: no fetch, and the memory does not grow
+            }
         }
 
         var shared = _inFlight.GetOrAdd(url, u => new Lazy<Task<FetchedDocument?>>(() => FetchOnceAsync(u)));
         return await shared.Value.WaitAsync(cancellationToken);
+    }
+
+    private void SweepExpired()
+    {
+        var now = clock.GetUtcNow();
+        foreach (var entry in _failedUntil)
+        {
+            if (entry.Value <= now)
+            {
+                _failedUntil.TryRemove(entry);
+            }
+        }
     }
 
     private async Task<FetchedDocument?> FetchOnceAsync(string url)
@@ -93,7 +124,7 @@ public sealed partial class ClientMetadataFetcher(IHttpClientFactory clients, Ti
                 ? new FetchedDocument(document.RootElement.Clone(), LifetimeOf(response.Headers.CacheControl))
                 : null;
         }
-        catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException or JsonException)
+        catch (Exception exception) when (exception is HttpRequestException or IOException or OperationCanceledException or JsonException)
         {
             var reason = exception.GetType().Name;
             LogFailed(logger, reason);
