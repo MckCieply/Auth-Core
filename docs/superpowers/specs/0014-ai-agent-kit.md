@@ -1199,7 +1199,7 @@ each with an id (`ACS-<n>`), a title, the severity, the location as `path:line`,
 and the fix; then "Checked and found nothing" and "Not checked" (with the reason). It never contains a secret value.
 
 **The scanner.** `scripts/scan-tracked.mjs` lists the files with `git ls-files -co --exclude-standard`, runs the detectors
-of its own `scripts/secrets.mjs` over each (a file with a NUL byte in its first 8 KiB is skipped as binary), and prints one
+of its own `scripts/secrets.mjs` over each (a file with a NUL byte in its first 8 KiB is decoded when it is UTF-16 and otherwise scanned with its NULs removed, as the guard reads it; a path under `.git` or `node_modules`, or a file over 1 MiB, is not read), and prints one
 line per finding, `<path>:<line>: <detector>`, never the value. The copy of the detectors is
 `auth-core-setup/scripts/hooks/secrets.mjs`, byte for byte, and imports nothing.
 
@@ -2015,3 +2015,37 @@ Each item says what to do if the check does not confirm it.
   every merge, so the skill moves when the guide does.
 - **Provider secret shapes.** `GOCSPX-` plus 28 characters, the Entra `Q~` shape and GitHub's 40 hex digits are checked
   against a real key of each (never committed). A shape that differs is followed.
+
+## Amendments after the build
+
+Changes made while the kit was built and in the final review, listed for the owner's review. Where the spec text above already
+says the changed thing (the clear words as whole tokens, the smoke test's answers, the recording step), it is not listed again.
+
+- **Private key detector (6984677).** It also matches `-----BEGIN PGP PRIVATE KEY BLOCK-----`. Strictly more detection.
+- **Numeric placeholders (6984677).** A value of only digits and separators is a placeholder only up to 10 characters (a date, a
+  port, `12345678`); a longer run is judged as a value. Cost if wrong: a long numeric placeholder in a settings file is refused and
+  the developer writes a placeholder word.
+- **An unusable git (7aa73d6).** When `git rev-parse` fails, the guard lets the path through only if no `.git` entry (file or
+  folder) exists in the project root or an ancestor. A `.git` that is present but unusable, or a git killed by a signal, refuses
+  with a message naming git. A failure of git must not turn a refusal into an allow.
+- **Typed declarations (7538bdd).** A typed declaration (`password: str = "..."`) no longer hides the assigned value from the
+  `assigned secret` detector. More refusals, never fewer.
+- **String prefixes, parentheses and subscript names (d5c33fd).** A string prefix (`r"..."`, `b"..."`, `f'...'`, `@"..."`, `$"..."`), parentheses
+  around the value and a subscript in the name (`secrets["password"] = "..."`) no longer hide a quoted value. More refusals,
+  never fewer.
+- **`apply_patch` read like Codex reads it (e02d809).** A line the patch grammar does not allow is refused (fail closed) instead
+  of being skipped.
+- **`NotebookEdit` (b22d400).** The Claude Code matcher is `Write|Edit|MultiEdit|NotebookEdit`, and the guard reads the notebook
+  edit's new source. More files guarded.
+- **More Copilot input shapes (46c64b4).** Copilot edit inputs with a list of edits, a code field or a patch are read; an input
+  with a path and text in a shape the guard cannot read is refused. The fixtures for these shapes are hand-written and
+  `_verified: false`.
+- **NTFS stream names (dc268c1).** On Windows a path whose last segment holds `:` (`file::$DATA`) is refused. Cost if wrong: a
+  harmless write to such a name is refused with a reason.
+- **`disableAllHooks` (bfb9453).** When the project's Claude settings hold `disableAllHooks: true`, the installer reports the
+  guard as blocked and exits 1.
+- **Resource limits of the check container (fa6e8de).** The manifest check's container runs with memory and CPU limits besides
+  the flags the spec lists (512 MiB of memory with no extra swap, one CPU).
+- **The scanner and NUL files (2717525).** The security report's scanner no longer skips `bin` and `obj` folders (git leaves
+  ignored build output out already) and scans a NUL-holding file that is not UTF-16 with its NULs removed, as the guard reads it.
+  The spec's sentence "skipped as binary" is changed above.

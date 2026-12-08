@@ -51,9 +51,9 @@ MCP authorization (AI agents signing in to the product on a person's behalf) is 
    still findings, keep them; put check 1 under "Not checked" for the rest, with the scanner's last two lines. A
    `skipped (too large, over 1 MiB)`, `skipped (unreadable)` or `skipped (link or submodule)` line: name the file under "Not
    checked". A line `run from the folder <f>`: say that only that folder was scanned and put the rest of the project under
-   "Not checked". Files under a folder named `.git`,
-   `node_modules`, `bin` or `obj` are never scanned: when the project has such a folder with tracked files, name the folder under
-   "Not checked". Do not open the reported line to quote it.
+   "Not checked". Files under a folder named `.git`
+   or `node_modules` are never scanned: when the project has such a folder with tracked files, name the folder under
+   "Not checked". A file with NUL bytes is scanned with the NULs removed; the `binary` count on the last line says how many. Do not open the reported line to quote it.
 4. **Key files.** `git ls-files -co --exclude-standard -- "*.key" "*.pem" "*.p12" "*.pfx"`: each file listed is a Critical
    finding at line 1 (check 2), unless the scan already reported it as `private key`.
 5. **The other checks**, in the order of [the checks](references/checks.md). Read only the files that
