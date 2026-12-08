@@ -84,10 +84,6 @@ public sealed class CompanyDeletionService(
         // an address lock per member (spec 0010 → Locks): a large company could not be deleted otherwise.
         await db.Memberships.Where(m => m.CompanyId == companyId).ExecuteDeleteAsync(cancellationToken);
 
-        // Spec 0023 → Revocation: every grant of the company ends here, after the memberships (lock order) and before the accounts and the company
-        // go: the audit rows and the revoked authorizations are staged in this transaction, the grant rows then cascade away.
-        await revoker.RevokeInCompanyAsync(companyId, null, current.UserId, cancellationToken);
-
         var keepers = await db.Memberships.AsNoTracking()
             .Where(m => members.Contains(m.UserId))
             .Select(m => m.UserId)
@@ -98,6 +94,11 @@ public sealed class CompanyDeletionService(
         {
             await deletion.DeleteAsync(doomed, AccountDeletionReason.OrgDeleted, current, companyId, cancellationToken);
         }
+
+        // Spec 0023 → Revocation and Lock order: the grants of the surviving members end after the memberships and after the account step (a
+        // password reset holds the account row, then the tokens, then the authorizations); the audit rows and the revoked authorizations are
+        // staged in this transaction, the grant rows then cascade away with the company. A deleted account took its grants with it.
+        await revoker.RevokeInCompanyAsync(companyId, null, current.UserId, cancellationToken);
 
         var roles = await db.CompanyRoles.Where(r => r.CompanyId == companyId).ExecuteDeleteAsync(cancellationToken);
         await db.Companies.Where(c => c.Id == companyId).ExecuteDeleteAsync(cancellationToken);

@@ -1,0 +1,81 @@
+using System.Net;
+using Auth.Infrastructure.Persistence;
+using Auth.IntegrationTests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Auth.IntegrationTests;
+
+/// <summary>
+/// Spec 0023 → Lock order: a password reset takes the account row, then the person's tokens, then the authorizations. A revocation of an
+/// agent grant (removal, company deletion, DELETE, the pruner) must never hold a token or an authorization while it waits for the account,
+/// and must take the tokens before the authorization. The pauses hold the reset between two of its steps.
+/// </summary>
+public sealed class AgentRevocationLockOrderTests : AgentTestBase
+{
+    private readonly StatementPause _tokenRevoke = new("UPDATE \"OpenIddictTokens\"");
+    private readonly StatementPause _authorizationRevoke = new("UPDATE \"OpenIddictAuthorizations\"");
+
+    public AgentRevocationLockOrderTests(PostgresFixture postgres, KeyMaterialFixture keys)
+        : base(postgres, keys)
+    {
+        Factory.WithServices(services => services.ConfigureDbContext<AuthDbContext>(options => options.AddInterceptors(_tokenRevoke, _authorizationRevoke)));
+    }
+
+    private async Task<Task<HttpResponseMessage>> StartResetAsync(string email)
+    {
+        using (var forgot = await AccountApi.Forgot(Client, email))
+        {
+            await AccountApi.AssertEmptyAsync(forgot, HttpStatusCode.Accepted);
+        }
+
+        await DispatchAsync();
+        return AccountApi.Reset(Client, TokenIn(Mail.Sent[^1]), UserPassword + "-reset");
+    }
+
+    [Fact]
+    public async Task A_removal_of_a_member_with_no_other_space_and_a_password_reset_at_once_both_finish()
+    {
+        var (company, _, admin) = await PersonAsync("boss@acme.test");
+        var member = await AddMemberAsync(company, "member@acme.test", "user");
+        await SetMemberRoleAsync(member, await AddRoleAsync(company, "Readers", "reports:read"));
+        await TokensAsync(await CodeAsync(await SessionApi.LoginAsync(Client, "member@acme.test", UserPassword), company));
+
+        // The reset holds the account row and waits before it revokes the person's tokens.
+        _tokenRevoke.Arm();
+        var reset = await StartResetAsync("member@acme.test");
+        await _tokenRevoke.Reached;
+        // The removal deletes the membership, then waits for the account row; it holds no token or authorization yet.
+        var removal = SendAsync(HttpMethod.Delete, $"/auth/org/members/{member}", admin.AccessToken, admin.RefreshToken);
+        await HeldLock.WaitForWaitersAsync(Factory, 1, removal);
+        _tokenRevoke.Release();
+
+        using var reset204 = await reset;
+        using var removed = await removal;   // no deadlock: PostgreSQL would have ended one of the two with 40P01
+
+        await AccountApi.AssertEmptyAsync(reset204, HttpStatusCode.NoContent);
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_disconnect_and_a_password_reset_at_once_both_finish()
+    {
+        var (company, _, session) = await PersonAsync();
+        var tokens = await TokensAsync(await CodeAsync(session, company));
+
+        // The reset holds the person's tokens and waits before it revokes their authorizations.
+        _authorizationRevoke.Arm();
+        var reset = await StartResetAsync("person@acme.test");
+        await _authorizationRevoke.Reached;
+        // The revoker takes the tokens first, so it waits there; with the authorization first it would hold the one the reset needs.
+        var disconnect = SendAsync(HttpMethod.Delete, $"/auth/account/agents/{tokens.GrantId}", session.AccessToken, session.RefreshToken);
+        await HeldLock.WaitForWaitersAsync(Factory, 1, disconnect);
+        _authorizationRevoke.Release();
+
+        using var reset204 = await reset;
+        using var disconnected = await disconnect;
+
+        await AccountApi.AssertEmptyAsync(reset204, HttpStatusCode.NoContent);
+        Assert.Equal(HttpStatusCode.NoContent, disconnected.StatusCode);
+    }
+}

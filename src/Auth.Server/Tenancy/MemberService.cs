@@ -163,9 +163,6 @@ public sealed class MemberService(
         // The membership goes first, by a direct delete in this transaction (its row lock is the first lock on the member's rows).
         await db.Memberships.Where(m => m.CompanyId == companyId && m.UserId == userId).ExecuteDeleteAsync(cancellationToken);
 
-        // Spec 0023 → Lock order: the agent grants end after the membership delete, never before it (a refresh holds the membership, then the grant row).
-        await revoker.RevokeInCompanyAsync(companyId, userId, current.UserId, cancellationToken);
-
         // Another space left: the account is kept, with its other sessions. A plain read, no account row lock (spec 0017 → Locks): the
         // routine locks the account itself, and only for an account that has none left.
         var deleted = false;
@@ -176,6 +173,11 @@ public sealed class MemberService(
             // The routine counts again under the account row and keeps an account that gained a membership meanwhile: its answer is the truth.
             deleted = await deletion.DeleteAsync(userId, AccountDeletionReason.MemberRemoved, current, companyId, cancellationToken) > 0;
         }
+
+        // Spec 0023 → Lock order: the agent grants end after the membership delete (a refresh holds the membership, then the grant row) and
+        // after the account step (a password reset holds the account row, then the tokens, then the authorizations). An account deleted
+        // above took its grants with it by cascade; account.deleted is the record of that.
+        await revoker.RevokeInCompanyAsync(companyId, userId, current.UserId, cancellationToken);
 
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

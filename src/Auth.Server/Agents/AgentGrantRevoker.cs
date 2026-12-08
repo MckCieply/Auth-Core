@@ -33,12 +33,12 @@ public sealed class AgentGrantRevoker(
                 OrgName = db.Companies.Where(c => c.Id == g.CompanyId).Select(c => c.Name).FirstOrDefault(),
             })
             .SingleAsync(cancellationToken);
+        // Lock order, as every other path: the tokens first, then the authorization (a reset or a password change goes the same way).
+        await tokens.RevokeByAuthorizationIdAsync(grant.AuthorizationId, cancellationToken);
         if (await authorizations.FindByIdAsync(grant.AuthorizationId, cancellationToken) is { } authorization)
         {
             await authorizations.TryRevokeAsync(authorization, cancellationToken);
         }
-
-        await tokens.RevokeByAuthorizationIdAsync(grant.AuthorizationId, cancellationToken);
         if (audited)
         {
             audit.Stage(new AuditEntry

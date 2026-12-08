@@ -23,8 +23,13 @@ public sealed partial class AgentGrantPruningService(
                     var counts = await scope.ServiceProvider.GetRequiredService<AgentGrantPruner>().RunAsync(stoppingToken);
                     LogPruned(logger, counts.Requests, counts.Unredeemed, counts.Ended, counts.Clients);
                 }
-                catch (Exception exception) when (exception is not OperationCanceledException)
+                catch (Exception) when (stoppingToken.IsCancellationRequested)
                 {
+                    // The host stopped in the middle of a run: not a failure.
+                }
+                catch (Exception exception)
+                {
+                    // Housekeeping must never take the host down, whatever the exception (a timeout surfaces as a cancellation too).
                     LogFailed(logger, exception.GetType().Name);
                 }
             }
