@@ -6,10 +6,12 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { vi } from 'vitest';
 import { clickOn, has, pageText, providerMe, realLocation, settle } from '../../testing/helpers';
+import { rememberAgentRequest } from './connect-agent';
 import { armReauth, rememberPendingConnect, rememberPendingDisconnect, rememberProvider } from './provider-buttons';
 import { ProviderReturnPage } from './provider-return';
 
 const status = (code: number) => ({ status: code, statusText: String(code) });
+const HANDLE = 'a'.repeat(43);
 const TICKET = 'TICKET-abcdefghijklmnopqrstuvwxyz-0123456789A';
 
 /** The screens the return screen sends the person to; each keeps the navigation state it was opened with. */
@@ -41,6 +43,7 @@ async function open(fragment: string | null, removal: 'works' | 'false' | 'rejec
         { path: 'settings', component: Landing },
         { path: 'team', component: Landing },
         { path: 'keys', component: Landing },
+        { path: 'connect-agent', component: Landing },
       ]),
       provideHttpClient(
         withInterceptors([
@@ -434,5 +437,39 @@ describe('ProviderReturnPage: the targets of the settings screen (spec 0012)', (
     opened.ctrl.expectNone('/auth/account/confirm');
     opened.ctrl.expectNone('/auth/providers/connect');
     expect(opened.router.url).not.toBe('/keys');
+  });
+
+  it('confirm_agent: confirms with the ticket, then goes back to the consent screen of the kept request', async () => {
+    rememberAgentRequest(HANDLE);
+    armReauth('confirm_agent');
+    const opened = await open(`ticket=${TICKET}&purpose=reauth`);
+    const request = opened.ctrl.expectOne('/auth/account/confirm');
+    expect(request.request.body).toEqual({ provider_ticket: TICKET });
+    request.flush(null, status(204));
+    await settled(opened);
+    opened.ctrl.match('/auth/me').forEach((r) => r.flush(providerMe));
+    await settled(opened);
+    expect(opened.router.url).toBe(`/connect-agent?request=${HANDLE}`);
+    expect(Landing.state).toBeUndefined();
+    expectNoTicketAnywhere(opened);
+    expect(history.length).toBe(opened.entries);
+  });
+
+  it('confirm_agent without a kept request goes to the notes', async () => {
+    armReauth('confirm_agent');
+    const opened = await open(`ticket=${TICKET}&purpose=reauth`);
+    opened.ctrl.expectOne('/auth/account/confirm').flush(null, status(204));
+    await settled(opened);
+    opened.ctrl.match('/auth/me').forEach((r) => r.flush(providerMe));
+    await settled(opened);
+    expect(opened.router.url).toBe('/notes');
+  });
+
+  it('an error of a confirm_agent round trip goes back to the consent screen with its sentence', async () => {
+    rememberAgentRequest(HANDLE);
+    armReauth('confirm_agent');
+    const opened = await open('purpose=reauth&error=cancelled');
+    expect(opened.router.url).toBe(`/connect-agent?request=${HANDLE}`);
+    expect(Landing.state).toEqual({ notice: 'Sign-in was cancelled.' });
   });
 });

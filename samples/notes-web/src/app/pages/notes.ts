@@ -63,6 +63,9 @@ function isNote(value: unknown): value is Note {
                 <a routerLink="/keys" data-testid="keys-link">{{ t.keys }}</a>
               }
             }
+            @if (agentsLink()) {
+              <a routerLink="/agents" data-testid="agents-link">{{ t.agents }}</a>
+            }
           </p>
         }
         @if (orgs().length > 1 || (orgCreation() && orgs().length > 0)) {
@@ -190,12 +193,19 @@ export class NotesPage implements OnInit {
     });
   }
 
+  /** Spec 0023: the link to the agents screen, only when GET /auth/account/agents answers 200 (the feature is on). */
+  protected readonly agentsLink = signal(false);
+
   ngOnInit(): void {
     if (this.me() === null) {
       void this.auth.loadMe();
     }
     void this.load();
     void this.account.options().then((options) => this.orgCreation.set(options.orgCreation));
+    void firstValueFrom(this.http.get<unknown>('/auth/account/agents')).then(
+      () => this.agentsLink.set(true),
+      () => this.agentsLink.set(false),
+    );
   }
 
   protected async add(): Promise<void> {

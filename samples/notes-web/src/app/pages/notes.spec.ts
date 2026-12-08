@@ -5,7 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { authInterceptor } from '../auth/auth.interceptor';
 import { AuthService, Me } from '../auth/auth.service';
-import { adminMe, clickOn, has, holdToken, pageText, privateMe, settle, signedInAs, submitForm, typeInto, viewerMe } from '../../testing/helpers';
+import { adminMe, answerAgents, clickOn, has, holdToken, pageText, privateMe, settle, signedInAs, submitForm, typeInto, viewerMe } from '../../testing/helpers';
 import { NotesPage } from './notes';
 
 const status = (code: number) => ({ status: code, statusText: String(code) });
@@ -16,7 +16,7 @@ const day = (n: number): string => new Date(n * 86_400_000).toISOString();
 const newer = { id: 'n2', text: 'second note', author_sub: 'u1', created_at: day(2) };
 const older = { id: 'n1', text: 'first note', author_sub: 'u1', created_at: day(1) };
 
-async function open(me: Me = adminMe, notes: object = [newer, older]) {
+async function open(me: Me = adminMe, notes: object = [newer, older], agents = 404) {
   TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
   const ctrl = TestBed.inject(HttpTestingController);
   const auth = TestBed.inject(AuthService);
@@ -25,6 +25,7 @@ async function open(me: Me = adminMe, notes: object = [newer, older]) {
   const fixture = TestBed.createComponent(NotesPage);
   fixture.detectChanges();
   ctrl.expectOne('/api/notes').flush(notes);
+  answerAgents(ctrl, agents);
   await settle(fixture);
   return { fixture, ctrl, auth, navigateByUrl };
 }
@@ -58,6 +59,28 @@ describe('NotesPage: the way to the settings (spec 0012)', () => {
       expect(link?.getAttribute('href')).toBe('/settings');
       expect(link?.textContent?.trim()).toBe('Settings');
     }
+  });
+});
+
+describe('NotesPage: the link to the agents screen (spec 0023)', () => {
+  it('shows the agents link when GET /auth/account/agents answers 200', async () => {
+    const { fixture } = await open(adminMe, [], 200);
+    fixture.detectChanges();
+    const link = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>('[data-testid="agents-link"]');
+    expect(link?.getAttribute('href')).toBe('/agents');
+  });
+
+  it('hides it on 404', async () => {
+    const { fixture } = await open(adminMe, [], 404);
+    fixture.detectChanges();
+    expect(has(fixture, '[data-testid="agents-link"]')).toBe(false);
+  });
+
+  it('hides it on 401 without a second call', async () => {
+    const { fixture, ctrl } = await open(adminMe, [], 401);
+    fixture.detectChanges();
+    expect(has(fixture, '[data-testid="agents-link"]')).toBe(false);
+    ctrl.expectNone('/auth/account/agents');
   });
 });
 

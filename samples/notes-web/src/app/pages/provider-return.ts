@@ -4,7 +4,8 @@ import { DEFAULT_RETURN_URL } from '../auth/auth.guard';
 import { AuthService, Failure } from '../auth/auth.service';
 import { texts } from '../texts';
 import { ProviderName } from '../account-api';
-import { providerTitle, rememberedProvider, takePending, takePendingConnect, takeReauth } from './provider-buttons';
+import { takeAgentRequest } from './connect-agent';
+import { providerTitle, rememberedProvider, takePending, takePendingConnect, takeReauth, takeReturnUrl } from './provider-buttons';
 
 /**
  * Spec 0011: Auth-Core sends the browser here after the provider, with `#ticket=...&purpose=...` or `#error=...&purpose=...`. The fragment is
@@ -41,7 +42,7 @@ export class ProviderReturnPage implements OnInit {
   private readonly ticket = this.fragment.get('ticket') ?? '';
   private asking = false;
   // What "Try again" repeats after a rate limit: the ticket is still good.
-  private action: 'exchange' | 'confirm' | 'confirm_keys' | 'connect' = 'exchange';
+  private action: 'exchange' | 'confirm' | 'confirm_keys' | 'confirm_agent' | 'connect' = 'exchange';
   // Kept for show(): the message after "Try again" depends on it too.
   private purpose: string | null = null;
 
@@ -68,10 +69,10 @@ export class ProviderReturnPage implements OnInit {
     if (error !== null) {
       // An own member only: the fragment is the visitor's text, and `constructor` or `__proto__` must not reach Object.prototype.
       const message = Object.hasOwn(this.t.errors, error) ? this.t.errors[error] : this.t.errors['provider_error'];
-      if ((armed === 'connect' && purpose === 'connect') || ((armed === 'confirm' || armed === 'confirm_keys') && purpose === 'reauth')) {
+      if ((armed === 'connect' && purpose === 'connect') || ((armed === 'confirm' || armed === 'confirm_keys' || armed === 'confirm_agent') && purpose === 'reauth')) {
         // The settings screen started this round trip: the sentence goes there, and a connect that waited for it is over.
         takePendingConnect();
-        await this.go(armed === 'confirm_keys' ? '/keys' : '/settings', { notice: message });
+        await this.go(armed === 'confirm_agent' ? this.agentScreen() : armed === 'confirm_keys' ? '/keys' : '/settings', { notice: message });
       } else {
         this.message.set(message);
       }
@@ -88,6 +89,8 @@ export class ProviderReturnPage implements OnInit {
         await this.confirm();
       } else if (armed === 'confirm_keys') {
         await this.confirmKeys();
+      } else if (armed === 'confirm_agent') {
+        await this.confirmAgent();
       } else {
         await this.go('/login');
       }
@@ -113,6 +116,10 @@ export class ProviderReturnPage implements OnInit {
 
   /** "Try again" after a rate limit: the same action with the same ticket. */
   protected async retry(): Promise<void> {
+    if (this.action === 'confirm_agent') {
+      await this.confirmAgent();
+      return;
+    }
     if (this.action === 'confirm_keys') {
       await this.confirmKeys();
     } else if (this.action === 'confirm') {
@@ -135,7 +142,7 @@ export class ProviderReturnPage implements OnInit {
       if (!result.ok) {
         this.show(result.failure);
       } else if (result.next === null) {
-        await this.go(DEFAULT_RETURN_URL);
+        await this.go(takeReturnUrl() ?? DEFAULT_RETURN_URL);
       } else if (result.next.next === 'link') {
         const { email, emailVerified } = result.next;
         await this.go('/provider-link', { ticket: this.ticket, email, emailVerified, provider: rememberedProvider() });
@@ -202,6 +209,37 @@ export class ProviderReturnPage implements OnInit {
     } finally {
       this.asking = false;
     }
+  }
+
+  /**
+   * Spec 0023 (plan 0023, M16): the confirmation of the consent screen. Then that screen again, for the request this tab kept, where the
+   * person clicks "Approve" again: no ticket and no choice is handed on.
+   */
+  private async confirmAgent(): Promise<void> {
+    if (this.asking) {
+      return;
+    }
+    this.asking = true;
+    this.limited.set(false);
+    try {
+      const result = await this.auth.confirmWithTicket(this.ticket);
+      if (!result.ok && result.failure.kind === 'too_many_requests') {
+        this.action = 'confirm_agent';
+        this.limited.set(true);
+      } else if (result.ok) {
+        await this.go(this.agentScreen());
+      } else if (result.failure.kind !== 'session_required') {
+        await this.go(this.agentScreen(), { notice: await this.sentenceOf(result.failure) });
+      }
+    } finally {
+      this.asking = false;
+    }
+  }
+
+  /** The consent screen of the kept request, or the notes when none is kept (or it is older than 10 minutes). */
+  private agentScreen(): string {
+    const handle = takeAgentRequest();
+    return handle === null ? DEFAULT_RETURN_URL : `/connect-agent?request=${handle}`;
   }
 
   /**

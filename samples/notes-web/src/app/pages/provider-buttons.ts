@@ -1,17 +1,21 @@
 import { Component, InjectionToken, input } from '@angular/core';
 import { ProviderName, isProviderName, providerStartUrl } from '../account-api';
+import { DEFAULT_RETURN_URL, safeReturnUrl } from '../auth/auth.guard';
 import { texts } from '../texts';
 
 const PROVIDER_KEY = 'notes-web.provider';
 const REAUTH_KEY = 'notes-web.reauth';
 const PENDING_CONNECT_KEY = 'notes-web.pending-connect';
+const RETURN_URL_KEY = 'notes-web.return-url';
+const RETURN_URL = /^(\d{1,15}):(\/.*)$/s;
 /** As long as the provider round trip may last: the state Auth-Core keeps for it lives 10 minutes. */
 const REAUTH_LIFETIME_MS = 10 * 60 * 1000;
 
 /** What a confirmation round trip is for (spec 0012, spec 0021): the screen it comes back to, and what that screen does with the ticket. */
-export type ReauthTarget = 'delete_account' | 'delete_company' | 'confirm' | 'confirm_keys' | 'connect';
+export type ReauthTarget = 'delete_account' | 'delete_company' | 'confirm' | 'confirm_keys' | 'confirm_agent' | 'connect';
 
-const FLAG = /^(delete_account|delete_company|confirm_keys|confirm|connect):(\d{1,15})$/;
+// The pattern is anchored at both ends, so a failed `confirm` backtracks to the next name: the order of the names does not matter.
+const FLAG = /^(delete_account|delete_company|confirm_keys|confirm_agent|confirm|connect):(\d{1,15})$/;
 const PENDING_CONNECT = /^([a-z]{1,20}):([a-z]{1,20}):(\d{1,15})$/;
 
 /** Opens a page outside the app (a provider's start): a function of its own, so that a spec can see the address without leaving. */
@@ -118,6 +122,39 @@ export function takePending(): PendingAction | null {
   }
 }
 
+/**
+ * Spec 0023 (plan 0023, M17): the page a provider sign-in comes back to. The provider's round trip drops the query of /login, so the
+ * button keeps it here: `<the time it was set, in milliseconds>:<the path>`, a path of this app only, for 10 minutes, once.
+ */
+export function rememberReturnUrl(url: string): void {
+  const path = safeReturnUrl(url);
+  if (path === DEFAULT_RETURN_URL) {
+    return;
+  }
+  try {
+    sessionStorage.setItem(RETURN_URL_KEY, `${Date.now()}:${path}`);
+  } catch {
+    // the sign-in then ends at the notes, as before
+  }
+}
+
+/** Reads and clears the kept page: a safe path of this app, or null (none, of another shape, or older than 10 minutes). */
+export function takeReturnUrl(): string | null {
+  try {
+    const value = sessionStorage.getItem(RETURN_URL_KEY);
+    sessionStorage.removeItem(RETURN_URL_KEY);
+    const match = value === null ? null : RETURN_URL.exec(value);
+    if (match === null) {
+      return null;
+    }
+    const age = Date.now() - Number(match[1]);
+    const path = safeReturnUrl(match[2]);
+    return age >= 0 && age <= REAUTH_LIFETIME_MS && path !== DEFAULT_RETURN_URL ? path : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Reads and clears what waits; the provider only when it was a connect. */
 export function takePendingConnect(): ProviderName | null {
   const pending = takePending();
@@ -160,6 +197,8 @@ export class ProviderButtons {
   readonly reauth = input(false);
   /** Spec 0012: the screen a confirmation comes back to (the flag's target). */
   readonly target = input<ReauthTarget>('delete_account');
+  /** Spec 0023 (M17): the page a provider sign-in comes back to; kept for the return screen. Not used for a confirmation. */
+  readonly returnUrl = input<string | null>(null);
   /** "or" after the buttons, before a form. */
   readonly separator = input(true);
 
@@ -187,6 +226,10 @@ export class ProviderButtons {
 
   protected chose(name: ProviderName): void {
     rememberProvider(name);
+    const back = this.returnUrl();
+    if (back !== null && !this.reauth()) {
+      rememberReturnUrl(back);
+    }
     if (this.reauth()) {
       armReauth(this.target());
     }

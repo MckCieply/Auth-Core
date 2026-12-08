@@ -35,7 +35,7 @@ function startNotice(router: Router): string | null {
       @if (notice(); as text) {
         <p class="status" role="status" data-testid="login-notice">{{ text }}</p>
       }
-      <app-provider-buttons [providers]="providers()" />
+      <app-provider-buttons [providers]="providers()" [returnUrl]="returnUrl" />
       <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
         <label for="email">{{ common.email }}</label>
         <input id="email" type="email" formControlName="email" autocomplete="username" autocapitalize="none" />
@@ -66,6 +66,8 @@ export class LoginPage implements OnInit {
   private readonly account = inject(AccountApi);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  /** Spec 0023 (M17): handed to the provider buttons, which keep it for the return screen. */
+  protected readonly returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
 
   protected readonly form = inject(NonNullableFormBuilder).group({
     email: [startEmail(this.router), requiredText],

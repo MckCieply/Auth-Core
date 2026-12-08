@@ -14,6 +14,7 @@ import {
   takePending,
   takePendingConnect,
   takeReauth,
+  takeReturnUrl,
 } from './provider-buttons';
 
 @Component({
@@ -24,6 +25,7 @@ import {
     [invite]="invite()"
     [reauth]="reauth()"
     [target]="target()"
+    [returnUrl]="returnUrl()"
     [separator]="separator()"
   />`,
 })
@@ -34,6 +36,7 @@ class Host {
   readonly reauth = signal(false);
   readonly target = signal<ReauthTarget>('delete_account');
   readonly separator = signal(true);
+  readonly returnUrl = signal<string | null>(null);
 }
 
 function draw(change: (host: Host) => void = () => undefined) {
@@ -166,12 +169,43 @@ describe('ProviderButtons (spec 0011)', () => {
   });
 
   it('a confirmation for the settings screen arms its target; each target is read back once (spec 0012)', () => {
-    for (const target of ['delete_account', 'delete_company', 'confirm', 'confirm_keys', 'connect'] as const) {
+    for (const target of ['delete_account', 'delete_company', 'confirm', 'confirm_keys', 'confirm_agent', 'connect'] as const) {
       armReauth(target);
       expect(sessionStorage.getItem('notes-web.reauth')).toMatch(new RegExp(`^${target}:\\d+$`));
       expect(takeReauth()).toBe(target);
       expect(takeReauth()).toBeNull();
     }
+  });
+
+  it('takes back the confirm_agent flag as itself, not as confirm', () => {
+    armReauth('confirm_agent');
+    expect(takeReauth()).toBe('confirm_agent');
+    expect(takeReauth()).toBeNull();
+  });
+
+  it('keeps the return URL for a provider sign-in, 10 minutes, and only a path of this app', () => {
+    const url = `/connect-agent?request=${'a'.repeat(43)}`;
+    const click = (fixture: ReturnType<typeof draw>) => {
+      const link = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>('[data-testid="provider-google"]')!;
+      link.addEventListener('click', (event) => event.preventDefault());
+      link.click();
+    };
+    click(draw((host) => host.returnUrl.set(url)));
+    expect(takeReturnUrl()).toBe(url);
+    expect(takeReturnUrl()).toBeNull();
+
+    click(draw((host) => host.returnUrl.set('//evil.example')));
+    expect(takeReturnUrl()).toBeNull();
+    sessionStorage.setItem('notes-web.return-url', `${Date.now()}://evil.example`);
+    expect(takeReturnUrl()).toBeNull();
+    sessionStorage.setItem('notes-web.return-url', `${Date.now()}:/\\evil.example`);
+    expect(takeReturnUrl()).toBeNull();
+
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-05-02T12:00:00Z'));
+    click(draw((host) => host.returnUrl.set(url)));
+    vi.setSystemTime(Date.now() + 10 * 60 * 1000 + 1);
+    expect(takeReturnUrl()).toBeNull();
   });
 
   it('the target input of the buttons arms that target', () => {

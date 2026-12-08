@@ -1,7 +1,9 @@
 import { inject } from '@angular/core';
 import { Params, Router, Routes } from '@angular/router';
 import { DEFAULT_RETURN_URL, authGuard } from './auth/auth.guard';
+import { AgentsPage } from './pages/agents';
 import { CompleteSignupPage } from './pages/complete-signup';
+import { ConnectAgentPage } from './pages/connect-agent';
 import { ForgotPage } from './pages/forgot';
 import { InvitePage } from './pages/invite';
 import { KeysPage } from './pages/keys';
@@ -39,6 +41,9 @@ export const routes: Routes = [
   { path: 'notes', component: NotesPage, canActivate: [authGuard], title: texts.notes.title },
   { path: 'team', component: TeamPage, canActivate: [authGuard], title: texts.team.title },
   { path: 'keys', component: KeysPage, canActivate: [authGuard], title: texts.keys.title },
+  // Spec 0023: no guard on the consent screen. An error is shown without a sign-in, and a request sends to /login itself.
+  { path: 'connect-agent', component: ConnectAgentPage, title: texts.connectAgent.title },
+  { path: 'agents', component: AgentsPage, canActivate: [authGuard], title: texts.agents.title },
   { path: 'settings', component: SettingsPage, canActivate: [authGuard], title: texts.settings.title },
   { path: '**', redirectTo: toNotes },
 ];

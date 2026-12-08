@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { OrgEntry } from '../account-api';
 import { AuthService } from '../auth/auth.service';
-import { adminMe, clickOn, has, pageText, privateMe, settle, signedInAs, submitForm, typeInto } from '../../testing/helpers';
+import { adminMe, answerAgents, clickOn, has, pageText, privateMe, settle, signedInAs, submitForm, typeInto } from '../../testing/helpers';
 import { NotesPage } from './notes';
 
 const status = (code: number) => ({ status: code, statusText: String(code) });
@@ -64,7 +64,11 @@ async function answerSwitch(opened: Opened, me: typeof adminMe, current: string)
 }
 
 describe('NotesPage: the company picker (spec 0015)', () => {
-  afterEach(() => TestBed.inject(HttpTestingController).verify());
+  afterEach(() => {
+    const ctrl = TestBed.inject(HttpTestingController);
+    answerAgents(ctrl);
+    ctrl.verify();
+  });
 
   it('one entry: no picker', async () => {
     const opened = await open([entries(ACME)[0]]);
@@ -222,7 +226,11 @@ function errorText(opened: Opened): string {
 }
 
 describe('NotesPage: "New company..." in the picker (spec 0016)', () => {
-  afterEach(() => TestBed.inject(HttpTestingController).verify());
+  afterEach(() => {
+    const ctrl = TestBed.inject(HttpTestingController);
+    answerAgents(ctrl);
+    ctrl.verify();
+  });
 
   it('the picker is shown with one entry when creation is on and hidden when it is off', async () => {
     const on = await open([entries(ACME)[0]], [aNote], 'self-service');

@@ -1,4 +1,5 @@
 import { Component } from '@angular/core';
+import { By } from '@angular/platform-browser';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -7,6 +8,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { vi } from 'vitest';
 import { adminMe, clickOn, has, pageText, settle, submitForm, typeInto, typeRaw, valueOf } from '../../testing/helpers';
 import { LoginPage } from './login';
+import { ProviderButtons } from './provider-buttons';
 
 @Component({ template: '' })
 class Blank {}
@@ -77,6 +79,13 @@ describe('LoginPage', () => {
       expect(opened.navigateByUrl).toHaveBeenCalledTimes(1);
       expect(opened.navigateByUrl).toHaveBeenCalledWith(target);
     });
+  });
+
+  it('passes returnUrl to the provider buttons', async () => {
+    const back = '/connect-agent?request=' + 'a'.repeat(43);
+    const { fixture } = await open(`/login?returnUrl=${encodeURIComponent(back)}`);
+    const buttons = fixture.debugElement.query(By.directive(ProviderButtons)).componentInstance as ProviderButtons;
+    expect(buttons.returnUrl()).toBe(back);
   });
 
   it('the button stays off until the next page is open, so a second Enter does not sign in twice', async () => {

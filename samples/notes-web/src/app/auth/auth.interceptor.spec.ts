@@ -105,6 +105,10 @@ describe('authInterceptor', () => {
       '/auth/providers/connect',
       '/auth/account/logins/unlink',
       '/auth/account/password',
+      '/auth/account/agents',       // spec 0023
+      '/auth/account/agents/11111111-1111-1111-1111-111111111111',
+      '/auth/org/agents',
+      '/auth/oauth/requests/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     ])('sends it to %s', async (url) => {
       const done = lastValueFrom(http.get(url));
       const request = ctrl.expectOne(url);
@@ -128,6 +132,8 @@ describe('authInterceptor', () => {
       '/auth/logout',
       '/auth/password/forgot',
       '/auth/invites/accept',
+      '/auth/oauth/authorize',
+      '/auth/oauth/token',
       'https://evil.example/api/notes',
       '//evil.example/api/notes',
       '/api/../auth/login',

@@ -74,6 +74,20 @@ export function answerOrgs(ctrl: HttpTestingController): void {
   }
 }
 
+/**
+ * Spec 0023: the notes screen asks GET /auth/account/agents to decide whether it shows the link to the agents screen. A spec about
+ * something else answers that call (404 is the answer while the feature is off) before it checks that nothing else is open.
+ */
+export function answerAgents(ctrl: HttpTestingController, status = 404): void {
+  for (const request of ctrl.match('/auth/account/agents')) {
+    if (status === 200) {
+      request.flush({ agents: [] });
+    } else {
+      request.flush({ error: 'not_found' }, { status, statusText: String(status) });
+    }
+  }
+}
+
 /** A signed-in person: a token and the answer of /auth/me. */
 export async function signedInAs(
   auth: AuthService,

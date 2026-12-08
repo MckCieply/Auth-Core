@@ -42,6 +42,19 @@
 		}
 		reverse_proxy notes-api:8000
 	}
+	# Spec 0023: the notes service's MCP endpoint and its metadata, and Auth-Core's two metadata addresses outside /auth.
+	@mcp path /mcp /.well-known/oauth-protected-resource/mcp
+	handle @mcp {
+		header {
+			X-Content-Type-Options nosniff
+			X-Frame-Options DENY
+		}
+		reverse_proxy notes-api:8000
+	}
+	@authMetadata path /.well-known/oauth-authorization-server/auth /.well-known/openid-configuration/auth
+	handle @authMetadata {
+		reverse_proxy auth:8080
+	}
 	# The app. The headers of the app are here and not on /auth and /api: /auth sets its own, /api gets only the two above.
 	handle {
 		root * /srv
