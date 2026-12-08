@@ -33,6 +33,22 @@ public sealed class McpOpenApiTests(PostgresFixture postgres, KeyMaterialFixture
         }
     }
 
+    [Theory]
+    [InlineData("/auth/oauth/requests/{handle}", "get", "401", "session_required")]
+    [InlineData("/auth/oauth/requests/{handle}/approve", "post", "401", "session_required")]
+    [InlineData("/auth/oauth/requests/{handle}/deny", "post", "401", "session_required")]
+    [InlineData("/auth/oauth/register", "post", "429", "too_many_attempts")]
+    public async Task The_document_names_the_code_the_endpoint_answers(string path, string method, string status, string code)
+    {
+        var document = await Client.GetFromJsonAsync<JsonElement>("/auth/openapi/v1.json", TestContext.Current.CancellationToken);
+
+        var description = document.GetProperty("paths").GetProperty(path).GetProperty(method).GetProperty("responses").GetProperty(status)
+            .GetProperty("description").GetString()!;
+
+        Assert.Contains(code, description, StringComparison.Ordinal);
+        Assert.DoesNotContain("too_many_requests", description, StringComparison.Ordinal);   // register answers in the OAuth shape
+    }
+
     [Fact]
     public async Task The_protocol_endpoints_are_not_in_the_document()
     {

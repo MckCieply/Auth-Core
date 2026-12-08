@@ -51,11 +51,81 @@ public sealed class AgentClientStore(AuthDbContext db, IOpenIddictApplicationMan
         return blocked.Any(entry => NormalizeHost(entry) == wanted);
     }
 
-    private static string NormalizeHost(string host)
+    /// <summary>The one form of a host every comparison uses: lower case, one trailing dot removed (what <see cref="Uri.IdnHost"/> gives otherwise).</summary>
+    public static string NormalizeHost(string host)
     {
+        ArgumentNullException.ThrowIfNull(host);
+
         var lowered = host.ToLowerInvariant();
         return lowered.EndsWith('.') ? lowered[..^1] : lowered;
     }
+
+    /// <summary>
+    /// The operator's <c>--host</c> in the form the endpoints compare: a bare DNS name, IPv4 address or IPv6 address (brackets allowed), IDN as
+    /// punycode, lower case, no trailing dot. False for anything else (a port, a path, a scheme, userinfo, an empty value).
+    /// </summary>
+    public static bool TryNormalizeHost(string? input, out string host)
+    {
+        host = "";
+        var text = input?.Trim();
+        if (string.IsNullOrEmpty(text))
+        {
+            return false;
+        }
+
+        var bracketed = text.Length > 2 && text[0] == '[' && text[^1] == ']';
+        var bare = bracketed ? text[1..^1] : text;
+        if (!bracketed)
+        {
+            bare = bare.EndsWith('.') ? bare[..^1] : bare;
+        }
+
+        var type = Uri.CheckHostName(bare);
+        var isV6 = type == UriHostNameType.IPv6;
+        if (type is not (UriHostNameType.Dns or UriHostNameType.IPv4 or UriHostNameType.IPv6) || (bracketed && !isV6)
+            || bare.Contains('/', StringComparison.Ordinal) || bare.Contains('@', StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (!Uri.TryCreate("https://" + (isV6 ? "[" + bare + "]" : bare) + "/", UriKind.Absolute, out var parsed))
+        {
+            return false;
+        }
+
+        host = NormalizeHost(parsed.IdnHost);
+        return host.Length > 0;
+    }
+
+    /// <summary>
+    /// Spec 0023, Operator commands: the one definition of the addresses a host block covers for a client, the metadata URL, the client_uri
+    /// and the redirect URIs. The consent page, the token endpoint, the operator commands and list-clients all use it.
+    /// </summary>
+    public static List<string> CoveredUris(AgentClient client, IEnumerable<string> redirectUris)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(redirectUris);
+
+        var uris = new List<string>();
+        if (ClientMetadataUrl.IsMetadataUrl(client.ClientId))
+        {
+            uris.Add(client.ClientId);
+        }
+
+        if (client.ClientUri is not null)
+        {
+            uris.Add(client.ClientUri);
+        }
+
+        uris.AddRange(redirectUris);
+        return uris;
+    }
+
+    /// <summary>The normalized hosts of <see cref="CoveredUris"/>.</summary>
+    public static IEnumerable<string> CoveredHosts(AgentClient client, IEnumerable<string> redirectUris) =>
+        CoveredUris(client, redirectUris)
+            .Select(u => Uri.TryCreate(u, UriKind.Absolute, out var parsed) ? NormalizeHost(parsed.IdnHost) : null)
+            .OfType<string>();
 
     /// <summary>Whether any redirect URI's host, or the metadata URL's host, is blocked.</summary>
     public async Task<bool> AnyHostBlockedAsync(IEnumerable<string> uris, CancellationToken cancellationToken)
@@ -118,32 +188,32 @@ public sealed class AgentClientStore(AuthDbContext db, IOpenIddictApplicationMan
     }
 
     /// <summary>
-    /// Spec 0023, Operator commands: the application ids of the clients a host block covers, a metadata-document client whose id is on
-    /// the host and a client with a redirect URI on it. <paramref name="host"/> is lower case, as BlockAsync passes it. The database narrows
-    /// the rows by text, so a block reads only the rows that name the host, however many redeemed clients there are; the exact host is
-    /// decided after parsing.
+    /// Spec 0023, Operator commands: the application ids of the clients a host block covers (<see cref="CoveredUris"/>), in id order so two
+    /// concurrent blocks lock client rows in the same order. <paramref name="host"/> is normalized, as <see cref="TryNormalizeHost"/> gives it.
+    /// The database narrows the rows by text, so a block reads only the rows that name the host; the exact host is decided after parsing.
     /// </summary>
     public async Task<IReadOnlyList<string>> ClientsOnHostAsync(string host, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(host);
 
         // ILIKE with the host's own LIKE characters escaped (backslash is PostgreSQL's default escape): the match is a plain, case-blind substring.
-        var pattern = "%//" + host.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal)
-            .Replace("_", "\\_", StringComparison.Ordinal) + "%";
-        var rows = await db.Set<OpenIddictEntityFrameworkCoreApplication>().AsNoTracking()
-            .Where(a => db.AgentClients.Any(c => c.ApplicationId == a.Id)
-                && ((a.ClientId != null && EF.Functions.ILike(a.ClientId, pattern))
-                    || (a.RedirectUris != null && EF.Functions.ILike(a.RedirectUris, pattern))))
-            .Select(a => new { a.Id, a.ClientId, a.RedirectUris })
+        // An IPv6 host sits in brackets in a URI.
+        var escaped = host.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal);
+        var pattern = host.Contains(':', StringComparison.Ordinal) ? "%//[" + escaped + "]%" : "%//" + escaped + "%";
+        var rows = await (from c in db.AgentClients.AsNoTracking()
+                join a in db.Set<OpenIddictEntityFrameworkCoreApplication>().AsNoTracking() on c.ApplicationId equals a.Id
+                where (a.ClientId != null && EF.Functions.ILike(a.ClientId, pattern))
+                    || (a.RedirectUris != null && EF.Functions.ILike(a.RedirectUris, pattern))
+                    || (c.ClientUri != null && EF.Functions.ILike(c.ClientUri, pattern))
+                select new { Client = c, a.RedirectUris })
             .ToListAsync(cancellationToken);
         return [.. rows
-            .Where(r => OnHost(r.ClientId, host)
-                || (r.RedirectUris is not null && JsonSerializer.Deserialize<string[]>(r.RedirectUris)!.Any(u => OnHost(u, host))))
-            .Select(r => r.Id!)];
+            .Where(r => CoveredHosts(r.Client, r.RedirectUris is null ? [] : JsonSerializer.Deserialize<string[]>(r.RedirectUris)!)
+                .Contains(host, StringComparer.Ordinal))
+            .Select(r => r.Client.ApplicationId)
+            .Order(StringComparer.Ordinal)];
     }
-
-    private static bool OnHost(string? uri, string host) =>
-        Uri.TryCreate(uri, UriKind.Absolute, out var parsed) && string.Equals(parsed.IdnHost, host, StringComparison.Ordinal);
 
     public Task<AgentClient?> FindByClientIdAsync(string clientId, CancellationToken cancellationToken) =>
         db.AgentClients.SingleOrDefaultAsync(c => c.ClientId == clientId, cancellationToken);
@@ -167,7 +237,7 @@ public sealed class AgentClientStore(AuthDbContext db, IOpenIddictApplicationMan
 
         var application = await applications.FindByIdAsync(client.ApplicationId, cancellationToken);
         var uris = application is null ? [] : await applications.GetRedirectUrisAsync(application, cancellationToken);
-        return await AnyHostBlockedAsync(ClientMetadataUrl.IsMetadataUrl(clientId) ? [.. uris, clientId] : uris, cancellationToken);
+        return await AnyHostBlockedAsync(CoveredUris(client, uris), cancellationToken);
     }
 
     /// <summary>

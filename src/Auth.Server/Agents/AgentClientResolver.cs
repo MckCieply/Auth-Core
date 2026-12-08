@@ -87,21 +87,10 @@ public sealed class AgentClientResolver(ClientMetadataResolver resolver, AgentCl
             return true;
         }
 
-        var uris = new List<string>();
-        if (ClientMetadataUrl.IsMetadataUrl(client.ClientId))
-        {
-            uris.Add(client.ClientId);
-        }
-
-        if (client.ClientUri is not null)
-        {
-            uris.Add(client.ClientUri);
-        }
-
-        if (await applications.FindByClientIdAsync(client.ClientId, cancellationToken) is { } application)
-        {
-            uris.AddRange(await applications.GetRedirectUrisAsync(application, cancellationToken));
-        }
+        var redirects = await applications.FindByClientIdAsync(client.ClientId, cancellationToken) is { } application
+            ? await applications.GetRedirectUrisAsync(application, cancellationToken)
+            : [];
+        var uris = AgentClientStore.CoveredUris(client, redirects);
 
         return await store.AnyHostBlockedAsync(uris, cancellationToken);
     }

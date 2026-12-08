@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Auth.Infrastructure.Persistence;
 using Auth.IntegrationTests.Infrastructure;
 using Auth.Server.Admin;
@@ -105,6 +106,11 @@ public sealed class AgentClientCliTests(PostgresFixture postgres, KeyMaterialFix
     [InlineData("localhost")]
     [InlineData("127.0.0.1")]
     [InlineData("[::1]")]
+    [InlineData("::1")]
+    [InlineData("localhost.")]
+    [InlineData("LOCALHOST")]
+    [InlineData("127.0.0.1.")]
+    [InlineData("::1.")]
     public async Task A_loopback_host_cannot_be_blocked(string host)
     {
         var (code, _, error) = await RunCliAsync("block-client", "--host", host);
@@ -127,5 +133,112 @@ public sealed class AgentClientCliTests(PostgresFixture postgres, KeyMaterialFix
         using var refresh = await RefreshAsync(tokens.RefreshToken, coded.Started.ClientId);
         Assert.Equal("invalid_grant", AgentFlows.ErrorOf(refresh));
         Assert.Single(await AuditAsync("agent_client.unblocked"));
+    }
+
+    [Theory]
+    [InlineData("agent.example:443")]
+    [InlineData("https://agent.example/")]
+    [InlineData("agent.example/path")]
+    [InlineData("user@agent.example")]
+    [InlineData("two words")]
+    [InlineData("[agent.example]")]
+    [InlineData("  ")]
+    public async Task A_host_that_is_not_a_host_is_refused_by_block_and_unblock(string host)
+    {
+        var (blockCode, _, blockError) = await RunCliAsync("block-client", "--host", host);
+        var (unblockCode, _, unblockError) = await RunCliAsync("unblock-client", "--host", host);
+
+        Assert.Equal(AdminCli.Refused, blockCode);
+        Assert.Contains("error: invalid_request", blockError, StringComparison.Ordinal);
+        Assert.Equal(AdminCli.Refused, unblockCode);
+        Assert.Contains("error: invalid_request", unblockError, StringComparison.Ordinal);
+        Assert.Empty(await InDbAsync(db => db.AgentClientHostBlocks.AsNoTracking().ToListAsync(TestContext.Current.CancellationToken)));
+        Assert.Empty(await AuditAsync("agent_client.blocked"));
+    }
+
+    [Theory]
+    [InlineData("Agent.Example", "agent.example")]
+    [InlineData("agent.example.", "agent.example")]
+    [InlineData(" AGENT.example. ", "agent.example")]
+    [InlineData("[2001:DB8::1]", "2001:db8::1")]
+    [InlineData("2001:db8::1", "2001:db8::1")]
+    [InlineData("192.0.2.7", "192.0.2.7")]
+    [InlineData("bücher.example", "xn--bcher-kva.example")]
+    public void A_host_is_normalized_to_the_form_the_endpoints_compare(string typed, string expected)
+    {
+        Assert.True(Auth.Server.Agents.AgentClientStore.TryNormalizeHost(typed, out var host));
+        Assert.Equal(expected, host);
+    }
+
+    [Fact]
+    public async Task A_host_typed_with_a_trailing_dot_revokes_the_grants_and_unblocks_in_any_spelling()
+    {
+        var (company, _, session) = await PersonAsync();
+        var onHost = await RegisterAsync("https://agent.example/callback", "web");
+        var hit = await TokensAsync(await CodeAsync(session, company, Query(onHost, "https://agent.example/callback")));
+
+        var (code, output, _) = await RunCliAsync("block-client", "--host", "Agent.Example.");
+
+        Assert.Equal(AdminCli.Done, code);
+        Assert.Contains("blocked, 1 grants revoked", output, StringComparison.Ordinal);
+        Assert.False(await IsLiveAsync(hit.GrantId));
+        Assert.Equal(["agent.example"], await InDbAsync(db => db.AgentClientHostBlocks.AsNoTracking().Select(b => b.Host).ToListAsync(TestContext.Current.CancellationToken)));
+        var (_, listed, _) = await RunCliAsync("list-clients", "--blocked");
+        Assert.Equal("host agent.example", Assert.Single(listed.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries)).Split('\t')[8]);
+
+        var (unblockCode, _, _) = await RunCliAsync("unblock-client", "--host", "AGENT.example");
+
+        Assert.Equal(AdminCli.Done, unblockCode);
+        Assert.Empty(await InDbAsync(db => db.AgentClientHostBlocks.AsNoTracking().ToListAsync(TestContext.Current.CancellationToken)));
+    }
+
+    [Fact]
+    public async Task A_unicode_host_blocks_the_client_registered_with_its_punycode_host()
+    {
+        var (company, _, session) = await PersonAsync();
+        var onHost = await RegisterAsync("https://xn--bcher-kva.example/callback", "web");
+        var hit = await TokensAsync(await CodeAsync(session, company, Query(onHost, "https://xn--bcher-kva.example/callback")));
+
+        var (code, output, _) = await RunCliAsync("block-client", "--host", "bücher.example");
+
+        Assert.Equal(AdminCli.Done, code);
+        Assert.Contains("blocked, 1 grants revoked", output, StringComparison.Ordinal);
+        Assert.False(await IsLiveAsync(hit.GrantId));
+    }
+
+    [Fact]
+    public async Task A_client_whose_client_uri_is_on_the_host_is_covered_at_every_endpoint()
+    {
+        var (company, _, session) = await PersonAsync();
+        var (response, body) = await AgentFlows.RegisterAsync(
+            Client, AgentFlows.RegistrationBody(redirects: [AgentFlows.LoopbackRedirect], clientUri: "https://agent.example/"));
+        Assert.Equal(System.Net.HttpStatusCode.Created, response.StatusCode);
+        var clientId = body.GetProperty("client_id").GetString()!;
+        var tokens = await TokensAsync(await CodeAsync(session, company, Query(clientId)));
+
+        var (code, output, _) = await RunCliAsync("block-client", "--host", "agent.example");
+
+        Assert.Equal(AdminCli.Done, code);
+        Assert.Contains("blocked, 1 grants revoked", output, StringComparison.Ordinal);
+        using var authorize = await AuthorizeAsync(Query(clientId));
+        Assert.Equal("invalid_client", AgentFlows.ConsentErrorOf(authorize));
+        using var refresh = await RefreshAsync(tokens.RefreshToken, clientId);
+        Assert.Equal("invalid_client", AgentFlows.ErrorOf(refresh));
+    }
+
+    [Fact]
+    public async Task The_clients_of_a_host_come_back_in_id_order()
+    {
+        for (var i = 0; i < 6; i++)
+        {
+            await RegisterAsync("https://agent.example/callback", "web");
+        }
+
+        using var scope = Factory.Services.CreateScope();
+        var ids = await scope.ServiceProvider.GetRequiredService<Auth.Server.Agents.AgentClientStore>()
+            .ClientsOnHostAsync("agent.example", TestContext.Current.CancellationToken);
+
+        Assert.Equal(6, ids.Count);
+        Assert.Equal(ids.Order(StringComparer.Ordinal), ids);
     }
 }

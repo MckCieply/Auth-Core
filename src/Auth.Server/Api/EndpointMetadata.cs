@@ -13,6 +13,9 @@ public sealed record WeakPasswordBody(string Error, IReadOnlyList<string> Rules,
 /// <summary>The codes an endpoint answers with at a status, so that the OpenAPI description can name them.</summary>
 public sealed record ErrorCodesMetadata(int Status, IReadOnlyList<string> Codes);
 
+/// <summary>An endpoint whose 429 is the OAuth-shaped answer of the rate limiter (plan 0023, M5), not the generic one.</summary>
+public sealed record OAuthTooManyRequestsMetadata;
+
 /// <summary>The JSON body an endpoint reads, for the OpenAPI description only.</summary>
 public sealed record JsonRequestMetadata(Type Body);
 
@@ -96,7 +99,9 @@ public static class EndpointMetadata
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        return builder.Produces<Agents.OAuthErrorBody>(status).WithMetadata(new ErrorCodesMetadata(status, codes));
+        builder.Produces<Agents.OAuthErrorBody>(status).WithMetadata(new ErrorCodesMetadata(status, codes));
+        // A 429 in the OAuth shape is the answer, so the document does not add the generic too_many_requests to it.
+        return status == StatusCodes.Status429TooManyRequests ? builder.WithMetadata(new OAuthTooManyRequestsMetadata()) : builder;
     }
 
     /// <summary>

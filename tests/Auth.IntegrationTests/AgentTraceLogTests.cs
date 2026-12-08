@@ -34,6 +34,7 @@ public sealed class AgentTraceLogTests : AgentTestBase
 
         Assert.Contains(Logs.Entries, e => e.Level <= LogLevel.Debug);   // the capture reached below Information
         Assert.Contains(Logs.Entries, e => e.Category.StartsWith("OpenIddict.", StringComparison.Ordinal));
+        Assert.Contains(Logs.Entries, e => e.Level == LogLevel.Debug && e.Category.StartsWith("OpenIddict", StringComparison.Ordinal));   // the cap stops Trace only
         Assert.DoesNotContain(Logs.Entries, e => e.Level == LogLevel.Trace && e.Category.StartsWith("OpenIddict", StringComparison.Ordinal));   // the cap wins over the configured Trace
         foreach (var secret in secrets.Never)
         {

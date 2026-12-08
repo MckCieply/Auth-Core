@@ -197,6 +197,7 @@ if (mcp.Enabled && mcp.Option.DynamicRegistration)
         .ReadsJson<RegistrationRequest>()
         .Produces<RegistrationResponse>(StatusCodes.Status201Created)
         .ProducesOAuthError(StatusCodes.Status400BadRequest, AgentErrors.InvalidRedirectUri, AgentErrors.InvalidClientMetadata)
+        .ProducesOAuthError(StatusCodes.Status429TooManyRequests, "too_many_attempts")
         .ProducesOAuthError(StatusCodes.Status503ServiceUnavailable, AgentErrors.TemporarilyUnavailable);
 }
 if (mcp.Enabled)

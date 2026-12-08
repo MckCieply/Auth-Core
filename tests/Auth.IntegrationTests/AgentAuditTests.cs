@@ -23,7 +23,7 @@ public sealed class AgentAuditTests(PostgresFixture postgres, KeyMaterialFixture
             .GetProperty("refresh_token").GetString()!;
 
         await AssertNoSecretsAsync([approved.Started.Handle, binding, ticket, code, tokens.AccessToken, tokens.RefreshToken, next]);
-        await AssertNoColumnHoldsAsync([approved.Started.Handle, binding, ticket]);
+        await AssertNoColumnHoldsAsync(approved.Started.Handle, binding, ticket, code, tokens.AccessToken, tokens.RefreshToken, next);
         var granted = await SingleAsync("agent.consent_granted");
         Assert.Equal(userId, granted.ActorUserId);
         Assert.Equal(company, granted.OrgId);
@@ -31,6 +31,15 @@ public sealed class AgentAuditTests(PostgresFixture postgres, KeyMaterialFixture
         {
             Assert.Contains($"\"{key}\"", granted.Details, StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public async Task Every_path_leaves_no_handle_or_secret_in_any_audit_row()
+    {
+        var secrets = await RunEverySecretPathAsync();
+
+        await AssertNoSecretsAsync([.. secrets.InUrls, .. secrets.Never]);
+        Assert.NotEmpty(await AuditAsync("agent.consent_denied"));
     }
 
     [Fact]

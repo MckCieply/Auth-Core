@@ -32,6 +32,7 @@ public static class ConsentEndpoints
             .Produces<ConsentRequestView>()
             .ProducesError(StatusCodes.Status403Forbidden, AgentErrors.RequestNotYours)
             .ProducesError(StatusCodes.Status404NotFound, TenancyErrors.NotFound)
+            .ProducesError(StatusCodes.Status401Unauthorized, TenancyErrors.SessionRequired)
             .ProducesGuarded();
         requests.MapPost("{handle}/approve", ApproveAsync)
             .WithDescription(
@@ -44,12 +45,14 @@ public static class ConsentEndpoints
                 StatusCodes.Status403Forbidden, TenancyErrors.ConfirmationRequired, TenancyErrors.NoMembership, TenancyErrors.PermissionNotHeld,
                 AgentErrors.RequestNotYours)
             .ProducesError(StatusCodes.Status404NotFound, TenancyErrors.NotFound)
+            .ProducesError(StatusCodes.Status401Unauthorized, TenancyErrors.SessionRequired)
             .ProducesGuarded();
         requests.MapPost("{handle}/deny", DenyAsync)
             .WithDescription("Denies the request. The answer is the address the page sends the browser to, with access_denied for the agent.")
             .Produces<ConsentRedirect>()
             .ProducesError(StatusCodes.Status403Forbidden, AgentErrors.RequestNotYours)
             .ProducesError(StatusCodes.Status404NotFound, TenancyErrors.NotFound)
+            .ProducesError(StatusCodes.Status401Unauthorized, TenancyErrors.SessionRequired)
             .ProducesGuarded();
         return app;
     }

@@ -228,7 +228,11 @@ public static class OpenApiSetup
         var codesByStatus = metadata.OfType<ErrorCodesMetadata>()
             .GroupBy(e => e.Status)
             .ToDictionary(g => g.Key, g => g.SelectMany(e => e.Codes).ToHashSet(StringComparer.Ordinal));
-        AddCode(codesByStatus, StatusCodes.Status429TooManyRequests, TenancyErrors.TooManyRequests);
+        if (!metadata.OfType<OAuthTooManyRequestsMetadata>().Any())
+        {
+            AddCode(codesByStatus, StatusCodes.Status429TooManyRequests, TenancyErrors.TooManyRequests);
+        }
+
         if (context.Description.HttpMethod is { } method && JsonCharsetGuard.Applies(method, "/" + context.Description.RelativePath?.TrimStart('/')))
         {
             AddCode(codesByStatus, StatusCodes.Status415UnsupportedMediaType, TenancyErrors.UnsupportedMediaType);

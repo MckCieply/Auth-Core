@@ -47,7 +47,7 @@ public sealed class AgentClientCommands(
     {
         var now = StorableTime.Now(clock);
         var blockedHosts = (await db.AgentClientHostBlocks.AsNoTracking().Select(b => b.Host).ToListAsync(cancellationToken))
-            .ToHashSet(StringComparer.Ordinal);
+            .Select(AgentClientStore.NormalizeHost).ToHashSet(StringComparer.Ordinal);
         var active = (await AgentGrants.Live(db.AgentGrants.AsNoTracking(), db, now)
                 .GroupBy(g => g.ApplicationId)
                 .Select(g => new { ApplicationId = g.Key, Count = g.Count() })
@@ -61,11 +61,9 @@ public sealed class AgentClientCommands(
         {
             var application = await applications.FindByIdAsync(row.Client.ApplicationId, cancellationToken);
             var uris = application is null ? [] : await applications.GetRedirectUrisAsync(application, cancellationToken);
-            var verified = row.Client.Method == AgentClient.MetadataDocument ? new Uri(row.Client.ClientId).IdnHost : null;
-            List<string> hosts = [.. uris.Select(u => new Uri(u).IdnHost).Distinct(StringComparer.Ordinal)];
-            var blockedHost = verified is not null && blockedHosts.Contains(verified)
-                ? verified
-                : hosts.FirstOrDefault(blockedHosts.Contains);
+            var verified = row.Client.Method == AgentClient.MetadataDocument ? AgentClientStore.NormalizeHost(new Uri(row.Client.ClientId).IdnHost) : null;
+            List<string> hosts = [.. uris.Select(u => AgentClientStore.NormalizeHost(new Uri(u).IdnHost)).Distinct(StringComparer.Ordinal)];
+            var blockedHost = AgentClientStore.CoveredHosts(row.Client, uris).FirstOrDefault(blockedHosts.Contains);
             if (blockedOnly && row.Client.BlockedAt is null && blockedHost is null)
             {
                 continue;
@@ -91,13 +89,19 @@ public sealed class AgentClientCommands(
         int revoked;
         if (host is not null)
         {
-            var lowered = host.Trim().ToLowerInvariant();
+            if (!AgentClientStore.TryNormalizeHost(host, out var lowered))
+            {
+                return Outcome.Fail<int>(AgentErrors.InvalidRequest);
+            }
+
+            // After the normalization, so "localhost.", "LOCALHOST" and "[::1]" are the loopback hosts too.
             if (RedirectUriRule.IsLoopbackHost(lowered) || lowered == "::1")
             {
                 return Outcome.Fail<int>(AgentErrors.LoopbackHost);
             }
 
-            if (!await db.AgentClientHostBlocks.AnyAsync(b => b.Host == lowered, cancellationToken))
+            var known = await db.AgentClientHostBlocks.AsNoTracking().Select(b => b.Host).ToListAsync(cancellationToken);
+            if (!known.Any(entry => AgentClientStore.NormalizeHost(entry) == lowered))
             {
                 db.AgentClientHostBlocks.Add(new AgentClientHostBlock { Host = lowered, BlockedAt = now });
             }
@@ -132,8 +136,14 @@ public sealed class AgentClientCommands(
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         if (host is not null)
         {
-            var lowered = host.Trim().ToLowerInvariant();
-            if (await db.AgentClientHostBlocks.Where(b => b.Host == lowered).ExecuteDeleteAsync(cancellationToken) == 0)
+            if (!AgentClientStore.TryNormalizeHost(host, out var lowered))
+            {
+                return Outcome.Fail<int>(AgentErrors.InvalidRequest);
+            }
+
+            var entries = (await db.AgentClientHostBlocks.AsNoTracking().Select(b => b.Host).ToListAsync(cancellationToken))
+                .Where(entry => AgentClientStore.NormalizeHost(entry) == lowered).ToList();
+            if (await db.AgentClientHostBlocks.Where(b => entries.Contains(b.Host)).ExecuteDeleteAsync(cancellationToken) == 0)
             {
                 return Outcome.Fail<int>(TenancyErrors.NotFound);
             }
