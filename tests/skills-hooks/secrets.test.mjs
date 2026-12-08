@@ -334,3 +334,18 @@ test('20000 generated passwords are all reported on a settings line (P2)', () =>
 `, '.env.example'), ['assigned secret'], value);
   }
 });
+
+test('a typed declaration does not hide the value: Python, TypeScript and Kotlin (S2)', () => {
+  const value = secretShaped('password');
+  const hex = secretShaped('github40');
+  for (const [line, path] of [[`db_password: str = "${value}"`, 'app/settings.py'], [`const apiKey: string = "${value}";`, 'src/app/env.ts'],
+    [`val password: String = "${value}"`, 'src/Main.kt'], [`password: Optional[str] = "${value}"`, 'app/settings.py'],
+    [`const apiKey: string | undefined = "${value}";`, 'src/app/env.ts'], [`api_secret: str = "${hex}"`, 'app/settings.py'],
+    [`secret_key: str='${value}'`, 'app/settings.py']]) {
+    assert.deepEqual(detectors(line + '\n', path), ['assigned secret'], line);
+  }
+  for (const line of ['db_password: str = "changeme"', 'db_password: str = "<your password>"', 'const apiKey: string = "${API_KEY}";',
+    'val password: String = "see the vault"', 'password: str = settings.db_password', 'password: str']) {
+    assert.deepEqual(detectors(line + '\n', 'app/settings.py'), [], line);
+  }
+});

@@ -156,6 +156,26 @@ function assignmentFollows(line, from, limit) {
 }
 
 /**
+ * After `name:` in code, the index just past the '=' of `type = value`, or -1. The type is up to 64 characters of letters,
+ * digits and `_ . [ ] | ? < > ,` and blanks, starting with a letter; the '=' is a single one (not ==, not =>).
+ */
+function typedValueStart(line, from, limit) {
+  const first = from < limit ? line.charCodeAt(from) : 0;
+  if (!((first >= 65 && first <= 90) || (first >= 97 && first <= 122) || first === 95)) return -1;
+  const stop = Math.min(limit, from + 64);
+  for (let k = from; k < stop; k += 1) {
+    const ch = line.charCodeAt(k);
+    if (ch === EQ) {
+      const after = k + 1 < line.length ? line.charCodeAt(k + 1) : 0;
+      return after === EQ || after === GT ? -1 : k + 1;
+    }
+    const ok = isNameCode(ch) || isBlank(ch) || ch === 91 || ch === 93 || ch === 124 || ch === QMARK || ch === LT || ch === GT || ch === 44;
+    if (!ok) return -1;
+  }
+  return -1;
+}
+
+/**
  * The assignments of a line whose name is a secret name: { name, joined, value, quoted, codeToken }. Operators are =, =>, :=,
  * ?= and ':' followed by white space, a quote or the end; ==, !=, <=, >= and :: are not operators. The name is read backwards:
  * blanks, one optional quote, then at most 128 of [A-Za-z0-9_.$-]. A value is read only for a secret name.
@@ -195,6 +215,14 @@ function secretAssignments(line, from, limit, settingsLine) {
 
     let p = valueStart;
     while (p < limit && isBlank(line.charCodeAt(p))) p += 1;
+    if (c === COLON && !settingsLine) {
+      // `name: type = value` (Python, TypeScript, Kotlin): the type is no value; the value follows the single '=' (S2).
+      const typed = typedValueStart(line, p, limit);
+      if (typed !== -1) {
+        p = typed;
+        while (p < limit && isBlank(line.charCodeAt(p))) p += 1;
+      }
+    }
     if (p < line.length && isQuote(line.charCodeAt(p))) {
       let end = line.indexOf(line[p], p + 1);
       while (end !== -1 && line.charCodeAt(end - 1) === BACKSLASH) end = line.indexOf(line[p], end + 1);
