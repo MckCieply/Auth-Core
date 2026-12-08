@@ -9,8 +9,8 @@ Fill in the answers where a line shows `<...>`. Leave out:
 - `AUTH_FRONTEND_PROVIDER_URL` when no provider was chosen;
 - `AUTH_FRONTEND_SIGNUP_URL` when neither company nor private sign-up is self-service;
 - `AUTH_MAX_COMPANIES_PER_ACCOUNT` when question 1c was no;
-- in both templates, the key lines (`AUTH_KEY_VERIFY_URL`, `AUTH_API_KEYS_VERIFIER_SECRET`, `AUTH_API_KEYS_REFUSALS_PER_MINUTE`)
-  when keys are off.
+- the key lines when keys are off: `AUTH_KEY_VERIFY_URL` and `AUTH_API_KEYS_VERIFIER_SECRET` in the local template,
+  `AUTH_API_KEYS_VERIFIER_SECRET` and `AUTH_API_KEYS_REFUSALS_PER_MINUTE` in the server template.
 
 Then tell the developer: copy the template to `.env`, fill in the empty secret lines there, and keep `.env` out of git.
 

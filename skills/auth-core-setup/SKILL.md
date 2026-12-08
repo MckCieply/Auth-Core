@@ -60,7 +60,8 @@ MCP authorization (AI agents signing in to the product on a person's behalf) is 
 6. **Keep `.env` out of git.** Run `git check-ignore -q .env`. When it fails, offer to add the line `.env` to `.gitignore`, and
    say why this comes first: the secret guard refuses a secret value in any file git does not ignore, `.env` included.
 7. **Run the installer** from the project's root:
-   `node <this skill's folder>/scripts/install-hooks.mjs --project <root> --server-version <v> --manifest <path>`.
+   `node <this skill's folder>/scripts/install-hooks.mjs --project <root> --server-version <v> --manifest <path>`
+   (quote each path: one with a space breaks the command).
    - When the project has a `CLAUDE.md` without the line `@AGENTS.md`, ask first whether to add it, and say why: Claude Code
      reads `CLAUDE.md`, not `AGENTS.md`, and the import line brings `AGENTS.md` in (https://code.claude.com/docs/en/memory).
      Add `--claude-md add` only on a yes.
@@ -71,9 +72,8 @@ MCP authorization (AI agents signing in to the product on a person's behalf) is 
    that command, and run it only on a yes. For `build or pull <image> yourself` or `Docker is not available`, pass the line on.
 9. **Check the manifest once**: `node .auth-core/hooks/manifest-check.mjs --check <manifest>`. Say what it printed. When it
    says the manifest is invalid (a role name the server refuses, for one), fix the file from the server's reason against
-   "Rules" and check again. On a
-   first run no hook has checked it yet: the installer ran after the manifest was written, and Codex runs a project's hooks
-   only after its `/hooks` trust step.
+   "Rules" and check again. On a first run no hook has checked it yet: the installer ran after the manifest was written, and
+   Codex runs a project's hooks only after its `/hooks` trust step.
 10. **End** with the list of the files you wrote or changed, one line each on what it is, then what the installer printed about
     each tool. Ask "Shall I connect your backend and frontend now?" and start `auth-core-integrate` on a yes. When the request
     was to add sign-in (or another request to connect the app, not only to configure it), do not ask: say that you go on with

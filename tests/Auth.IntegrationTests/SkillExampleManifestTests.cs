@@ -48,6 +48,7 @@ public sealed class SkillExampleManifestTests
 
         Assert.Equal(SignupMode.InviteOnly, manifest.Signup);
         Assert.False(manifest.PrivateSignup);
+        AssertSaysInviteOnly("invite-only.yaml");
     }
 
     [Fact]
@@ -65,6 +66,8 @@ public sealed class SkillExampleManifestTests
 
         Assert.True(manifest.PrivateSignup);
         Assert.NotEmpty(manifest.PrivatePermissions);
+        Assert.Equal(SignupMode.InviteOnly, manifest.Signup);
+        AssertSaysInviteOnly("private-persons.yaml");
     }
 
     [Fact]
@@ -85,6 +88,13 @@ public sealed class SkillExampleManifestTests
         Assert.True(manifest.OrgCreation);
         Assert.True(manifest.ApiKeys.Enabled);
         Assert.Contains(manifest.DefaultRoles, role => role.Permissions.Contains("keys:manage"));
+    }
+
+    // InviteOnly is also the default, so the parsed value alone would pass with the key deleted: the file must say it.
+    private static void AssertSaysInviteOnly(string name)
+    {
+        var text = File.ReadAllText(RepositoryFile($"{Folder}/{name}"));
+        Assert.Matches(@"(?m)^signup:\s*invite-only\s*$", text);
     }
 
     private static async Task<Manifest> Read(string name)
