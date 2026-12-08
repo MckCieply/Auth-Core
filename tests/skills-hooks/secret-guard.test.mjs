@@ -437,3 +437,12 @@ test('a Copilot input past the list or depth limit that holds a write is refused
   allowed(await run({ replacements: Array.from({ length: 101 }, () => ({ note: 'x' })) }));
   allowed(await run({ a: { b: { c: { d: { note: 'x' } } } } }));
 });
+
+test('a patch line with no current file is refused (R4)', async () => {
+  const p = await project();
+  const run = (body) => guard(p, { cwd: p.root, tool_name: 'apply_patch', tool_input: { command: `*** Begin Patch\n${body}*** End Patch\n` } }, { tool: 'codex' });
+  for (const body of ['+orphan\n*** Add File: n.txt\n+hello\n', '*** Delete File: o.txt\n+orphan\n']) {
+    assert.match(denial(await run(body)), /^Auth-Core secret guard: not written\. The patch holds a line outside any file/, JSON.stringify(body));
+  }
+  allowed(await run('\n*** Add File: n.txt\n+hello\n*** Delete File: o.txt\n\n'));
+});

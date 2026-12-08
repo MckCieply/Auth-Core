@@ -83,6 +83,8 @@ export function patchTargets(patch) {
     } else if (current !== null && kind === 'Update File') {
       if (line.startsWith('+')) current.added.push(line.slice(1));
       else if (!(line === '' || line.startsWith(' ') || line.startsWith('-') || line.startsWith('@@'))) refuse ??= 'a line in an Update File that does not start with a space, +, - or @@';
+    } else if (trimmed !== '') {
+      refuse ??= 'a line outside any file'; // before the first header or after a Delete File (R4)
     }
   }
   return { targets, refuse };
