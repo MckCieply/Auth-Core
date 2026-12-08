@@ -1,7 +1,11 @@
 using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using Auth.Infrastructure.Persistence;
 using Auth.Server.Agents;
+using Auth.Server.Tenancy;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Auth.IntegrationTests.Infrastructure;
@@ -96,6 +100,89 @@ public abstract class AgentTestBase : AuditTestBase
         var hash = AgentSecrets.Hash(handle);
         return InDbAsync(db => db.PendingAgentRequests.AsNoTracking().SingleAsync(r => r.HandleHash == hash, TestContext.Current.CancellationToken));
     }
+
+    /// <summary>An organization member (who also has a personal space) signed in now; with no permissions given, an admin (*).</summary>
+    protected async Task<(Guid Company, Guid UserId, SessionApi.Session Session)> PersonAsync(
+        string email = "person@acme.test", params string[] permissions)
+    {
+        var company = await CreateCompanyAsync("Acme " + email);
+        Guid user;
+        if (permissions.Length == 0)
+        {
+            user = await AddMemberAsync(company, email, "admin");
+        }
+        else
+        {
+            var role = await AddRoleAsync(company, "Role " + email, permissions);
+            user = await AddMemberAsync(company, email, "user");
+            await SetMemberRoleAsync(user, role);
+        }
+
+        await AddPersonalSpaceAsync(user);
+        return (company, user, await SessionApi.LoginAsync(Client, email, UserPassword));
+    }
+
+    /// <summary>A call of the approval API as the consent page makes it: bearer token, auth_rt, and the request's binding cookie.</summary>
+    protected async Task<HttpResponseMessage> ConsentAsync(
+        HttpMethod method, string path, SessionApi.Session? session, Started? started, object? body = null, string? label = null, HttpContent? content = null)
+    {
+        using var request = new HttpRequestMessage(method, path)
+        {
+            Content = content ?? (body is null ? null : JsonContent.Create(body)),
+        };
+        if (session is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        }
+
+        var cookies = new List<string>();
+        if (session is not null)
+        {
+            cookies.Add($"{SessionApi.CookieName}={session.RefreshToken}");
+        }
+
+        var name = label is null ? started is null ? null : BindingCookies.NameOf(started.Label) : BindingCookies.NameOf(label);
+        if (name is not null && Browser.Cookies.TryGetValue(name, out var value))
+        {
+            cookies.Add($"{name}={value}");
+        }
+
+        if (cookies.Count > 0)
+        {
+            request.Headers.TryAddWithoutValidation("Cookie", string.Join("; ", cookies));
+        }
+
+        return await Client.SendAsync(request, TestContext.Current.CancellationToken);
+    }
+
+    protected static string RequestPath(string handle) => McpPaths.Requests + "/" + handle;
+
+    protected Task<HttpResponseMessage> GetRequestAsync(SessionApi.Session session, Started started) =>
+        ConsentAsync(HttpMethod.Get, RequestPath(started.Handle), session, started);
+
+    protected Task<HttpResponseMessage> ApproveAsync(SessionApi.Session session, Started started, Guid company, params string[] permissions) =>
+        ConsentAsync(HttpMethod.Post, RequestPath(started.Handle) + "/approve", session, started,
+            new { org_id = company.ToString(), permissions = permissions.Length == 0 ? ["reports:read"] : permissions });
+
+    protected Task<HttpResponseMessage> DenyAsync(SessionApi.Session session, Started started) =>
+        ConsentAsync(HttpMethod.Post, RequestPath(started.Handle) + "/deny", session, started);
+
+    /// <summary>Opens a transaction on a separate context that holds the company's row lock until it is committed or disposed.</summary>
+    protected async Task<(AuthDbContext Db, IDbContextTransaction Transaction)> HoldCompanyLockAsync(Guid company)
+    {
+        var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+        var transaction = await db.Database.BeginTransactionAsync(TestContext.Current.CancellationToken);
+        Assert.True(await CompanyLock.AcquireSpaceAsync(db, company, TestContext.Current.CancellationToken));
+        return (db, transaction);
+    }
+
+    /// <summary>
+    /// Waits until exactly one backend of this test's database waits on a lock (the existing helper counts only
+    /// <c>datname = current_database()</c>, so another test class's work never releases it early); fails at once if
+    /// <paramref name="pending"/> finished without queueing.
+    /// </summary>
+    protected Task WaitForLockWaitAsync(Task<HttpResponseMessage> pending) => HeldLock.WaitForWaitersAsync(Factory, 1, pending);
 
     public override async ValueTask DisposeAsync()
     {
