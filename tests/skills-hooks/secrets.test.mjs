@@ -364,3 +364,10 @@ test('a string prefix, parentheses and a subscript name do not hide a quoted val
     assert.deepEqual(detectors(line + '\n', 'app/config.py'), [], line);
   }
 });
+
+test('a settings value that starts with a string-prefix character is read whole, as before (R2)', () => {
+  const value = 'f' + String.fromCharCode(39) + 'W]9nO%d';
+  for (const [line, path] of [['PASSWORD=' + value, '.env'], ['db_password: ' + value, 'config/app.yaml'], ['PASSWORD=R' + String.fromCharCode(34) + 'g|' + String.fromCharCode(34) + '3x|%ox>j:', '.env']]) {
+    assert.deepEqual(detectors(line + '\n', path), ['assigned secret'], line);
+  }
+});

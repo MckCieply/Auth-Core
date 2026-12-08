@@ -230,8 +230,8 @@ function secretAssignments(line, from, limit, settingsLine) {
         while (p < limit && isBlank(line.charCodeAt(p))) p += 1;
       }
     }
-    // A string prefix (b, r, f, u, @, $) and one '(' before the quote do not hide the value (S4).
-    p += QUOTE_LEAD.exec(line.slice(p, p + 6))[0].length;
+    // A string prefix (b, r, f, u, @, $) and one '(' before the quote do not hide the value (S4); a settings value is read whole (R2).
+    if (!settingsLine) p += QUOTE_LEAD.exec(line.slice(p, p + 6))[0].length;
     if (p < line.length && isQuote(line.charCodeAt(p))) {
       let end = line.indexOf(line[p], p + 1);
       while (end !== -1 && line.charCodeAt(end - 1) === BACKSLASH) end = line.indexOf(line[p], end + 1);
