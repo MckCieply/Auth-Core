@@ -19,7 +19,7 @@ El código fuente del servidor de Auth-Core es público, bajo la Business Source
 
 ## Qué sigue bajo la licencia MIT
 
-- `clients/`, `samples/`, `docs/`, `site/` y `tools/i18n/` están bajo la licencia MIT. Cada uno de estos directorios tiene su propio archivo `LICENSE`.
+- `clients/`, `samples/`, `docs/`, `site/`, `tools/i18n/` y `skills/` están bajo la licencia MIT. Cada uno de estos directorios tiene su propio archivo `LICENSE`.
 - Todo lo publicado antes del cambio de licencia, `v0.1.0` incluida, sigue bajo la licencia MIT.
 
 ## Cambio a Apache 2.0
