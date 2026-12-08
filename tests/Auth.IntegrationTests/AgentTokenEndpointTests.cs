@@ -34,7 +34,7 @@ public sealed class AgentTokenEndpointTests(PostgresFixture postgres, KeyMateria
     }
 
     private static readonly string[] InvalidGrantOrClient = ["invalid_grant", "invalid_client"];
-    private static readonly string[] InvalidGrantOrScope = ["invalid_grant", "invalid_scope"];
+    private static readonly string[] ReadOnlyPermissions = ["reports:read"];
 
     public static TheoryData<string, string, string, HttpStatusCode> Broken => new()
     {
@@ -261,6 +261,43 @@ public sealed class AgentTokenEndpointTests(PostgresFixture postgres, KeyMateria
         using var widened = await RefreshAsync(body.GetProperty("refresh_token").GetString()!, coded.Started.ClientId, scope: "reports:read reports:approve");
 
         Assert.Equal(HttpStatusCode.BadRequest, widened.StatusCode);
-        Assert.Contains(AgentFlows.ErrorOf(widened), InvalidGrantOrScope);
+        Assert.Equal("invalid_grant", AgentFlows.ErrorOf(widened));   // OpenIddict: the scope is outside the authorization
+    }
+
+    [Fact]
+    public async Task After_a_narrowed_refresh_the_full_grant_can_be_asked_for_again()
+    {
+        var (company, _, session) = await PersonAsync("member@acme.test", "reports:read", "reports:approve");
+        var coded = await CodeAsync(session, company, null, "reports:read", "reports:approve");
+        using var first = await TokenAsync(CodeForm(coded));
+        var firstBody = await first.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        using var narrowed = await RefreshAsync(firstBody.GetProperty("refresh_token").GetString()!, coded.Started.ClientId, scope: "reports:read");
+        var narrowedBody = await narrowed.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        Assert.Equal("reports:read", narrowedBody.GetProperty("scope").GetString());
+
+        using var full = await RefreshAsync(narrowedBody.GetProperty("refresh_token").GetString()!, coded.Started.ClientId, scope: "reports:read reports:approve");
+
+        Assert.Equal(HttpStatusCode.OK, full.StatusCode);
+        var fullBody = await full.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        Assert.Equal(["reports:approve", "reports:read"],
+            fullBody.GetProperty("scope").GetString()!.Split(' ').Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_scope_beyond_the_grant_is_invalid_scope_even_when_the_authorization_is_wider()
+    {
+        var (company, _, session) = await PersonAsync("member@acme.test", "reports:read", "reports:approve");
+        var coded = await CodeAsync(session, company, null, "reports:read", "reports:approve");
+        using var first = await TokenAsync(CodeForm(coded));
+        var body = await first.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        await InDbAsync(db => db.AgentGrants.ExecuteUpdateAsync(
+            s => s.SetProperty(g => g.Permissions, ReadOnlyPermissions), TestContext.Current.CancellationToken));
+
+        using var widened = await RefreshAsync(body.GetProperty("refresh_token").GetString()!, coded.Started.ClientId, scope: "reports:read reports:approve");
+
+        Assert.Equal(HttpStatusCode.BadRequest, widened.StatusCode);
+        Assert.Equal("invalid_scope", AgentFlows.ErrorOf(widened));
+        var grant = await InDbAsync(db => db.AgentGrants.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken));
+        Assert.Null(grant.RevokedAt);
     }
 }

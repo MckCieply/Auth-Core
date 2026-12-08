@@ -38,17 +38,12 @@ public static class AgentTokenEndpoint
             return InvalidGrant("The resource is not the grant's.");
         }
 
+        // A refresh with a scope narrows the GRANT (RFC 6749 section 6): the subset check against the grant's consented
+        // permissions runs in AgentSignInResult, under the grant's lock.
         IReadOnlyList<string>? narrowedTo = null;
         if (request.IsRefreshTokenGrantType() && request.Scope is { Length: > 0 } scope)
         {
-            var wanted = scope.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            var held = (principal.GetClaim(AgentClaims.Scope) ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (wanted.Except(held, StringComparer.Ordinal).Any())
-            {
-                return Refuse(Errors.InvalidScope, "A refresh can only narrow the grant's scope.");
-            }
-
-            narrowedTo = wanted;
+            narrowedTo = scope.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         }
 
         return new AgentSignInResult(principal, grantId, request.IsAuthorizationCodeGrantType(), narrowedTo);
@@ -56,7 +51,7 @@ public static class AgentTokenEndpoint
 
     public static IResult InvalidGrant(string description) => Refuse(Errors.InvalidGrant, description);
 
-    private static IResult Refuse(string error, string description) => Results.Forbid(
+    public static IResult Refuse(string error, string description) => Results.Forbid(
         new AuthenticationProperties(new Dictionary<string, string?>
         {
             [OpenIddictServerAspNetCoreConstants.Properties.Error] = error,

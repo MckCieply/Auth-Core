@@ -41,6 +41,13 @@ public sealed class AgentSignInResult(ClaimsPrincipal tokenPrincipal, Guid grant
                 return;
             }
 
+            if (narrowedTo is not null && narrowedTo.Except(verdict.Grant!.Permissions, StringComparer.Ordinal).Any())
+            {
+                // Beyond what the person consented to: nothing is written, the transaction rolls back.
+                await AgentTokenEndpoint.Refuse(OpenIddictConstants.Errors.InvalidScope, "A refresh can only narrow the grant's scope.").ExecuteAsync(httpContext);
+                return;
+            }
+
             var grant = verdict.Grant!;
             var now = StorableTime.Now(clock);
             if (firstRedemption)
