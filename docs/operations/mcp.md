@@ -117,7 +117,7 @@ Six kinds, none holding a handle, ticket, code, token or cookie:
 | `agent_client.unblocked` | none (operator) | the client id or the host |
 | `agent.consent_granted` | the person | the grant, client, method, resource and permissions, and the company |
 | `agent.consent_denied` | the person | the client and the resource |
-| `agent.grant_revoked` | the person, a company admin, or none | the grant, the client and the reason (`person`, `admin`, `client_blocked`, `replaced`, `membership_ended`, `expired`, `idle`, and `ended`, which `AgentGrantPruner` sets when OpenIddict already ended the authorization: a password change or reset, refresh-token reuse, or a second redemption of a code), and the company |
+| `agent.grant_revoked` | the person, a company admin, or none | the grant, the client and the reason (`person`, `admin`, `client_blocked`, `replaced`, `membership_ended`, `expired`, `idle`, and `ended`, recorded when an authorization code is redeemed a second time), and the company. A password change or reset and refresh-token reuse also end a grant, with no audit row: OpenIddict ends the authorization, and `AgentGrantPruner` then marks the grant `ended` without writing one |
 
 A registration writes no row: anyone can make one, and the rows would fill the log. The client's own table row and the start log's
 information line are the record.

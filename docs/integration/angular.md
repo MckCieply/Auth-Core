@@ -88,11 +88,16 @@ How it behaves:
 The token goes only to your app's own origin, and only to paths on two lists at the top of `auth.interceptor.ts`:
 
 ```ts
-export const TOKEN_PATH_PREFIXES: readonly string[] = ['/api/', '/auth/org'];
-export const TOKEN_PATHS: readonly string[] = ['/auth/me', '/auth/account'];
+export const TOKEN_PATH_PREFIXES: readonly string[] = ['/api/', '/auth/org/', '/auth/account/agents/', '/auth/oauth/requests/'];
+export const TOKEN_PATHS: readonly string[] = [
+  '/auth/me', '/auth/org', '/auth/orgs', '/auth/account', '/auth/account/confirm', '/auth/providers/connect',
+  '/auth/account/logins/unlink', '/auth/account/password', '/auth/account/agents',
+];
 ```
 
-`/auth/account` is the self-deletion of a private account (spec 0010): it needs the token too.
+`/auth/account` is the self-deletion of a private account (spec 0010): it needs the token too. The company paths are `/auth/org/` as a
+prefix and `/auth/org` and `/auth/orgs` as exact entries, because a bare prefix `/auth/org` would also match look-alike paths such as
+`/auth/organizations` and send them the token.
 
 Edit them to the paths of your own backend (`/api/` is the sample's). It never adds the token to another origin or to the other
 `/auth` endpoints (`/auth/login`, `/auth/refresh`, `/auth/switch`, the mail-link endpoints, `/auth/options`, `/auth/signup`), and a path that only looks like one after `..` is
