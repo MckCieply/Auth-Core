@@ -14,7 +14,7 @@ async function postJson(path: string, body: unknown, token?: string): Promise<Re
 async function adminToken(): Promise<string> {
   const response = await postJson('/auth/login', { email: setting('E2E_SEED_EMAIL'), password: setting('E2E_SEED_PASSWORD') });
   if (response.status !== 200) {
-    throw new Error(`the development admin could not sign in by the API: ${response.status}`);
+    throw new Error(`the development admin could not sign in by the API: ${response.status}: ${await response.text()}`);
   }
   const body = (await response.json()) as { access_token?: unknown };
   if (typeof body.access_token !== 'string') {
@@ -37,7 +37,7 @@ export async function inviteByApi(email: string, roleName: string): Promise<void
   }
   const response = await postJson('/auth/org/invites', { email, role_id: role.id }, token);
   if (response.status !== 202) {
-    throw new Error(`the invitation answered ${response.status}, not 202`);
+    throw new Error(`the invitation answered ${response.status}, not 202: ${await response.text()}`);
   }
 }
 
@@ -45,7 +45,7 @@ export async function inviteByApi(email: string, roleName: string): Promise<void
 export async function signUpPrivatelyByApi(email: string, password: string, waitMs = 100_000): Promise<void> {
   const requested = await postJson('/auth/signup', { email, kind: 'private' });
   if (requested.status !== 202) {
-    throw new Error(`the private sign-up answered ${requested.status}, not 202`);
+    throw new Error(`the private sign-up answered ${requested.status}, not 202: ${await requested.text()}`);
   }
   const link = await waitForLink(email, 'complete-signup', waitMs);
   const token = new URL(link, 'http://placeholder.invalid').searchParams.get('token');
@@ -54,7 +54,7 @@ export async function signUpPrivatelyByApi(email: string, password: string, wait
   }
   const completed = await postJson('/auth/signup/complete', { token, password });
   if (completed.status !== 200) {
-    throw new Error(`the completion answered ${completed.status}, not 200`);
+    throw new Error(`the completion answered ${completed.status}, not 200: ${await completed.text()}`);
   }
 }
 
@@ -77,7 +77,7 @@ export async function inviteFromNewCompanyByApi(
 
   const login = await postJson('/auth/login', { email: seedEmail, password: seedPassword });
   if (login.status !== 200) {
-    throw new Error(`the development admin could not sign in by the API: ${login.status}`);
+    throw new Error(`the development admin could not sign in by the API: ${login.status}: ${await login.text()}`);
   }
   const loginBody = (await login.json()) as { access_token?: unknown };
   const cookie = login.headers
@@ -89,7 +89,7 @@ export async function inviteFromNewCompanyByApi(
   }
   const created = await postJson('/auth/orgs', { name: companyName }, loginBody.access_token);
   if (created.status !== 201) {
-    throw new Error(`creating the company answered ${created.status}, not 201`);
+    throw new Error(`creating the company answered ${created.status}, not 201: ${await created.text()}`);
   }
   const entry = (await created.json()) as { id?: unknown };
   if (typeof entry.id !== 'string') {
@@ -101,14 +101,15 @@ export async function inviteFromNewCompanyByApi(
       headers: { 'Content-Type': 'application/json', Cookie: cookie },
       body: JSON.stringify({ org_id: entry.id }),
     });
-    const switchedBody = (await switched.json()) as { access_token?: unknown };
+    const switchedText = await switched.text();
+    const switchedBody = (switched.status === 200 ? JSON.parse(switchedText) : {}) as { access_token?: unknown };
     if (switched.status !== 200 || typeof switchedBody.access_token !== 'string') {
-      throw new Error(`the switch into the new company answered ${switched.status}, not 200`);
+      throw new Error(`the switch into the new company answered ${switched.status}, not 200: ${switchedText}`);
     }
     const token = switchedBody.access_token;
     const roles = await fetch(`${apiUrl()}/auth/org/roles`, { headers: { Authorization: `Bearer ${token}` } });
     if (roles.status !== 200) {
-      throw new Error(`the list of roles answered ${roles.status}, not 200`);
+      throw new Error(`the list of roles answered ${roles.status}, not 200: ${await roles.text()}`);
     }
     const role = ((await roles.json()) as { roles: { id: string; name: string }[] }).roles.find((candidate) => candidate.name === roleName);
     if (role === undefined) {
@@ -116,7 +117,7 @@ export async function inviteFromNewCompanyByApi(
     }
     const invited = await postJson('/auth/org/invites', { email, role_id: role.id }, token);
     if (invited.status !== 202) {
-      throw new Error(`the invitation answered ${invited.status}, not 202`);
+      throw new Error(`the invitation answered ${invited.status}, not 202: ${await invited.text()}`);
     }
   } catch (error) {
     await remove();
@@ -138,7 +139,7 @@ export async function loginStatus(email: string, password: string): Promise<numb
 export async function deleteCompanyByApi(email: string, password: string, companyName: string): Promise<boolean> {
   const login = await postJson('/auth/login', { email, password });
   if (login.status !== 200) {
-    throw new Error(`the account could not sign in by the API: ${login.status}`);
+    throw new Error(`the account could not sign in by the API: ${login.status}: ${await login.text()}`);
   }
   const loginBody = (await login.json()) as { access_token?: unknown };
   const cookie = login.headers
@@ -150,7 +151,7 @@ export async function deleteCompanyByApi(email: string, password: string, compan
   }
   const listed = await fetch(`${apiUrl()}/auth/orgs`, { headers: { Authorization: `Bearer ${loginBody.access_token}` } });
   if (listed.status !== 200) {
-    throw new Error(`the list of companies answered ${listed.status}, not 200`);
+    throw new Error(`the list of companies answered ${listed.status}, not 200: ${await listed.text()}`);
   }
   const spaces = ((await listed.json()) as { orgs: { id: string; name: string; kind: string }[] }).orgs;
   const target = spaces.find((entry) => entry.kind === 'organization' && entry.name === companyName);
@@ -162,9 +163,10 @@ export async function deleteCompanyByApi(email: string, password: string, compan
     headers: { 'Content-Type': 'application/json', Cookie: cookie },
     body: JSON.stringify({ org_id: target.id }),
   });
-  const switchedBody = (await switched.json()) as { access_token?: unknown };
+  const switchedText = await switched.text();
+  const switchedBody = (switched.status === 200 ? JSON.parse(switchedText) : {}) as { access_token?: unknown };
   if (switched.status !== 200 || typeof switchedBody.access_token !== 'string') {
-    throw new Error(`the switch into the company answered ${switched.status}, not 200`);
+    throw new Error(`the switch into the company answered ${switched.status}, not 200: ${switchedText}`);
   }
   const deleted = await fetch(`${apiUrl()}/auth/org`, {
     method: 'DELETE',
@@ -172,7 +174,7 @@ export async function deleteCompanyByApi(email: string, password: string, compan
     body: JSON.stringify({ name: companyName, password }),
   });
   if (deleted.status !== 204) {
-    throw new Error(`deleting the company answered ${deleted.status}, not 204`);
+    throw new Error(`deleting the company answered ${deleted.status}, not 204: ${await deleted.text()}`);
   }
   return true;
 }
