@@ -385,3 +385,15 @@ test('apply_patch is read like Codex reads it: indented headers, End of File, an
   allowed(await run('*** Add File: n.txt\n+hello\n+changeme\n*** Update File: m.txt\n@@ a\n ctx\n-old\n+new\n\n*** End of File\n*** Delete File: o.txt\n'));
   allowed(await run(`*** Add File: .env\n+${secret}\n`));
 });
+
+test('Claude NotebookEdit: the new cell source is checked against the notebook (S5)', async () => {
+  const p = await project();
+  p.write('analysis.ipynb', '{}\n');
+  p.track('analysis.ipynb');
+  const edit = (source) => ({ hook_event_name: 'PreToolUse', cwd: p.root, tool_name: 'NotebookEdit',
+    tool_input: { notebook_path: p.path('analysis.ipynb'), new_source: source, cell_id: 'c1', edit_mode: 'replace' } });
+  const value = secretShaped('apiKey');
+  assert.match(denial(await guard(p, edit(`token = "${value}"`))), /analysis\.ipynb is tracked/);
+  allowed(await guard(p, edit('print("hello")')));
+  allowed(await guard(p, edit('token = "changeme"')));
+});

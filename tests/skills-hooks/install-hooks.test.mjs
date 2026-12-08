@@ -96,7 +96,7 @@ test('an older Auth-Core entry is replaced, not added twice', async () => {
   await install(p);
   const pre = json(p, '.claude/settings.json').hooks.PreToolUse;
   assert.equal(pre.length, 1);
-  assert.equal(pre[0].matcher, 'Write|Edit|MultiEdit');
+  assert.equal(pre[0].matcher, 'Write|Edit|MultiEdit|NotebookEdit');
 });
 
 test('a configuration that is not JSON is left alone, exit 1, and the other tools are installed', async () => {
@@ -418,7 +418,7 @@ test('an older entry written with backslashes is recognised and replaced, not ad
   await install(p);
   const pre = json(p, '.claude/settings.json').hooks.PreToolUse;
   assert.equal(pre.length, 1);
-  assert.equal(pre[0].matcher, 'Write|Edit|MultiEdit');
+  assert.equal(pre[0].matcher, 'Write|Edit|MultiEdit|NotebookEdit');
 });
 
 test('AGENTS.md names the manifest given in this run, not the oldest one in kit.json (T6-M5)', async () => {

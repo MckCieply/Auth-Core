@@ -11,8 +11,8 @@ const codexCommand = (script) => `node "$(git rev-parse --show-toplevel)/.auth-c
 
 test('claude-settings.json: the exec form', () => {
   assert.deepEqual(read('claude-settings.json'), { hooks: {
-    PreToolUse: [{ matcher: 'Write|Edit|MultiEdit', hooks: [claudeHook('secret-guard.mjs', 15)] }],
-    PostToolUse: [{ matcher: 'Write|Edit|MultiEdit', hooks: [claudeHook('manifest-check.mjs', 90)] }],
+    PreToolUse: [{ matcher: 'Write|Edit|MultiEdit|NotebookEdit', hooks: [claudeHook('secret-guard.mjs', 15)] }],
+    PostToolUse: [{ matcher: 'Write|Edit|MultiEdit|NotebookEdit', hooks: [claudeHook('manifest-check.mjs', 90)] }],
   } });
 });
 

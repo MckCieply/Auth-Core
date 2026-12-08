@@ -16,6 +16,11 @@ function edit(entry) {
 
 /** Claude Code's Write, Edit and MultiEdit; Codex and Cursor read these the same way. */
 function claudeTargets(toolName, input) {
+  // NotebookEdit writes one cell of a notebook: its new source is checked as a whole text of notebook_path (S5).
+  if (toolName === 'NotebookEdit') {
+    const notebook = text(input?.notebook_path);
+    return notebook ? [{ path: notebook, whole: text(input.new_source) ?? '' }] : [];
+  }
   const path = text(input?.file_path);
   if (!path) return [];
   if (toolName === 'Write') return [{ path, whole: text(input.content) ?? '' }];
