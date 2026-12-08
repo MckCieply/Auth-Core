@@ -7,6 +7,9 @@ A key is for a program that calls the product's API for a company with no person
 
 ## Backend
 
+Extend the `AuthCore` object of [FastAPI](fastapi.md); do not create a second one. It keeps `jwks_url` (a backend on an internal
+network sets `AUTH_JWKS_URL`) and gains the two key arguments:
+
 ```python
 import os
 from auth_core_fastapi import AuthCore
@@ -14,6 +17,7 @@ from auth_core_fastapi import AuthCore
 auth = AuthCore(
     issuer=os.environ["AUTH_ISSUER"],
     audience=os.environ["AUTH_AUDIENCE"],
+    jwks_url=os.environ.get("AUTH_JWKS_URL") or None,
     key_verify_url=os.environ.get("AUTH_KEY_VERIFY_URL") or None,
     key_verifier_secret=os.environ.get("AUTH_API_KEYS_VERIFIER_SECRET") or None,
 )

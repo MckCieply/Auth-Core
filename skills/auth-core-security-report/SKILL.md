@@ -39,15 +39,19 @@ MCP authorization (AI agents signing in to the product on a person's behalf) is 
 1. **Git.** Run `git status --porcelain=v2 --branch`. Its line `# branch.oid <hash>` gives the commit (write the first 12
    characters; `(initial)` means no commit yet). When git says the folder is not a git work tree: say that you add no
    `.gitignore` line and cannot run the secret scan, put checks 1, 2 and 14 under "Not checked" with that reason, and go on
-   with the others.
+   with the others. When git itself fails (an error such as an unsafe directory, not "not a git repository"): say that git
+   failed, with the error's first line, never that the folder is not a repository; do the same for checks 1, 2 and 14.
 2. **Keep the report out of git.** In a git work tree, read `.gitignore` at the root. When it has no line
    `/auth-core-security-report.md`, add that line at its end (create the file when there is none); when the line is there,
    add nothing. Say in one sentence: "I added /auth-core-security-report.md to .gitignore so that the report, which lists
    weak spots, is not committed by accident; remove that line when you decide to commit the report."
 3. **The secret scan.** From the project's root run `node <this skill's folder>/scripts/scan-tracked.mjs`, the folder written
    relative to the root; in Claude Code that is `node .claude/skills/auth-core-security-report/scripts/scan-tracked.mjs`.
-   Each line `<path>:<line>: <detector>` is a Critical finding (check 1). Exit 2: put check 1 under "Not checked" with the
-   scanner's last two lines. A `skipped (too large, over 1 MiB)` line: name the file under "Not checked". Files under a folder named `.git`,
+   Each line `<path>:<line>: <detector>` is a Critical finding (check 1). Exit 2: the findings it printed before the stop are
+   still findings, keep them; put check 1 under "Not checked" for the rest, with the scanner's last two lines. A
+   `skipped (too large, over 1 MiB)`, `skipped (unreadable)` or `skipped (link or submodule)` line: name the file under "Not
+   checked". A line `run from the folder <f>`: say that only that folder was scanned and put the rest of the project under
+   "Not checked". Files under a folder named `.git`,
    `node_modules`, `bin` or `obj` are never scanned: when the project has such a folder with tracked files, name the folder under
    "Not checked". Do not open the reported line to quote it.
 4. **Key files.** `git ls-files -co --exclude-standard -- "*.key" "*.pem" "*.p12" "*.pfx"`: each file listed is a Critical

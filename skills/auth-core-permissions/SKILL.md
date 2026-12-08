@@ -42,8 +42,9 @@ MCP authorization (AI agents signing in to the product on a person's behalf) is 
 
 ## Steps
 
-Do the steps the request needs, in this order. "Add a role" needs steps 1 to 4; "guard this endpoint" needs steps 1 to 3 and
-5 to 7 when the permission is new, and 5 to 7 when it is in the manifest already.
+Do the steps the request needs, in this order. "Add a role" needs steps 1 to 4; "guard this endpoint" needs steps 1 to 7
+when the permission is new (step 4 only when step 2 changed a role's `default_roles`, which giving the permission to a role
+does), and steps 5 to 7 when it is in the manifest already.
 
 1. **Find the manifest**: the paths in `manifests` of `.auth-core/kit.json`; else a file named `auth.yaml` that has
    `default_roles`. When the project has no `.auth-core/` folder, say that the manifest check is not installed, skip step 3,
@@ -56,8 +57,8 @@ Do the steps the request needs, in this order. "Add a role" needs steps 1 to 4; 
      already.
    - A new or changed role goes under `default_roles`, as `name: [permission, ...]`. A role name is unique without regard to
      case, 1-100 characters, with no space at its start or end and no control, format or invisible character (the server:
-     "default role name '<n>' is not a valid name"); at most 100 roles; a role holds permissions of `permissions`, built-in ones, or `"*"`. At least one role keeps
-     `members:manage` or `"*"`.
+     "default role name '<n>' is not a valid name"); at most 100 roles; a role holds permissions of `permissions`, built-in
+     ones, or `"*"`. At least one role keeps `members:manage` or `"*"`.
    - A permission joins `private.permissions` only when the developer says a private person should have it. Never `"*"` and
      never a built-in permission there: a private account manages no company.
    - To remove a permission, first search the backend and the frontend for it (`require_permission("<permission>"`,
@@ -107,7 +108,7 @@ Do the steps the request needs, in this order. "Add a role" needs steps 1 to 4; 
        assert refused.json() == {"error": "forbidden"}
 
        allowed = client.post(path, headers=headers(signer, permissions=("invoices:approve",)))
-       assert allowed.status_code != 403
+       assert allowed.status_code not in (401, 403) and allowed.status_code < 500
    ```
 
    Run the project's tests (`python -m pytest -q`). A new route can change what other tests expect (a `405` answer lists the

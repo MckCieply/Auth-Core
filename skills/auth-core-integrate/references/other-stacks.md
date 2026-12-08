@@ -30,5 +30,6 @@ of a running server, and from the rules below.
 - One origin for the app, `/auth` and the API; no CORS for `/auth`.
 - The access token in memory only. At start, `POST /auth/refresh` once (the cookie goes by itself); on `401` from an API call,
   one refresh and the request again, once.
-- The token goes only to the app's own origin and only to the product's API prefixes, `/auth/org...`, `/auth/me` and
-  `/auth/account...`.
+- The token goes only to the app's own origin and only to the product's API prefixes, any path that starts with `/auth/org`, and
+  exactly these paths: `/auth/me`, `/auth/account`, `/auth/account/confirm`, `/auth/providers/connect`,
+  `/auth/account/logins/unlink` and `/auth/account/password`. No other `/auth` path gets it.

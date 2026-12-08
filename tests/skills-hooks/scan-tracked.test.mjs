@@ -3,7 +3,9 @@
 // as binary; each finding is <path>:<line>: <detector>, never the value.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, rmSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { REPO, makeProject, pathWithoutGit, runNode, secretShaped } from './support/testkit.mjs';
 
@@ -119,4 +121,93 @@ test('the time limit stops the scan with exit 2 and says how many files were not
   assert.equal(run.code, 2, run.stderr);
   assert.ok(lines(run.stderr).includes('scan-tracked: stopped at the time limit (0 ms); 4 files were not scanned'), run.stderr);
   assert.equal(summary(run.stderr), 'scan-tracked: scanned 0, binary 0, skipped 0, findings 0');
+});
+
+test('a stop at the time limit keeps the findings printed before it (a clock that jumps after the third look)', async () => {
+  const project = await makeProject();
+  project.write('a.py', `KEY = "${secretShaped('apiKey')}"\n`);
+  project.write('b.txt', 'x\n');
+  const folder = mkdtempSync(join(tmpdir(), 'scan clock-'));
+  const wrapper = join(folder, 'clock.mjs');
+  // Date.now is real for the deadline and the first two files (.gitignore, a.py), then one hour ahead.
+  writeFileSync(wrapper, `const real = Date.now; let calls = 0;\nDate.now = () => (++calls <= 3 ? real() : real() + 3_600_000);\nawait import(${JSON.stringify(pathToFileURL(SCANNER).href)});\n`);
+
+  const run = await runNode(wrapper, [], { cwd: project.root });
+
+  assert.equal(run.code, 2, run.stderr);
+  assert.deepEqual(lines(run.stdout), ['a.py:1: Auth-Core API key']);
+  assert.match(run.stderr, /stopped at the time limit \(20000 ms\); 1 files were not scanned/);
+});
+
+test('git failing for another reason than "not a work tree" is reported as a git failure, not as a missing repository', async () => {
+  const project = await makeProject();
+  project.write('app.py', 'x = 1\n');
+  project.track('app.py');
+  writeFileSync(project.path('.git/index'), 'this is not an index');
+  const run = await runNode(SCANNER, [], { cwd: project.root });
+  assert.equal(run.code, 2);
+  assert.match(summary(run.stderr), /^scan-tracked: git failed \(exit [0-9]+\); nothing was scanned$/);
+  assert.ok(!run.stderr.includes('not a git work tree'), run.stderr);
+});
+
+test('a scan from a subfolder says that only the folder was scanned', async () => {
+  const project = await makeProject();
+  project.write('api/app.py', `KEY = "${secretShaped('apiKey')}"\n`);
+  project.write('web/index.ts', 'export {};\n');
+  const run = await runNode(SCANNER, [], { cwd: project.path('api') });
+  assert.equal(run.code, 1, run.stderr);
+  assert.deepEqual(lines(run.stdout), ['app.py:1: Auth-Core API key']);
+  assert.ok(lines(run.stderr).includes("scan-tracked: run from the folder api/, not the project's root: only that folder was scanned"), run.stderr);
+});
+
+test('UTF-16 text is scanned, with a byte order mark and without one; other NUL files stay binary', async () => {
+  const project = await makeProject();
+  const key = secretShaped('apiKey');
+  const text = `KEY = "${key}"\r\n`;
+  project.write('bom.ini', Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]));
+  project.write('plain16.ini', Buffer.from(text, 'utf16le'));
+  project.write('blob.bin', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 1, 2, 3, 4, 0, 0, 9]));
+  const run = await runNode(SCANNER, [], { cwd: project.root });
+  assert.equal(run.code, 1, run.stderr);
+  assert.deepEqual(lines(run.stdout).sort(), ['bom.ini:1: Auth-Core API key', 'plain16.ini:1: Auth-Core API key']);
+  assert.equal(summary(run.stderr), 'scan-tracked: scanned 3, binary 1, skipped 0, findings 2');
+  assert.ok(!run.stdout.includes(key) && !run.stderr.includes(key));
+});
+
+test('a link is skipped and named', async (t) => {
+  const project = await makeProject();
+  project.write('real.txt', 'x\n');
+  try {
+    symlinkSync('real.txt', project.path('alias.txt'), 'file');
+  } catch {
+    t.skip('this system does not allow a file link');
+    return;
+  }
+  const run = await runNode(SCANNER, [], { cwd: project.root });
+  assert.ok(lines(run.stderr).includes('scan-tracked: skipped (link or submodule): alias.txt'), run.stderr);
+});
+
+test('a path with a newline is printed quoted, so that one finding stays one line', async (t) => {
+  const project = await makeProject();
+  try {
+    project.write('odd\nname.py', `KEY = "${secretShaped('apiKey')}"\n`);
+  } catch {
+    t.skip('this system does not allow a newline in a file name');
+    return;
+  }
+  const run = await runNode(SCANNER, [], { cwd: project.root });
+  assert.deepEqual(lines(run.stdout), ['"odd\nname.py":1: Auth-Core API key']);
+});
+
+test('a file that cannot be read is skipped and named', async (t) => {
+  if (process.platform === 'win32' || process.getuid?.() === 0) {
+    t.skip('file modes do not stop this user');
+    return;
+  }
+  const project = await makeProject();
+  const file = project.write('secret.py', `KEY = "${secretShaped('apiKey')}"\n`);
+  chmodSync(file, 0o000);
+  const run = await runNode(SCANNER, [], { cwd: project.root });
+  chmodSync(file, 0o600);
+  assert.ok(lines(run.stderr).includes('scan-tracked: skipped (unreadable): secret.py'), run.stderr);
 });

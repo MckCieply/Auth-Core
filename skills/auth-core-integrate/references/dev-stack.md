@@ -14,8 +14,8 @@ https://mckcieply.github.io/Auth-Core/developers/dev-stack.md
      the unverified `new@example.com`, and their password;
    - an API key with `notes:read,notes:write`.
 3. Copy the product's `auth-core.local.env.example` to the backend's test environment (`.env`, git-ignored) and fill in the two
-   empty values. The password: from what the stack printed. The verifier secret: the stack does not print it; copy the line
-   `AUTH_API_KEYS_VERIFIER_SECRET=...` from the clone's `.env`. Never make one up: a different value makes every key fail with
+   empty values. The password: from what the stack printed. The verifier secret: the stack does not print it; copy the line without showing it:
+   `grep '^AUTH_API_KEYS_VERIFIER_SECRET=' <clone>/.env >> .env` (never open or print the clone's `.env`). Never make one up: a different value makes every key fail with
    `503 auth_unavailable`. Check that both files hold the same line without showing it:
    `[ "$(grep '^AUTH_API_KEYS_VERIFIER_SECRET=' <clone>/.env)" = "$(grep '^AUTH_API_KEYS_VERIFIER_SECRET=' .env)" ] && echo same || echo different`.
 4. Run the smoke test (`test_auth_core_smoke.py`). With keys on, set `AUTH_CORE_SMOKE_KEY` to the printed key: the smoke test

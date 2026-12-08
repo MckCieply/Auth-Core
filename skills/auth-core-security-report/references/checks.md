@@ -7,7 +7,7 @@ the code you read.
 
 ### 1. A secret value in a file git tracks or would track
 
-How: the scanner, step 3 of the skill. Each printed line is one finding; its title is `<detector> in a file git tracks`.
+How: the scanner, step 3 of the skill. Each printed line is one finding; its title is `<detector> in a file git tracks or would track`.
 Why: anyone who can read the repository can use the value, and it stays in git's history after the file changes.
 Fix: move the value to `.env` (ignored by git) or to the server's secret store, put a reference in its place, and replace the
 value itself (a new password, a new key): removing it from the file does not remove it from the history.
@@ -57,9 +57,11 @@ Fix: list the product's API prefix and the exact paths of `/auth` that need the 
 
 ### 7. CORS that allows credentials, or any origin
 
-How: the backend (`CORSMiddleware` with `allow_credentials=True`, `allow_origins=["*"]` or an `allow_origin_regex` that matches
-any origin) and the proxy (`Access-Control-Allow-Origin: *`, or the request's origin sent back), on `/auth` or on the backend.
-Location: the line of the setting.
+How: the backend (`CORSMiddleware` with `allow_origins=["*"]`, an `allow_origin_regex` that matches any origin, or either of
+these together with `allow_credentials=True`) and the proxy (`Access-Control-Allow-Origin: *`, or the request's origin sent
+back), on `/auth` or on the backend. `allow_credentials=True` with a fixed, explicit list of origins is the normal cross-origin
+setup: it is not this finding; note it as Low, because the app should still have one origin. Credentials together with a
+wildcard, a regex for any origin or a reflected origin is the finding. Location: the line of the setting.
 Why: a page on another site can call the API with the person's cookies or read the answers.
 Fix: serve the app, `/auth` and `/api` from one origin behind one proxy, with no CORS.
 
@@ -67,7 +69,9 @@ Fix: serve the app, `/auth` and `/api` from one origin behind one proxy, with no
 
 How: `jwks_url` and `key_verify_url` of the package (`AUTH_JWKS_URL` and `AUTH_KEY_VERIFY_URL` in the environment). Internal:
 `localhost`, `127.0.0.1`, `[::1]`, a compose service name (no dot), `10.x.x.x`, `172.16.x.x` to `172.31.x.x`, `192.168.x.x`,
-names that end in `.internal` or `.local`. Any other host with `http://` is a finding.
+names that end in `.internal` or `.local`. Any other host with `http://` is a finding. Known limits: a name with no dot can be a
+public intranet alias, and `100.64.0.0/10` (carrier-grade NAT, used by some VPNs) is not on the list, so it is a finding; say in
+the finding that the developer knows whether the host is private.
 Why: on the way, someone can swap the signing keys or the answer of a key check, and the backend then accepts their tokens.
 Fix: `https://`, or the internal service name.
 
@@ -100,7 +104,8 @@ Fix: load the data again whenever `me().org_id` changes, or reload the page afte
 ### 12. A production template or compose file with unsafe settings
 
 How: the files the developer names as production, or whose name holds `prod`: `http://` addresses in the `AUTH_FRONTEND_*`
-variables, `AUTH_RATE_LIMIT_ENABLED=false`, or `AUTH_PROXY_KNOWN_NETWORKS` wider than one address (an IPv4 prefix shorter than
+variables, `AUTH_RATE_LIMIT_ENABLED=false`, or `AUTH_PROXY_KNOWN_NETWORKS` (in a compose file also `Auth__Proxy__KnownNetworks__0`, `__1` and so on; `KnownProxies` is the
+single-address form and is fine) wider than one address (an IPv4 prefix shorter than
 `/32`, an IPv6 prefix shorter than `/128`). Location: the line.
 Why: mail links over `http` can be read on the way; without the limiter, passwords can be guessed at speed; a wide proxy network
 lets any address in it claim to be any client.
@@ -117,7 +122,8 @@ Fix: leave those paths out of the access log (Caddy: `log_skip` with a matcher o
 
 ### 14. `.env` not ignored by git
 
-How: `git check-ignore -q .env` exits 1. Location: `.gitignore:1`.
+How: `git check-ignore -q .env` exits 1 (the root `.env`; a nested `.env` is found by check 1 only when git does not ignore it).
+Location: the end of `.gitignore`, or `.gitignore` itself when the file does not exist yet (it is to be created).
 Why: the first `git add .` publishes every secret of the project.
 Fix: add the line `.env` to `.gitignore`.
 

@@ -19,7 +19,8 @@ Copy them from this skill's `assets/angular/` (do not fetch them):
 
 Keep that layout: the files import each other by relative path.
 
-The only lines you change in them are the two constants at the top of `auth.interceptor.ts`:
+The only line you change in them is one constant at the top of `auth.interceptor.ts`, `TOKEN_PATH_PREFIXES`; `TOKEN_PATHS`
+stays as it is:
 
 - **Add** the product's API prefixes to `TOKEN_PATH_PREFIXES` (today `['/api/', '/auth/org']`).
 - **Keep every `/auth` entry** of `TOKEN_PATH_PREFIXES` and of `TOKEN_PATHS`. Without them the interceptor sends no token to the
@@ -61,6 +62,13 @@ Auth-Core's mails open screens of the product, with `?token=...`:
 - Model each on the sample's page of the same name under
   https://github.com/MckCieply/Auth-Core/tree/v0.7.0/samples/notes-web/src/app/pages and write the product's own screen; do not
   copy the sample's pages (they depend on its `texts.ts`).
+- Each of these screens reads `token` from the address once and takes it out of the address bar at once, with a router
+  navigation that sets `queryParams: { token: null }` and `replaceUrl: true`, so a single-use token stays out of the history. The
+  sample does it in `pages/token-from-url.ts` (https://github.com/MckCieply/Auth-Core/blob/v0.7.0/samples/notes-web/src/app/pages/token-from-url.ts):
+  write the same few lines in the product.
+- Two more screens start these flows and have no token: `/forgot` (the email; always the same answer; `POST
+  /auth/password/forgot`) and, when sign-up is self-service, `/signup` (`POST /auth/signup`). Without them nobody can reach
+  reset or sign-up; link to them from the sign-in screen.
 - The addresses go into `AUTH_FRONTEND_RESET_URL`, `AUTH_FRONTEND_VERIFY_URL`, `AUTH_FRONTEND_INVITE_URL` and
   `AUTH_FRONTEND_SIGNUP_URL` of Auth-Core's environment.
 

@@ -1,6 +1,7 @@
 // The secret scan of the security report (spec 0014, auth-core-security-report): the detectors of the secret guard over every
 // file git tracks or would track, as `git ls-files -co --exclude-standard` lists them. A file git ignores is never opened. A file
-// with a NUL byte in its first 8 KiB is skipped as binary. One line per finding, <path>:<line>: <detector>; never the value.
+// with a NUL byte in its first 8 KiB is skipped as binary, except UTF-16 text (with or without a byte order mark), which is
+// decoded. One line per finding, <path>:<line>: <detector>; never the value.
 //
 // Limits, because the scan runs inside an agent's turn (P3-6): a file over 1 MiB is not read (named on standard error), a
 // path with a folder .git, node_modules, bin or obj is not read, and the scan stops after 20 seconds
@@ -28,15 +29,48 @@ function printable(path) {
   return [...path].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127) ? JSON.stringify(path) : path;
 }
 
-function listFiles() {
-  const result = spawnSync('git', ['ls-files', '-co', '--exclude-standard', '-z'], {
-    encoding: 'buffer', windowsHide: true, maxBuffer: 512 * 1024 * 1024, timeout: 120_000,
-  });
-  if (result.error) {
-    return { error: result.error.code === 'ENOENT' ? 'git is not on the PATH' : `git could not run (${result.error.code ?? result.error.name})` };
+/** A UTF-16 text file starts with a byte order mark or has a NUL in every second byte. Returns the text, or null. */
+function decodeUtf16(data) {
+  const probe = data.subarray(0, BINARY_PROBE);
+  if (probe.length >= 2 && probe[0] === 0xff && probe[1] === 0xfe) return data.subarray(2).toString('utf16le');
+  if (probe.length >= 2 && probe[0] === 0xfe && probe[1] === 0xff) return Buffer.from(data.subarray(2)).swap16().toString('utf16le');
+  const pairs = Math.floor(probe.length / 2);
+  if (pairs < 2) return null;
+  let evenNul = 0;
+  let oddNul = 0;
+  for (let i = 0; i < pairs; i += 1) {
+    if (probe[2 * i] === 0) evenNul += 1;
+    if (probe[2 * i + 1] === 0) oddNul += 1;
   }
-  if (result.status !== 0) return { error: 'not a git work tree' };
-  return { files: result.stdout.toString('utf8').split(NUL).filter((path) => path !== '') };
+  if (oddNul >= pairs * 0.4 && evenNul <= pairs * 0.05) return data.toString('utf16le');
+  if (evenNul >= pairs * 0.4 && oddNul <= pairs * 0.05) return Buffer.from(data).swap16().toString('utf16le');
+  return null;
+}
+
+function git(args) {
+  return spawnSync('git', args, {
+    encoding: 'buffer', windowsHide: true, maxBuffer: 512 * 1024 * 1024, timeout: 120_000, env: { ...process.env, LC_ALL: 'C' },
+  });
+}
+
+function gitCouldNotRun(result) {
+  return { error: result.error.code === 'ENOENT' ? 'git is not on the PATH' : `git could not run (${result.error.code ?? result.error.name})` };
+}
+
+function listFiles() {
+  const inside = git(['rev-parse', '--is-inside-work-tree', '--show-prefix']);
+  if (inside.error) return gitCouldNotRun(inside);
+  if (inside.status !== 0) {
+    // "not a git repository" is the one answer that means no work tree; any other failure (an unsafe directory, a damaged
+    // index) is not that, and says so without git's own text.
+    return { error: /not a git repository/i.test(inside.stderr.toString('utf8')) ? 'not a git work tree' : `git failed (exit ${inside.status})` };
+  }
+  const [answer, prefix = ''] = inside.stdout.toString('utf8').split(/\r?\n/);
+  if (answer.trim() !== 'true') return { error: 'not a git work tree' };
+  const result = git(['ls-files', '-co', '--exclude-standard', '-z']);
+  if (result.error) return gitCouldNotRun(result);
+  if (result.status !== 0) return { error: `git failed (exit ${result.status})` };
+  return { files: result.stdout.toString('utf8').split(NUL).filter((path) => path !== ''), prefix: prefix.trim() };
 }
 
 function main() {
@@ -48,6 +82,9 @@ function main() {
   if (listed.error) {
     stop(`scan-tracked: ${listed.error}; nothing was scanned`);
     return;
+  }
+  if (listed.prefix !== '') {
+    console.error(`scan-tracked: run from the folder ${printable(listed.prefix)}, not the project's root: only that folder was scanned`);
   }
   let scanned = 0;
   let binary = 0;
@@ -70,6 +107,7 @@ function main() {
       const stat = lstatSync(path);
       if (!stat.isFile()) {
         skipped += 1; // a link or a submodule: not opened
+        console.error(`scan-tracked: skipped (link or submodule): ${printable(path)}`);
         continue;
       }
       if (stat.size > MAX_BYTES) {
@@ -78,16 +116,21 @@ function main() {
         continue;
       }
       data = readFileSync(path);
-    } catch {
-      skipped += 1; // deleted from the folder, or unreadable
+    } catch (error) {
+      skipped += 1; // deleted from the folder (nothing to name), or unreadable
+      if (error?.code !== 'ENOENT') console.error(`scan-tracked: skipped (unreadable): ${printable(path)}`);
       continue;
     }
+    let text = null;
     if (data.subarray(0, BINARY_PROBE).includes(0)) {
-      binary += 1;
-      continue;
+      text = decodeUtf16(data);
+      if (text === null) {
+        binary += 1;
+        continue;
+      }
     }
     scanned += 1;
-    for (const finding of findSecrets(data.toString('utf8'), path)) {
+    for (const finding of findSecrets(text ?? data.toString('utf8'), path)) {
       findings += 1;
       console.log(`${printable(path)}:${finding.line}: ${finding.detector}`);
     }
