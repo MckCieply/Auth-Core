@@ -2,8 +2,11 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Auth.IntegrationTests.Infrastructure;
+using Auth.Server.Agents;
+using Auth.Server.Audit;
 using Auth.Server.Sessions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using OpenIddict.Abstractions;
 using OpenIddict.EntityFrameworkCore.Models;
 
@@ -90,6 +93,42 @@ public sealed class AgentRefreshTests(PostgresFixture postgres, KeyMaterialFixtu
         Assert.Equal(await unknown.Content.ReadAsStringAsync(TestContext.Current.CancellationToken),
             await agent.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(unknown.Headers.Contains("Set-Cookie"), agent.Headers.Contains("Set-Cookie"));
+    }
+
+    // Review of Task 6, Minor 1 (carried here by ruling T6-carry): guards 2 and 3 read one signal, the application id on the stored token. (/auth/me with
+    // an agent token needs no test of its own: a real agent token carries no confirmation, so only the re-owned token of AgentCookieGuardTests can show guard 2.)
+    // These two use the refresh token of a real code exchange, so a token endpoint that stopped giving its tokens an application would fail them.
+    [Fact]
+    public async Task The_stored_row_of_an_agents_refresh_token_names_its_client()
+    {
+        var (company, _, session) = await PersonAsync();
+        var tokens = await TokensAsync(await CodeAsync(session, company));
+
+        using var scope = Factory.Services.CreateScope();
+        var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictTokenManager>();
+        var stored = await manager.FindByReferenceIdAsync(tokens.RefreshToken, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(stored);
+        Assert.True(await AgentClaims.IsAgentTokenAsync(manager, stored, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task A_logout_with_an_agents_refresh_token_is_the_unknown_cookie_answer_and_ends_no_grant()
+    {
+        var (company, _, session) = await PersonAsync();
+        var tokens = await TokensAsync(await CodeAsync(session, company));
+        var logoutsBefore = await InDbAsync(db => db.AuditEvents.CountAsync(e => e.Kind == AuditKinds.Logout, TestContext.Current.CancellationToken));
+
+        using var agent = await SessionApi.Logout(Client, tokens.RefreshToken);
+        using var unknown = await SessionApi.Logout(Client, "unknown-refresh-token");
+
+        Assert.Equal(unknown.StatusCode, agent.StatusCode);
+        Assert.Equal(await unknown.Content.ReadAsStringAsync(TestContext.Current.CancellationToken),
+            await agent.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(unknown.Headers.GetValues("Set-Cookie"), agent.Headers.GetValues("Set-Cookie"));
+        Assert.Equal(unknown.Headers.CacheControl?.ToString(), agent.Headers.CacheControl?.ToString());
+        Assert.True(await IsLiveAsync(tokens.GrantId));
+        Assert.Equal(logoutsBefore, await InDbAsync(db => db.AuditEvents.CountAsync(e => e.Kind == AuditKinds.Logout, TestContext.Current.CancellationToken)));
     }
 
     private async Task<HttpResponseMessage> SendWithCookieAsync(string path, string refreshToken, Guid company)

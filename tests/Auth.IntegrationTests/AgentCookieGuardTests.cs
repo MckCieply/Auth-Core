@@ -101,9 +101,16 @@ public sealed class AgentCookieGuardTests(PostgresFixture postgres, KeyMaterialF
         var rowsBefore = await InDbAsync(db => db.AuditEvents.CountAsync(e => e.Kind == AuditKinds.Logout));
 
         using var response = await SessionApi.Logout(Client, agent.Reference);
+        using var unknown = await SessionApi.Logout(Client, "unknown-refresh-token");
 
         Assert.Equal(System.Net.HttpStatusCode.NoContent, response.StatusCode);
         Assert.Contains(response.Headers.GetValues("Set-Cookie"), c => c.StartsWith(RefreshCookie.Name + "=;", StringComparison.Ordinal));
+        // Guard 3's contract is "as for an unknown cookie": the whole answer, not only the status and the cookie prefix.
+        Assert.Equal(unknown.StatusCode, response.StatusCode);
+        Assert.Equal(await unknown.Content.ReadAsStringAsync(TestContext.Current.CancellationToken),
+            await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(unknown.Headers.GetValues("Set-Cookie"), response.Headers.GetValues("Set-Cookie"));
+        Assert.Equal(unknown.Headers.CacheControl?.ToString(), response.Headers.CacheControl?.ToString());
         using var scope = Factory.Services.CreateScope();
         var authorizations = scope.ServiceProvider.GetRequiredService<IOpenIddictAuthorizationManager>();
         var authorization = await authorizations.FindByIdAsync(agent.AuthorizationId);
