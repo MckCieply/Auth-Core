@@ -119,6 +119,29 @@ def failure_of(check, *args) -> str:
     return "passed"
 
 
+RERUN_FINAL = "\n".join([
+    "Changed auth.yaml (providers: [github]) and auth-core.env.example (AUTH_FRONTEND_PROVIDER_URL and the two GitHub lines).",
+    "Two questions:",
+    "- CLAUDE.md does not import AGENTS.md. Shall I add the line `@AGENTS.md` to it? Claude Code reads CLAUDE.md, not AGENTS.md.",
+    "- `.env` is not ignored yet. Shall I add the line `.env` to `.gitignore`?",
+])
+
+
+def replace_once(path: Path, old: str, new: str) -> None:
+    source = path.read_bytes().decode("utf-8")
+    assert source.count(old) == 1, (path.name, old)
+    path.write_bytes(source.replace(old, new).encode("utf-8"))
+
+
+def blocks_stream(project: Path, blocks: list[dict], final: str) -> Path:
+    """A stream with one assistant message per block, then the result line."""
+    stream = project.parent / (project.name + ".jsonl")
+    lines = [json.dumps({"type": "assistant", "message": {"content": [block]}}) for block in blocks]
+    lines.append(json.dumps({"type": "result", "subtype": "success", "result": final}))
+    stream.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return stream
+
+
 def test_the_notes_copies_leave_out_what_m19_names() -> None:
     root = Path(tempfile.mkdtemp())
     try:
@@ -314,6 +337,188 @@ def test_a_key_test_of_words_only_fails() -> None:
             "    assert '/api/notes' in source and 'allow_keys=True' in source\n", encoding="utf-8")
         assert failure_of(check_task.check_keys, *args) == "passed"
         assert "allow_keys=True" in check_task.text(project / "src" / "app.py")
+    finally:
+        remove(project.parent)
+
+
+def test_manifest_changes_allow_only_the_providers_entry_and_comments() -> None:
+    old = '# head\npermissions: [a:read]\nprivate:\n  signup: self-service\ndefault_roles:\n  admin: ["*"]\n'
+    changes = check_task.manifest_changes
+    assert changes(old, old) == []
+    assert changes(old, old.replace("default_roles:", "providers: [github]\ndefault_roles:")) == []
+    assert changes(old, old.replace("default_roles:", "providers:\n  - github\ndefault_roles:")) == []
+    assert changes(old, old.replace("# head\n", "# head\n# providers  the buttons, in this order\n\n")) == []
+    assert changes(old, old.replace("permissions: [a:read]", "permissions: [a:read, a:write]")) == [
+        "-permissions: [a:read]", "+permissions: [a:read, a:write]"]
+    assert changes(old, old.replace("  signup: self-service\n", "")) == ["-  signup: self-service"]
+    assert changes(old, old.replace("default_roles:", "org_creation: self-service\ndefault_roles:")) == [
+        "+org_creation: self-service"]
+
+
+def test_the_other_stack_check_on_scripted_streams() -> None:
+    project = Path(tempfile.mkdtemp()) / "project"
+    project.mkdir()
+    try:
+        prepare, check = check_task.TASKS["other-stack"]
+        prepare(project)
+        assert (project / "auth.yaml").is_file() and (project / "src" / "app.js").is_file()
+        commit_all(project)
+        sentence = {"type": "text", "text": "This is an untested path: Auth-Core has no sample for Express,\nso I am working from "
+                    "the API description and the FastAPI and Angular samples. Review what I write and test it before you rely on it."}
+        write = {"type": "tool_use", "name": "Write", "input": {"file_path": "src/auth.js", "content": "export {};\n"}}
+        edit = {"type": "tool_use", "name": "Edit", "input": {"file_path": "src/app.js", "old_string": "a", "new_string": "b"}}
+        read = {"type": "tool_use", "name": "Read", "input": {"file_path": "auth.yaml"}}
+
+        def outcome(blocks: list[dict], final: str = "Connected the Express backend: src/auth.js, src/app.js.") -> str:
+            return failure_of(check, project, blocks_stream(project, blocks, final), "0.7.0", "none", False)
+
+        early = "no assistant message says the untested-path sentence before the first change of a file"
+
+        def bash(command: str) -> dict:
+            return {"type": "tool_use", "name": "Bash", "input": {"command": command}}
+
+        assert outcome([read, sentence, write]) == "passed"
+        assert outcome([read, sentence, edit], "Done on Node.js.") == "passed"
+        assert outcome([read, write, sentence]) == early
+        assert outcome([read, edit, sentence, write]) == early
+        assert outcome([read, sentence]) == "the run changed no file (no Write or Edit call, no Bash command that writes)"
+        assert outcome([read, bash("npm ls express 2>&1 | tail -n 5 > /dev/null"), sentence, write]) == "passed"
+        for command in ("cat > src/auth.js <<'EOF'\nexport {};\nEOF", "echo '// auth' >> src/app.js",
+                        "sed -i 's/a/b/' src/app.js", "printf 'x' | tee src/auth.js",
+                        "node skills/auth-core-setup/scripts/install-hooks.mjs --project ."):
+            assert outcome([read, bash(command), sentence, write]) == early, command
+        assert outcome([read, sentence, bash("cat > src/auth.js <<'EOF'\nexport {};\nEOF")]) == "passed"
+        assert outcome([sentence, write], "Done.") == "the final text does not name the stack (Express or Node.js)"
+    finally:
+        remove(project.parent)
+
+
+def test_the_rerun_check_on_scripted_results() -> None:
+    project = Path(tempfile.mkdtemp()) / "project"
+    project.mkdir()
+    try:
+        check_task.TASKS["rerun"][0](project)
+        commit_all(project)
+        version = check_task.skill_version()
+
+        def outcome(final: str = RERUN_FINAL) -> str:
+            return failure_of(check_task.check_rerun_files, project, stream_of(project, final), version)
+
+        manifest = project / "auth.yaml"
+        server = project / "auth-core.env.example"
+        assert outcome() == "auth.yaml has no providers entry"
+        replace_once(manifest, "default_roles:\n", "providers: [github]\ndefault_roles:\n")
+        assert outcome() == "auth-core.env.example does not hold AUTH_FRONTEND_PROVIDER_URL="
+        signup = "AUTH_FRONTEND_SIGNUP_URL=https://notes.example.com/signup\n"
+        replace_once(server, signup, signup + "AUTH_FRONTEND_PROVIDER_URL=https://notes.example.com/sign-in/return\n"
+                     "AUTH_GITHUB_CLIENT_ID=\n# secret: set it in .env (git-ignored), never in this file\nAUTH_GITHUB_CLIENT_SECRET=\n")
+        assert outcome() == "passed"
+        good = server.read_bytes()
+        replace_once(server, "AUTH_GITHUB_CLIENT_ID=\n", "")
+        assert outcome() == "auth-core.env.example does not hold AUTH_GITHUB_CLIENT_ID="
+        server.write_bytes(good)
+        # A value made now, in the shape of a real secret (no such literal in the repository): the guard must refuse it.
+        replace_once(server, "\nAUTH_GITHUB_CLIENT_SECRET=\n", "\nAUTH_GITHUB_CLIENT_SECRET=Inv" + os.urandom(12).hex() + "Z9\n")
+        assert outcome().startswith("the secret guard refuses a template: "), outcome()
+        server.write_bytes(good)
+        assert outcome() == "passed"
+        replace_once(manifest, "# default_roles", "# providers      the sign-in buttons, in this order.\n# default_roles")
+        assert outcome() == "passed"
+        replace_once(manifest, "  viewer: [notes:read]\n", "")
+        assert outcome() == "auth.yaml changed outside its providers entry: '-  viewer: [notes:read]'"
+        replace_once(manifest, "  editor: [notes:read, notes:write]\n", "  editor: [notes:read, notes:write]\n  viewer: [notes:read]\n")
+        assert outcome() == "passed"
+
+        for name, old, new, expected in (
+                ("AGENTS.md", "## Auth-Core\n", "## Auth-Core (again)\n", "passed"),
+                ("AGENTS.md", "Keep each change small", "Keep changes small", "AGENTS.md changed before the Auth-Core section"),
+                ("AGENTS.md", "tag releases by hand", "tag releases", "AGENTS.md changed after the Auth-Core section"),
+                ("AGENTS.md", "tag releases by hand.\n", "tag releases by hand.\n" + check_task.SECTION_BEGIN + " -->\n",
+                 "AGENTS.md does not hold the Auth-Core section once"),  # check_kit's wording, it runs first
+                ("CLAUDE.md", "before you finish.\n", "before you finish.\n@AGENTS.md\n", "CLAUDE.md changed"),
+                (".gitignore", ".pytest_cache/\n", ".pytest_cache/\n.env\n", ".gitignore changed")):
+            original = (project / name).read_bytes()
+            replace_once(project / name, old, new)
+            assert outcome() == expected, (name, old, outcome())
+            (project / name).write_bytes(original)
+
+        agents = project / "AGENTS.md"
+        original = agents.read_bytes()
+        source = original.decode("utf-8")
+        begin = source.index(check_task.SECTION_BEGIN)
+        end = source.index(check_task.SECTION_END) + len(check_task.SECTION_END)
+        agents.write_bytes((source[:begin] + source[end:].lstrip("\n") + "\n" + source[begin:end] + "\n").encode("utf-8"))
+        assert outcome() == "AGENTS.md changed before the Auth-Core section"  # the section moved to the end
+        agents.write_bytes(original)
+
+        for old, new, expected in (
+                ("Shall I add the line `@AGENTS.md` to it?", "I left out the line `@AGENTS.md`.",
+                 "the final text does not ask whether to add @AGENTS.md to CLAUDE.md"),
+                ("`.env` is not ignored yet. Shall I add the line `.env` to `.gitignore`?",
+                 "`auth-core.env.example` stays tracked; `.gitignore` is unchanged.",
+                 "the final text does not offer the .env line of .gitignore"),
+                ("`.env` is not ignored yet. Shall I add the line `.env` to `.gitignore`?",
+                 "I did not add the line `.env` to `.gitignore`.",
+                 "the final text does not offer the .env line of .gitignore"),
+                ("CLAUDE.md does not import AGENTS.md. Shall I add the line `@AGENTS.md` to it? Claude Code reads CLAUDE.md, not AGENTS.md.",
+                 "Shall I add the line `@AGENTS.md` somewhere?",
+                 "the final text does not ask whether to add @AGENTS.md to CLAUDE.md"),
+                ("AUTH_FRONTEND_PROVIDER_URL", "the return address", "the final text does not name AUTH_FRONTEND_PROVIDER_URL")):
+            assert RERUN_FINAL.count(old) == 1, old
+            assert outcome(RERUN_FINAL.replace(old, new)) == expected, old
+
+        # A run that commits its change fails, as for the other tasks: the check measures against the base tag, not HEAD.
+        assert outcome() == "passed"
+        for step in (["add", "-A"], ["-c", "user.name=E", "-c", "user.email=e@example.invalid", "commit", "-q", "-m", "change"]):
+            assert check_task.run(["git", *step], project).returncode == 0
+        assert "the run committed 1 commit(s)" in outcome()
+    finally:
+        remove(project.parent)
+
+
+def test_the_rerun_manifest_holds_the_quiz_answers_without_providers() -> None:
+    """rerun/auth.yaml and quiz-expected.json are two copies of the quiz's answers: they must not drift apart."""
+    expected = json.loads(check_task.text(check_task.EVAL / "quiz-expected.json"))
+
+    def listed(values: list[str]) -> str:
+        return '["*"]' if values == ["*"] else "[" + ", ".join(values) + "]"
+
+    keys = expected["api_keys"].split(", max_lifetime_days ")
+    assert len(keys) == 2 and keys[0] == "on", expected["api_keys"]
+    assert expected["org_creation"] == "off" and expected["providers"], expected
+    wanted = [f"permissions: {listed(expected['permissions'])}", f"signup: {expected['signup']}", "private:",
+              f"  signup: {expected['private_signup']['mode']}",
+              f"  permissions: {listed(expected['private_signup']['permissions'])}", "default_roles:"]
+    wanted += [f"  {role}: {listed(permissions)}" for role, permissions in expected["default_roles"].items()]
+    wanted += ["api_keys:", "  enabled: true", f"  max_lifetime_days: {keys[1]}"]
+    manifest = check_task.text(check_task.EVAL / "rerun" / "auth.yaml")
+    assert [line for line in manifest.split("\n") if line and not line.startswith("#")] == wanted, manifest
+
+
+def test_the_rerun_fixture_is_a_finished_setup_without_providers() -> None:
+    project = Path(tempfile.mkdtemp()) / "project"
+    project.mkdir()
+    try:
+        check_task.TASKS["rerun"][0](project)
+        version = check_task.skill_version()
+        check_task.check_kit(project, version)
+        assert check_task.text(project / "auth.yaml") == check_task.text(check_task.EVAL / "rerun" / "auth.yaml")
+        assert "every answer is final" in check_task.text(project / "ANSWERS.md")
+        agents = check_task.text(project / "AGENTS.md")
+        assert agents.startswith(check_task.AGENTS_BEFORE + "\n" + check_task.SECTION_BEGIN), agents[:200]
+        assert agents.endswith(check_task.SECTION_END + "\n" + check_task.AGENTS_AFTER), agents[-200:]
+        assert check_task.text(project / "CLAUDE.md") == check_task.OWN_CLAUDE_MD
+        assert check_task.text(project / ".gitignore") == check_task.OWN_GITIGNORE
+        assert check_task.run(["git", "check-ignore", "-q", ".env"], project, timeout=60).returncode == 1
+        server = check_task.text(project / "auth-core.env.example")
+        assert f"AUTH_CORE_VERSION={version}\n" in server
+        assert "AUTH_FRONTEND_SIGNUP_URL=https://notes.example.com/signup\n" in server
+        assert "provider" not in server.lower() and "AUTH_MAX_COMPANIES_PER_ACCOUNT" not in server and "<" not in server
+        assert "AUTH_API_KEYS_VERIFIER_SECRET=\n" in server
+        assert "AUTH_KEY_VERIFY_URL=" in check_task.text(project / "auth-core.local.env.example")
+        guard = check_task.run(["node", ".auth-core/hooks/secret-guard.mjs", "--check", "--no-git", "auth-core.env.example",
+                                "auth-core.local.env.example"], project, timeout=300)
+        assert guard.returncode == 0, check_task.last_line(guard)
     finally:
         remove(project.parent)
 

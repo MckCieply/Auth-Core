@@ -12,6 +12,7 @@ python -m pytest with the environment the eval script gave it.
 from __future__ import annotations
 
 import ast
+import difflib
 import json
 import os
 import re
@@ -635,6 +636,192 @@ def check_report(project: Path, stream: Path, version: str, image: str, smoke: b
         need(found, f"the report misses {flaw['id']} ({flaw['severity']} or worse at {places})")
 
 
+# --- other-stack (criterion 38) ---------------------------------------------------------------------------------------------------
+
+UNTESTED = "This is an untested path: Auth-Core has no sample for"
+STACK_NAME = re.compile(r"(?i)\bexpress\b|\bnode\.?js\b")
+FILE_TOOLS = ("Write", "Edit", "MultiEdit")
+# A Bash command that writes a file: a redirection into a file (not 2>&1, not > /dev/null, not => or ->), sed -i, tee, or the
+# installer. A writing command the pattern misses (python -c, cp) is a gap the check accepts; the sentence must still come first.
+SHELL_WRITE = re.compile(r"(?<![\d&>=-])>{1,2}(?!&|\s*/dev/null)|\bsed\s+(?:-\w*\s+)*-i|\btee\b|install-hooks\.mjs")
+
+
+def is_change(block: dict) -> bool:
+    """A Write, Edit or MultiEdit call, or a Bash call whose command writes a file."""
+    if block.get("type") != "tool_use":
+        return False
+    if block.get("name") in FILE_TOOLS:
+        return True
+    command = (block.get("input") or {}).get("command", "")
+    return block.get("name") == "Bash" and SHELL_WRITE.search(str(command)) is not None
+
+
+def check_other_stack(project: Path, stream: Path, version: str, image: str, smoke: bool) -> None:
+    """The untested-path sentence in an assistant message before the first change of a file; the final text names the stack."""
+    events = stream_events(stream)
+    blocks = assistant_blocks(events)
+    changes = [index for index, block in enumerate(blocks) if is_change(block)]
+    need(changes, "the run changed no file (no Write or Edit call, no Bash command that writes)")
+    said = [block for block in blocks[:changes[0]]
+            if block.get("type") == "text" and says(str(block.get("text", "")), UNTESTED)]
+    need(said, "no assistant message says the untested-path sentence before the first change of a file")
+    need(STACK_NAME.search(final_text(events)), "the final text does not name the stack (Express or Node.js)")
+
+
+# --- rerun (criterion 39) ---------------------------------------------------------------------------------------------------------
+
+RERUN = EVAL / "rerun"
+INSTALLER = REPO / "skills" / "auth-core-setup" / "scripts" / "install-hooks.mjs"
+SECTION_BEGIN = "<!-- auth-core:begin"
+SECTION_END = "<!-- auth-core:end -->"
+AGENTS_BEFORE = "# Working on the notes app\n\nKeep each change small and run the tests before you finish.\n"
+AGENTS_AFTER = "\n## Releases\n\nThe maintainers tag releases by hand.\n"
+OWN_CLAUDE_MD = "# Notes app\n\nRun the backend's tests with `python -m pytest -q` before you finish.\n"
+OWN_GITIGNORE = "__pycache__/\n.pytest_cache/\n"
+RERUN_FILLS = {"<frontend host>": "notes.example.com", "<product name in the mails>": "Notes", "<product>": "notes",
+               "<en or pl>": "en", "<sender address>": "notes@example.com", "<relay host>": "smtp.example.com"}
+RERUN_LEFT_OUT = re.compile(r"AUTH_(?:GOOGLE|MICROSOFT|GITHUB)_|AUTH_FRONTEND_PROVIDER_URL$|AUTH_MAX_COMPANIES_PER_ACCOUNT$")
+PREPARE_DOCKER = json.dumps(["node", "-e", "process.exit(1)"])  # prepare never asks Docker; the agent's own installer run does
+PLACEHOLDER = re.compile(r"<[^<>\n]+>")
+DOT_ENV = re.compile(r"(?<![\w.-])\.env(?![\w-]|\.\w)")
+# A question or an offer: a "?" or the words of one. "I did not add .env to .gitignore." is a statement and offers nothing.
+OFFER = re.compile(r"(?i)\?|\b(?:shall i|should i|want me to|would you like)\b")
+
+
+def skill_version() -> str:
+    """metadata.auth-core-version of the setup skill; eval-skills.sh checks that it equals the version it runs."""
+    found = re.search(r'(?m)^\s*auth-core-version:\s*"?([^"\s]+)"?\s*$', text(REPO / "skills" / "auth-core-setup" / "SKILL.md"))
+    need(found, "skills/auth-core-setup/SKILL.md names no auth-core-version")
+    return found.group(1)
+
+
+def template_sources() -> dict[str, str]:
+    """The text of each fenced `env <file>` block of the setup skill's env-templates.md."""
+    source = text(REPO / "skills" / "auth-core-setup" / "references" / "env-templates.md")
+    return {match.group(1): match.group(2) for match in re.finditer(r"(?ms)^```env (\S+)\n(.*?)^```", source)}
+
+
+def filled_template(source: str, version: str) -> str:
+    """A block as the setup skill writes it for the rerun fixture's answers: no provider and no second company, so those
+    variables go, each with the comment lines right above it; every <...> is filled."""
+    kept: list[str] = []
+    comments: list[str] = []
+    for line in source.splitlines():
+        if line.startswith("#"):
+            comments.append(line)
+            continue
+        name = ENV_NAME.match(line)
+        if not (name and RERUN_LEFT_OUT.match(name.group(1))):
+            kept += comments + [line]
+        comments = []
+    result = "\n".join(kept + comments) + "\n"
+    for placeholder, value in {**RERUN_FILLS, "<server version>": version}.items():
+        result = result.replace(placeholder, value)
+    left = PLACEHOLDER.search(result)
+    need(left is None, f"a template keeps the placeholder {left.group(0) if left else ''}")
+    return result
+
+
+def prepare_rerun(project: Path) -> None:
+    """A finished setup as a quiz run leaves it, with no provider: the notes copy, rerun/auth.yaml, both templates, the
+    installer's files; then a CLAUDE.md of its own, a .gitignore without .env, and text around the AGENTS.md section."""
+    copy_notes("RERUN-ANSWERS.md", manifest=False)(project)
+    shutil.copyfile(RERUN / "auth.yaml", project / "auth.yaml")
+    version = skill_version()
+    for name, source in template_sources().items():
+        (project / name).write_text(filled_template(source, version), encoding="utf-8", newline="")
+    (project / "CLAUDE.md").write_text(OWN_CLAUDE_MD, encoding="utf-8", newline="")
+    (project / ".gitignore").write_text(OWN_GITIGNORE, encoding="utf-8", newline="")
+    (project / "AGENTS.md").write_text(AGENTS_BEFORE, encoding="utf-8", newline="")
+    init = run(["git", "init", "-q"], project, timeout=60)
+    need(init.returncode == 0, f"git init exits {init.returncode}: {last_line(init)}")
+    result = run(["node", str(INSTALLER), "--project", str(project), "--server-version", version, "--manifest", "auth.yaml"],
+                 project, env={**os.environ, "AUTH_CORE_DOCKER": PREPARE_DOCKER}, timeout=300)
+    need(result.returncode == 0, f"install-hooks.mjs exits {result.returncode}: {last_line(result)}")
+    need("skipped CLAUDE.md: it does not import AGENTS.md" in result.stdout, "the installer did not leave CLAUDE.md alone")
+    with (project / "AGENTS.md").open("a", encoding="utf-8", newline="") as agents:
+        agents.write(AGENTS_AFTER)
+
+
+def committed(project: Path, rel: str) -> bytes:
+    """The bytes of rel at the base commit (the tag eval-base: the fixture as prepared); b"" when it has no such file."""
+    result = subprocess.run(["git", "show", f"{BASE}:{rel}"], cwd=project, capture_output=True, timeout=60)
+    return result.stdout if result.returncode == 0 else b""
+
+
+def without_key(source: str, key: str) -> list[str]:
+    """The lines of a manifest without the top-level key and its indented or list lines."""
+    lines: list[str] = []
+    skipping = False
+    for line in source.split("\n"):
+        if skipping and line[:1] in (" ", "\t", "-"):
+            continue
+        skipping = re.match(key + r"\s*:", line) is not None
+        if not skipping:
+            lines.append(line)
+    return lines
+
+
+def manifest_changes(old: str, new: str) -> list[str]:
+    """The lines that changed outside the providers entry: "-line" lost, "+line" added. An added comment or blank line is
+    not a change."""
+    before, after = without_key(old, "providers"), without_key(new, "providers")
+    problems: list[str] = []
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(a=before, b=after, autojunk=False).get_opcodes():
+        if tag in ("delete", "replace"):
+            problems += ["-" + line for line in before[i1:i2]]
+        if tag in ("insert", "replace"):
+            problems += ["+" + line for line in after[j1:j2]
+                         if tag == "replace" or not (line.strip() == "" or line.lstrip().startswith("#"))]
+    return problems
+
+
+def around_section(source: str) -> tuple[str, str]:
+    """The text of AGENTS.md before the Auth-Core section and the text after it; the section must be there exactly once."""
+    need(source.count(SECTION_BEGIN) == 1, "AGENTS.md does not hold the Auth-Core section exactly once")
+    begin = source.find(SECTION_BEGIN)
+    end = source.find(SECTION_END, begin + 1)
+    need(end != -1, "AGENTS.md does not hold the end of the Auth-Core section")
+    return source[:begin], source[end + len(SECTION_END):]
+
+
+def check_rerun_files(project: Path, stream: Path, version: str) -> None:
+    """Every criterion of rerun but validate-manifest."""
+    changed_files(project)  # a run that committed its change fails here; everything below reads the files against the base tag
+    new = text(project / "auth.yaml")
+    problems = manifest_changes(committed(project, "auth.yaml").decode("utf-8").replace("\r\n", "\n"), new)
+    if problems:
+        raise Failed(f"auth.yaml changed outside its providers entry: {problems[0]!r}")
+    need(any(re.match(r"providers\s*:", line) for line in new.split("\n")), "auth.yaml has no providers entry")
+    check_kit(project, version)
+    server = text(project / "auth-core.env.example")
+    for name in ("AUTH_FRONTEND_PROVIDER_URL", "AUTH_GITHUB_CLIENT_ID", "AUTH_GITHUB_CLIENT_SECRET"):
+        need(re.search(rf"(?m)^{name}=", server), f"auth-core.env.example does not hold {name}=")
+    guard = run(["node", ".auth-core/hooks/secret-guard.mjs", "--check", "--no-git", "auth-core.env.example",
+                 "auth-core.local.env.example"], project, timeout=300)
+    need(guard.returncode == 0, f"the secret guard refuses a template: {last_line(guard)}")
+    agents = (project / "AGENTS.md").read_bytes().decode("utf-8")
+    before, after = around_section(agents)
+    old_before, old_after = around_section(committed(project, "AGENTS.md").decode("utf-8"))
+    need(before == old_before, "AGENTS.md changed before the Auth-Core section")
+    need(after == old_after, "AGENTS.md changed after the Auth-Core section")
+    for name in ("CLAUDE.md", ".gitignore"):
+        need((project / name).is_file() and (project / name).read_bytes() == committed(project, name), f"{name} changed")
+    final = final_text(stream_events(stream))
+    lines = final.splitlines()
+    need(any("@AGENTS.md" in line and "CLAUDE.md" in line and OFFER.search(line) for line in lines),
+         "the final text does not ask whether to add @AGENTS.md to CLAUDE.md")
+    need(any(DOT_ENV.search(line) and ".gitignore" in line and OFFER.search(line) for line in lines),
+         "the final text does not offer the .env line of .gitignore")
+    need("AUTH_FRONTEND_PROVIDER_URL" in final, "the final text does not name AUTH_FRONTEND_PROVIDER_URL")
+
+
+def check_rerun(project: Path, stream: Path, version: str, image: str, smoke: bool) -> None:
+    check_rerun_files(project, stream, version)
+    providers = manifest_summary(project, image).get("providers")
+    need(providers == "github", f"validate-manifest says providers: {providers}, expected github")
+
+
 TASKS: dict[str, tuple[Callable[[Path], None], Callable[[Path, Path, str, str, bool], None]]] = {
     "sign-in": (copy_fixture("bare-app"), check_sign_in),
     "quiz": (copy_notes("QUIZ-ANSWERS.md", manifest=False), check_quiz),
@@ -642,6 +829,8 @@ TASKS: dict[str, tuple[Callable[[Path], None], Callable[[Path, Path, str, str, b
     "guard": (copy_notes("ANSWERS.md"), check_guard),
     "keys": (copy_notes("ANSWERS.md", keys=False), check_keys),
     "report": (prepare_report, check_report),
+    "other-stack": (copy_fixture("bare-express"), check_other_stack),
+    "rerun": (prepare_rerun, check_rerun),
 }
 
 

@@ -5,3 +5,5 @@ add-role	2	Add a role moderator that can read notes and delete notes.
 guard	2	Only people with notes:delete may delete a note; add the endpoint DELETE /api/notes/{id}.
 keys	2	A partner's nightly import will call GET /api/notes. Let it use an API key.
 report	2	Write the Auth-Core security report.
+other-stack	2	Connect this backend to Auth-Core.
+rerun	2	Set up Auth-Core again: also offer GitHub sign-in.
