@@ -100,7 +100,7 @@ would act on Cursor's payload, and the spec's input table and `hook-io.mjs` chan
    node -e '
      const [file, tool, version, project, home, user, host] = process.argv.slice(1);
      const date = new Date().toISOString().slice(0, 10);
-     require("node:fs").writeFileSync(file, JSON.stringify({ tool, version, date, project, homes: [home], names: [user, host] }, null, 2));
+     require("fs").writeFileSync(file, JSON.stringify({ tool, version, date, project, homes: [home], names: [user, host] }, null, 2));
    ' "$R/recordings/CONTEXT.json" <tool> "<the tool's version>" "$(cygpath -m "$R/project" 2>/dev/null || echo "$R/project")" \
      "$(cygpath -m "$HOME" 2>/dev/null || echo "$HOME")" "$(id -un)" "$(hostname)"
    ```
