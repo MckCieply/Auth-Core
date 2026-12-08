@@ -363,3 +363,25 @@ test('a name that starts with a colon is not read as pathspec magic (T3-M10)', a
   assert.equal(await isIgnored(p.root, '.env'), true);
   assert.equal(await isIgnored(p.root, ':(top).env'), false);
 });
+
+test('apply_patch is read like Codex reads it: indented headers, End of File, and lines the grammar does not allow (S3)', async () => {
+  const p = await project();
+  const secret = `A_PASSWORD=${secretShaped('password')}`;
+  const patch = (body) => ({ cwd: p.root, tool_name: 'apply_patch', tool_input: { command: `*** Begin Patch\n${body}*** End Patch\n` } });
+  const run = (body) => guard(p, patch(body), { tool: 'codex' });
+  // (a) an indented header starts a new file: the secret under it is checked against b.ini, not the ignored first file.
+  p.write('.gitignore', '.env\n');
+  const indented = denial(await run(`*** Add File: .env\n+X=1\n  *** Add File: b.ini\n+${secret}\n`));
+  assert.match(indented, /b\.ini is tracked/);
+  // (b) a chunk after "*** End of File" still belongs to the same Update File.
+  const afterEnd = denial(await run(`*** Update File: a.ini\n@@\n-x\n+y\n*** End of File\n@@\n-z\n+${secret}\n`));
+  assert.match(afterEnd, /a\.ini is tracked/);
+  // (c) a line the grammar does not allow is refused, never guessed.
+  for (const body of [`*** Add File: a.ini\n+x=1\nhello\n+${secret}\n`, `*** Add File: a.ini\n+x=1\n*** Frobnicate: a\n+${secret}\n`,
+    `*** Update File: a.ini\n?odd\n+${secret}\n`, '*** Add File: .env\n+X=1\n*** End Patch\n+later\n*** Add File: a.ini\n']) {
+    assert.match(denial(await run(body)), /^Auth-Core secret guard: not written\. The patch holds /, JSON.stringify(body));
+  }
+  // harmless, well-formed patches still pass: context, deletions, End of File, a Delete File, a blank line in an Update File.
+  allowed(await run('*** Add File: n.txt\n+hello\n+changeme\n*** Update File: m.txt\n@@ a\n ctx\n-old\n+new\n\n*** End of File\n*** Delete File: o.txt\n'));
+  allowed(await run(`*** Add File: .env\n+${secret}\n`));
+});

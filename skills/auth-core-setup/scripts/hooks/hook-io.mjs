@@ -24,30 +24,67 @@ function claudeTargets(toolName, input) {
   return [];
 }
 
-/** Codex's apply_patch: the added lines under each "*** Add File:", "*** Update File:" and "*** Move to:" header. */
+/**
+ * Codex's apply_patch: the added lines under each "*** Add File:", "*** Update File:" and "*** Move to:" header. Headers are
+ * matched on the trimmed line, as Codex does, and an "*** End of File" keeps the current file. The grammar is strict: a line
+ * it does not allow (in an Add File a line not starting with "+", in an Update File a line not starting with " ", "+", "-" or
+ * "@@", an unknown "***" line) makes `refuse` a short fixed reason and the guard refuses the patch, never guessing (S3).
+ */
 export function patchTargets(patch) {
   const targets = [];
+  const lines = patch.split(/\r?\n/);
+  while (lines.length > 0 && lines[lines.length - 1].trim() === '') lines.pop();
   let current = null;
-  for (const line of patch.split(/\r?\n/)) {
-    const header = /^\*\*\* (Add File|Update File|Move to|Delete File): (.+)$/.exec(line);
-    if (header !== null) {
-      if (header[1] === 'Move to' && current !== null) { current.path = header[2].trim(); continue; }
-      current = header[1] === 'Delete File' ? null : { path: header[2].trim(), added: [] };
-      if (current !== null) targets.push(current);
-    } else if (line.startsWith('*** ')) {
-      current = null;
-    } else if (current !== null && line.startsWith('+')) {
-      current.added.push(line.slice(1));
+  let kind = null;
+  let refuse = null;
+  let begun = false;
+  let ended = false;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (ended) refuse ??= 'text after *** End Patch';
+    if (trimmed.startsWith('***')) {
+      const header = /^\*\*\* (Add File|Update File|Move to|Delete File): (.+)$/.exec(trimmed);
+      if (header !== null) {
+        if (header[1] === 'Move to') {
+          if (current === null || kind !== 'Update File') { refuse ??= 'a Move to without an Update File'; continue; }
+          current.path = header[2].trim();
+          continue;
+        }
+        kind = header[1];
+        current = kind === 'Delete File' ? null : { path: header[2].trim(), added: [] };
+        if (current !== null) targets.push(current);
+      } else if (trimmed === '*** End of File' && kind === 'Update File') {
+        continue;
+      } else if (trimmed === '*** Begin Patch' || trimmed === '*** End Patch') {
+        if (trimmed === '*** Begin Patch') {
+          if (begun) refuse ??= 'a second *** Begin Patch';
+          begun = true;
+        } else {
+          ended = true;
+        }
+        current = null;
+        kind = null;
+      } else {
+        refuse ??= 'an unknown *** line';
+        current = null;
+        kind = null;
+      }
+    } else if (current !== null && kind === 'Add File') {
+      if (line.startsWith('+')) current.added.push(line.slice(1));
+      else refuse ??= 'a line in an Add File that does not start with +';
+    } else if (current !== null && kind === 'Update File') {
+      if (line.startsWith('+')) current.added.push(line.slice(1));
+      else if (!(line === '' || line.startsWith(' ') || line.startsWith('-') || line.startsWith('@@'))) refuse ??= 'a line in an Update File that does not start with a space, +, - or @@';
     }
   }
-  return targets;
+  return { targets, refuse };
 }
 
 function codexTargets(toolName, input) {
-  if (toolName !== 'apply_patch') return claudeTargets(toolName, input);
+  if (toolName !== 'apply_patch') return { targets: claudeTargets(toolName, input) };
   const command = input?.command;
   const patch = text(command) ?? (Array.isArray(command) ? text(command[command.length - 1]) : undefined) ?? first(input, ['patch', 'input']);
-  return patch === undefined ? [] : patchTargets(patch);
+  return patch === undefined ? { targets: [] } : patchTargets(patch);
 }
 
 /** Copilot: any tool whose input has a path field and a text field (M7); a JSON text input is parsed first. */
@@ -72,7 +109,7 @@ function cursorTargets(toolName, input) {
   return [];
 }
 
-/** What a payload writes. ignore: the claude entry got Cursor's payload (Decision 12): the cursor entry acts instead. */
+/** What a payload writes. refuse: a reason the guard refuses the whole write (an unreadable patch). ignore: the claude entry got Cursor's payload (Decision 12): the cursor entry acts instead. */
 export function readTargets(tool, payload) {
   if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) return { ignore: false, targets: [] };
   const name = text(payload.tool_name);
@@ -81,7 +118,7 @@ export function readTargets(tool, payload) {
     case 'claude':
       if (typeof payload.cursor_version === 'string') return { ignore: true, targets: [] };
       return { ignore: false, targets: claudeTargets(name, input) };
-    case 'codex': return { ignore: false, targets: codexTargets(name, input) };
+    case 'codex': return { ignore: false, ...codexTargets(name, input) };
     case 'copilot': return { ignore: false, targets: copilotTargets(input) };
     case 'cursor': return { ignore: false, targets: cursorTargets(name, input) };
     default: return { ignore: false, targets: [] };

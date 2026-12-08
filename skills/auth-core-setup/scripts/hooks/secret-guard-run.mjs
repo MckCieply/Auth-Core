@@ -113,7 +113,12 @@ function scanTarget(target, inside) {
 
 export async function run({ tool, payload }) {
   const record = { hook: 'secret-guard', tool, path: null, decision: 'allow', detectors: [] };
-  const { ignore, targets } = readTargets(tool, payload);
+  const { ignore, targets, refuse } = readTargets(tool, payload);
+  if (!ignore && typeof refuse === 'string') {
+    // The patch holds a line the Codex grammar does not allow: the guard cannot tell what it writes, so it writes nothing (S3).
+    trace({ ...record, decision: 'deny' });
+    return deny(tool, `Auth-Core secret guard: not written. The patch holds ${refuse}, so the guard cannot tell which text goes to which file. Write the files one at a time with plain patches.`);
+  }
   if (ignore || targets.length === 0) {
     trace(record);
     return allow(tool);
