@@ -314,14 +314,14 @@ security_opt="$(docker inspect -f '{{.HostConfig.SecurityOpt}}' "$auth_id" | tr 
 expect_eq "step 2: the root file system is read-only" "$read_only" "true"
 [[ "$cap_drop" == *ALL* ]] || fail "step 2: the container does not drop every capability"
 [[ "$security_opt" == *no-new-privileges* ]] || fail "step 2: the container may gain privileges"
-memory="$(docker inspect -f '{{.HostConfig.Memory}}' "$auth_id" | tr -d '')" || fail "step 2: docker inspect of the auth container failed"
+memory="$(docker inspect -f '{{.HostConfig.Memory}}' "$auth_id" | tr -d '\r')" || fail "step 2: docker inspect of the auth container failed"
 expect_eq "step 2: the memory ceiling is the default of AUTH_MEM_LIMIT (512m)" "$memory" "536870912"
 # The container's own health check (the binary asks /auth/health itself: the image has no shell and no curl). Its first run comes one interval
 # (30 s) after the start.
 health=""
 deadline=$((SECONDS + 150))
 while (( SECONDS < deadline )); do
-  health="$(docker inspect -f '{{.State.Health.Status}}' "$auth_id" | tr -d '')" || fail "step 2: docker inspect of the auth container failed"
+  health="$(docker inspect -f '{{.State.Health.Status}}' "$auth_id" | tr -d '\r')" || fail "step 2: docker inspect of the auth container failed"
   [[ "$health" == "healthy" ]] && break
   sleep 3
 done
