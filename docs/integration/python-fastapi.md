@@ -398,6 +398,50 @@ Starlette's `TestClient` reports no client address unless you give one: `TestCli
    pass it on with its `Retry-After`. `401 invalid_verifier`, `503` or anything else: `503`, and log the setting, never
    the secret.
 
+## Agent callers (spec 0023)
+
+An AI agent (an MCP client) that a person connected to your product holds a token for one MCP server and one company
+([`docs/integration/mcp.md`](mcp.md)). Install the package at `python-v0.3.0` or later (step 1). The notes sample's
+[`mcp.py`](../../samples/notes-api/src/notes_api/mcp.py) is the working example.
+
+**Give the MCP server its own audience.** Validate its tokens with a second object whose audience is the MCP resource, the value of
+`Auth:Mcp:Resources` (`AUTH_MCP_RESOURCE`), for example `https://notes.example.com/mcp`. The people's object keeps its audience.
+
+**Let agents in on a route.** `Principal.kind` is `"agent"` for an agent's token, with `client_id` and `grant_id` set (`None` for the
+other kinds). `current_user` stays people only. Three ways to take an agent:
+
+```python
+mcp_auth = AuthCore(issuer=os.environ["AUTH_ISSUER"], audience=os.environ["AUTH_MCP_RESOURCE"])
+
+def read_notes(agent: Principal = Depends(mcp_auth.current_agent)): ...                  # an agent only
+def list_notes(caller: Principal = Depends(mcp_auth.require_permission("notes:read", allow_agents=True))): ...
+only_people = mcp_auth.caller(allow_keys=False, allow_agents=False)                     # a dependency made once, at build time
+```
+
+`current_agent` accepts agents only. `require_permission(..., allow_agents=True)` accepts a person or an agent and checks the
+permission; for an agent the permissions are those the person granted. `caller(allow_keys=..., allow_agents=...)` builds the
+dependency without a permission. `current_caller` takes no such parameter on purpose: FastAPI would read a parameter of a
+dependency from the query string, so `?allow_agents=true` would let an agent in.
+
+Filter by `caller.org_id` exactly as for a person (step 5). Keep the routes that act for a person on `current_user`.
+
+**The protected resource metadata and the challenge.** Two helpers build what the agent needs to find Auth-Core:
+
+```python
+@app.get("/.well-known/oauth-protected-resource/mcp")
+def metadata():
+    return protected_resource_metadata("https://notes.example.com/mcp", issuer, ["notes:read", "notes:write"])
+
+challenge = bearer_challenge(
+    "https://notes.example.com/.well-known/oauth-protected-resource/mcp", "notes:read"
+)   # Bearer resource_metadata="...", scope="notes:read"; add error="insufficient_scope" as a third argument for a 403
+```
+
+Send `challenge` as `WWW-Authenticate` on the `401` of `/mcp`, and the `insufficient_scope` form on a `403`. Auth-Core's own API
+and your people's routes refuse an agent's token, and the MCP server refuses a person's, because the audiences differ. The
+claim `grant_id` names the grant the token belongs to; log it with your own audit rows. Never forward the agent's token to
+another service.
+
 ## Check that it works
 
 With a clean stack, [`scripts/e2e-notes.sh`](../../scripts/e2e-notes.sh) starts the sample's stack and drives it through

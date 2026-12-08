@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Auth.Server.ApiKeys;
+using static Auth.IntegrationTests.Infrastructure.DocsFiles;
 
 namespace Auth.IntegrationTests;
 
@@ -19,31 +20,6 @@ public sealed class ApiKeyDocsTests
 
     private static readonly string[] Kinds = ["api_key.created", "api_key.revoked", "api_key.expired", "api_key.verification_refused"];
 
-    private static string RepositoryFile(string relative)
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Auth-Core.slnx")))
-        {
-            directory = directory.Parent;
-        }
-
-        Assert.NotNull(directory);
-        return Path.Combine(directory.FullName, relative);
-    }
-
-    private static string Read(string relative) =>
-        File.ReadAllText(RepositoryFile(relative)).Replace("\r\n", "\n", StringComparison.Ordinal);
-
-    /// <summary>From the heading line to the next heading of the same level (or the end of the text).</summary>
-    private static string Section(string text, string heading)
-    {
-        var start = text.IndexOf("\n" + heading + "\n", StringComparison.Ordinal);
-        Assert.True(start >= 0, $"no heading: {heading}");
-        var marker = "\n" + heading[..(heading.IndexOf(' ', StringComparison.Ordinal) + 1)];
-        var end = text.IndexOf(marker, start + heading.Length + 1, StringComparison.Ordinal);
-        return end < 0 ? text[start..] : text[start..end];
-    }
-
     [Fact]
     public void Adr_0005_is_accepted_and_adr_0003_and_the_design_point_to_it()   // spec 0020 → Documents
     {
@@ -59,7 +35,7 @@ public sealed class ApiKeyDocsTests
         var section = Section(model, "## API keys");
 
         Assert.All(Threats, threat => Assert.Contains($"| {threat} |", section, StringComparison.Ordinal));
-        Assert.Contains("The audit log: 37 kinds", model, StringComparison.Ordinal);
+        Assert.Contains("The audit log: 43 kinds", model, StringComparison.Ordinal);
         Assert.DoesNotContain("33 kinds", model, StringComparison.Ordinal);
         Assert.Contains("POST /auth/keys/verify", Section(model, "## The elements and their boundaries"), StringComparison.Ordinal);
         var cli = Section(model, "## Operator CLI");
