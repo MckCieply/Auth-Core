@@ -16,8 +16,9 @@ namespace Auth.Server.Agents;
 /// then the affected agent grant rows, <c>FOR UPDATE ORDER BY "Id"</c>, then the tokens, then the authorizations. A path that deletes
 /// a row whose delete cascades to a grant locks that grant first. A deadlock aborts one transaction (40P01); this order avoids it.
 /// The one exception is company deletion: it locks its grant set (the company's and the doomed members') before the doomed members' account
-/// rows, because <c>AccountDeletion</c> must delete the mail rows before it locks any account row. It is safe while every path that holds an
-/// account row and then a grant reaches the account through a membership row, which the deletion has already deleted in its transaction.
+/// rows, because <c>AccountDeletion</c> must delete the mail rows before it locks any account row. It is safe while every path that holds a
+/// doomed member's account row and then waits for a grant reached that account through the member's membership in this company (a doomed
+/// member has no other), which the deletion has already deleted. The deletion locks no other account.
 /// </para>
 /// </summary>
 public sealed class AgentGrantRevoker(

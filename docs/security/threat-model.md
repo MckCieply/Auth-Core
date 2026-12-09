@@ -374,7 +374,7 @@ An agent is a program a person connects to a product through MCP authorization; 
 
 ## Residual risks
 
-Accepted, with the decision that accepted each. None of them is hidden by a mitigation above. Items 1 to 70 are the risks accepted by specs 0002 to 0011, 0015, 0016 and 0017 (41 to 44 by Decision 15; 45 is what Decision 14 leaves; 46 is spec 0009, Decision 11; 47 is spec 0009's; 48 to 51 are spec 0010's; 52 to 61 are spec 0011's; 62 to 65 are spec 0015's; 66 and 67 are spec 0016's; 68 to 70 are spec 0017's; 74 to 81 are spec 0020's; 82 to 85 are spec 0021's; 86 to 88 are spec 0022's; 89 to 95 are spec 0023's; 96 to 102 are spec 0014's).
+Accepted, with the decision that accepted each. None of them is hidden by a mitigation above. Items 1 to 70 are the risks accepted by specs 0002 to 0011, 0015, 0016 and 0017 (41 to 44 by Decision 15; 45 is what Decision 14 leaves; 46 is spec 0009, Decision 11; 47 is spec 0009's; 48 to 51 are spec 0010's; 52 to 61 are spec 0011's; 62 to 65 are spec 0015's; 66 and 67 are spec 0016's; 68 to 70 are spec 0017's; 74 to 81 are spec 0020's; 82 to 85 are spec 0021's; 86 to 88 are spec 0022's; 89 to 95 and 106 are spec 0023's; 96 to 105 are spec 0014's).
 
 1. **A key change signs everyone out.** No previous keys are kept for verification or decryption; rotation is a runbook (spec 0008, Decision 7).
 2. **A distributed guesser below the per-IP limits** on many addresses is stopped only by the per-identifier lockout, which an attacker can use to keep a chosen account locked, at one request per cooldown. It also blocks the owner's `POST /auth/account/confirm` and password change while it lasts (spec 0003, Decision 8 and Deferred / follow-ups; spec 0008, Residual risks; spec 0012).
@@ -500,6 +500,7 @@ Accepted, with the decision that accepted each. None of them is hidden by a miti
 103. **A password that starts with `$` passes.** A value under a secret name that starts with `$` is read as a reference to a variable (`$AUTH_SMTP_PASSWORD`), and the guard cannot tell it from a real password that happens to begin with `$`. Such a password passes in every file (spec 0014, rule F16).
 104. **A URL password with a raw `?` or `#` passes.** The scan reads `scheme://user:pass@host` up to the first `?` or `#` (and the first quote, `<`, `>`, backslash or white space), as a URL parser ends the authority. A password that holds one of them in the clear ends the span before the `@`, so no password is seen and the line passes (spec 0014, "password in a URL").
 105. **A value that holds a backslash passes the shape rule.** A value with a backslash is read as a path or an escape sequence and has no secret shape under the three-class rule, so a real short secret with a backslash in it passes there; a value of 32 or more hex or base64 characters is still caught (spec 0014, the path rule of the shape check).
+106. **The token pruner holds grants for one transaction.** Each hourly pass locks the agent grants of the authorizations with no token left, up to its commit. It deletes at most a million authorizations in that one transaction. A failure rolls the pass back to the next hour. A grant with a token is never locked, so live agents do not wait for it (spec 0023, Lock order).
 
 ### Accepted earlier and closed by spec 0008
 

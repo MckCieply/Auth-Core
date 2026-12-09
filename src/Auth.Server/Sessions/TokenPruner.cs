@@ -16,12 +16,12 @@ public sealed partial class TokenPruner(IServiceScopeFactory scopes, TimeProvide
 
         await using var scope = scopes.CreateAsyncScope();
         var tokens = await scope.ServiceProvider.GetRequiredService<IOpenIddictTokenManager>().PruneAsync(threshold, cancellationToken);
-        // Spec 0023 → Lock order: the library's delete of an authorization cascades to its agent grant. So the grants of exactly the
-        // authorizations the library's pass will delete are locked first, in Id order, and the pass runs in the same transaction, under those
-        // locks. The lock statement repeats the predicate of the OpenIddict 7.7.1 EF store's PruneAsync (older than the threshold, status not
-        // valid or ad hoc, and no token left) with the same threshold; a valid grant is never in it, so the token requests of live agents
-        // never wait for a pass. During a pass, only the grants of ended authorizations are held, and a backlog is pruned in one
-        // transaction (up to a million authorizations; a failure rolls the pass back to the next hour). Tokens were pruned above, holding no
+        // Spec 0023 → Lock order: the library's delete of an authorization cascades to its agent grant. So the grants of every authorization
+        // the library's pass could delete are locked first, in Id order, and the pass runs in the same transaction, under those locks. The
+        // lock statement is a superset of the OpenIddict 7.7.1 EF store's PruneAsync predicate: older than the same threshold and no token
+        // left, with no status term, because a password reset can end a tokenless authorization (a status flip) between this lock and the
+        // library's delete. A grant a token request can use has a token, so it is never locked and live agents never wait for a pass. A
+        // backlog is pruned in one transaction, and a failure rolls the pass back to the next hour. Tokens were pruned above, holding no
         // grant lock.
         var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
         long authorizations;
@@ -30,7 +30,7 @@ public sealed partial class TokenPruner(IServiceScopeFactory scopes, TimeProvide
             _ = await db.Database
                 .SqlQuery<Guid>($"""
                     SELECT g."Id" AS "Value" FROM "AgentGrants" g JOIN "OpenIddictAuthorizations" a ON a."Id" = g."AuthorizationId"
-                    WHERE a."CreationDate" < {threshold} AND (a."Status" <> 'valid' OR a."Status" IS NULL OR a."Type" = 'ad-hoc')
+                    WHERE a."CreationDate" < {threshold}
                       AND NOT EXISTS (SELECT 1 FROM "OpenIddictTokens" t WHERE t."AuthorizationId" = a."Id")
                     ORDER BY g."Id" FOR UPDATE OF g
                     """)

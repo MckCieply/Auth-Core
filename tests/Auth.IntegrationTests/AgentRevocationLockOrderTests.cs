@@ -211,11 +211,20 @@ public sealed class AgentRevocationLockOrderTests : AgentTestBase
     {
         var (company, _, session) = await PersonAsync();
         var first = await CodeAsync(session, company);
-        _ = await TokensAsync(first);
-        var coded = await CodeAsync(session, company);   // a second connection of the same agent ends the first one: a prunable authorization
+        var ended = await TokensAsync(first);
+        using (var disconnected = await SendAsync(HttpMethod.Delete, $"/auth/account/agents/{ended.GrantId}", session.AccessToken, session.RefreshToken))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, disconnected.StatusCode);
+        }
+
+        var coded = await CodeAsync(session, company);
         var tokens = await TokensAsync(coded);
-        // Both authorizations are older than the sliding window; the first is revoked (prunable), the second stays valid.
+        // Both authorizations and the first one's tokens are older than the sliding window: the first is revoked, so the token prune
+        // removes its tokens and the library's pass deletes it; the second stays valid and keeps its live tokens.
         await InDbAsync(db => db.Database.ExecuteSqlRawAsync("""UPDATE "OpenIddictAuthorizations" SET "CreationDate" = "CreationDate" - interval '15 days'""", TestContext.Current.CancellationToken));
+        await InDbAsync(db => db.Database.ExecuteSqlRawAsync(
+            """UPDATE "OpenIddictTokens" SET "CreationDate" = "CreationDate" - interval '15 days' WHERE "AuthorizationId" IN (SELECT "AuthorizationId" FROM "AgentGrants" WHERE "Id" <> {0})""",
+            [tokens.GrantId], TestContext.Current.CancellationToken));
 
         _authorizationPrune.Arm();
         var pruning = Task.Run(async () =>
@@ -232,6 +241,36 @@ public sealed class AgentRevocationLockOrderTests : AgentTestBase
         _authorizationPrune.Release();
         using var pruned = await pruning;
         Assert.Equal(1, await InDbAsync(db => db.AgentGrants.CountAsync(g => g.Id == tokens.GrantId, TestContext.Current.CancellationToken)));
+        Assert.Equal(1, await InDbAsync(db => db.AgentGrants.CountAsync(TestContext.Current.CancellationToken)));   // the first, ended one went with its authorization
+    }
+
+    [Fact]
+    public async Task The_token_pruner_locks_the_grant_of_an_old_valid_authorization_with_no_token_left()
+    {
+        // An idle agent whose tokens are gone: the authorization is valid but the library's pass can delete it once a password reset ends it
+        // (a status flip that takes no grant lock), so its grant must be held by the pass already.
+        var (company, _, session) = await PersonAsync();
+        var tokens = await TokensAsync(await CodeAsync(session, company));
+        await InDbAsync(db => db.Database.ExecuteSqlRawAsync("""DELETE FROM "OpenIddictTokens" """, TestContext.Current.CancellationToken));
+        await InDbAsync(db => db.Database.ExecuteSqlRawAsync("""UPDATE "OpenIddictAuthorizations" SET "CreationDate" = "CreationDate" - interval '15 days'""", TestContext.Current.CancellationToken));
+
+        _authorizationPrune.Arm();
+        var pruning = Task.Run(async () =>
+        {
+            await Factory.Services.GetRequiredService<Auth.Server.Sessions.TokenPruner>().PruneOnceAsync(TestContext.Current.CancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }, TestContext.Current.CancellationToken);
+        await _authorizationPrune.Reached;
+        // Only a held grant row makes the disconnect wait: this shows the grant is in the pass's lock set.
+        var disconnect = SendAsync(HttpMethod.Delete, $"/auth/account/agents/{tokens.GrantId}", session.AccessToken, session.RefreshToken);
+        await HeldLock.WaitForWaitersAsync(Factory, 1, disconnect);
+        // The status flip of a password reset (it takes no grant lock) lands before the library's delete, which then matches the authorization.
+        await InDbAsync(db => db.Database.ExecuteSqlRawAsync("""UPDATE "OpenIddictAuthorizations" SET "Status" = 'revoked' WHERE "Type" = 'permanent'""", TestContext.Current.CancellationToken));
+        _authorizationPrune.Release();
+
+        using var pruned = await pruning;
+        using var disconnected = await disconnect;
+        Assert.Equal(0, await InDbAsync(db => db.AgentGrants.CountAsync(TestContext.Current.CancellationToken)));
     }
 
     [Fact]
