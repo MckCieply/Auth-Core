@@ -39,12 +39,13 @@ test.afterEach(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
 });
 
-async function register(): Promise<string> {
+async function register(): Promise<{ clientId: string; name: string }> {
+  const name = `e2e agent ${Date.now()}-${randomBytes(4).toString('hex')}`;
   const answer = await fetch(`${apiUrl()}/auth/oauth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      client_name: `e2e agent ${Date.now()}`,
+      client_name: name,
       redirect_uris: [CALLBACK],
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
@@ -54,11 +55,11 @@ async function register(): Promise<string> {
   });
   expect(answer.status).toBe(201);
   const body = (await answer.json()) as { client_id: string };
-  return body.client_id;
+  return { clientId: body.client_id, name };
 }
 
 test('a person connects an agent, the agent calls /mcp, and the person disconnects it', async ({ page }) => {
-  const clientId = await register();
+  const { clientId, name: agentName } = await register();
   const verifier = base64url(randomBytes(32));
   const challenge = base64url(createHash('sha256').update(verifier).digest());
   const state = base64url(randomBytes(16));
@@ -108,15 +109,15 @@ test('a person connects an agent, the agent calls /mcp, and the person disconnec
   expect(Array.isArray(answer.result.structuredContent.notes)).toBe(true);
 
   await page.goto('/agents');
-  const row = page.getByTestId('agent').filter({ hasText: 'e2e agent' }).first();
+  const row = page.getByTestId('agent').filter({ has: page.getByText(agentName, { exact: true }) });
   await expect(row).toBeVisible();
   await row.getByTestId('disconnect').click();
   await row.getByTestId('disconnect-confirm').click();
-  await expect(page.getByTestId('agent').filter({ hasText: 'e2e agent' })).toHaveCount(0);
+  await expect(row).toHaveCount(0);
 });
 
 test('a person denies an agent, and the agent gets access_denied and no code', async ({ page }) => {
-  const clientId = await register();
+  const { clientId } = await register();
   const state = base64url(randomBytes(16));
 
   await signIn(page, setting('E2E_SEED_EMAIL'), setting('E2E_SEED_PASSWORD'));
