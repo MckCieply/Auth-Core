@@ -16,11 +16,12 @@ public sealed class AgentRevocationLockOrderTests : AgentTestBase
 {
     private readonly StatementPause _tokenRevoke = new("UPDATE \"OpenIddictTokens\"");
     private readonly StatementPause _authorizationRevoke = new("UPDATE \"OpenIddictAuthorizations\"");
+    private readonly StatementPause _tokenDelete = new("DELETE FROM \"OpenIddictTokens\"");
 
     public AgentRevocationLockOrderTests(PostgresFixture postgres, KeyMaterialFixture keys)
         : base(postgres, keys)
     {
-        Factory.WithServices(services => services.ConfigureDbContext<AuthDbContext>(options => options.AddInterceptors(_tokenRevoke, _authorizationRevoke)));
+        Factory.WithServices(services => services.ConfigureDbContext<AuthDbContext>(options => options.AddInterceptors(_tokenRevoke, _authorizationRevoke, _tokenDelete)));
     }
 
     private async Task<Task<HttpResponseMessage>> StartResetAsync(string email)
@@ -104,6 +105,36 @@ public sealed class AgentRevocationLockOrderTests : AgentTestBase
         Assert.Equal("revoked", await InDbAsync(db => db.Database
             .SqlQuery<string>($"""SELECT "Status" AS "Value" FROM "OpenIddictAuthorizations" WHERE "Id" = {authorizationId}""")
             .SingleAsync(TestContext.Current.CancellationToken)));
+    }
+
+    [Fact]
+    public async Task The_pruner_of_an_unredeemed_grant_and_a_removal_of_its_member_at_once_both_finish()
+    {
+        var (company, _, admin) = await PersonAsync("boss@acme.test");
+        var member = await AddMemberAsync(company, "member@acme.test", "user");
+        await SetMemberRoleAsync(member, await AddRoleAsync(company, "Readers", "reports:read"));
+        await PersonalSpaceAsync(member);   // a keeper: the account outlives the company membership, so the revoker has the grant to end
+        var coded = await CodeAsync(await SessionApi.LoginAsync(Client, "member@acme.test", UserPassword), company);   // never redeemed
+        Clock.Advance(Auth.Server.Agents.AgentGrantDefaults.UnredeemedLifetime + TimeSpan.FromMinutes(1));
+        var boss = await SessionApi.LoginAsync(Client, "boss@acme.test", UserPassword);
+
+        // The pruner holds the stale grant's row (the revoker's first lock) and waits before it deletes the code's token.
+        _tokenDelete.Arm();
+        var pruning = RunAgentPrunerAsync();
+        await _tokenDelete.Reached;
+        // The removal updates the same grant first, so it waits there and holds no token or authorization the pruner needs next.
+        var removal = SendAsync(HttpMethod.Delete, $"/auth/org/members/{member}", boss.AccessToken, boss.RefreshToken);
+        await HeldLock.WaitForWaitersAsync(Factory, 1, removal);
+        _tokenDelete.Release();
+
+        var pruned = await pruning;
+        using var removed = await removal;   // no deadlock: PostgreSQL would have ended one of the two with 40P01
+
+        Assert.Equal(1, pruned.Unredeemed);
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        Assert.False(await InDbAsync(db => db.Memberships.AnyAsync(m => m.UserId == member && m.CompanyId == company, TestContext.Current.CancellationToken)));
+        Assert.Equal(0, await InDbAsync(db => db.AgentGrants.CountAsync(TestContext.Current.CancellationToken)));
+        Assert.NotEmpty(coded.Code);
     }
 
     [Fact]

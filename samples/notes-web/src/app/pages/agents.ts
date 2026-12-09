@@ -71,7 +71,7 @@ function agentsOf(body: unknown): AgentItem[] | null {
         } @else if (items.length === 0) {
           <p data-testid="agents-none">{{ t.none }}</p>
         } @else {
-          <ul class="plain">
+          <ul class="plain" [attr.data-testid]="'agents-list-' + scope">
             @for (agent of items; track agent.id) {
               <li data-testid="agent" [attr.data-id]="agent.id">
                 <strong>{{ agent.client.name }}</strong>

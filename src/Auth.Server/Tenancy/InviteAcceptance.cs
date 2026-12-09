@@ -170,9 +170,9 @@ public sealed class InviteAcceptance(
             // account with no personal space ignores the flag and simply joins.
             if (leavePrivateAccount && locked.PersonalSpaceId is { } personal)
             {
-                // Spec 0023 → Revocation and Lock order: the agents connected to the personal space end with it, as at a removal. The account
-                // and membership locks are held already; the revoker takes the grant rows, then the tokens, then the authorization.
-                await revoker.RevokeInCompanyAsync(personal, user.Id, user.Id, cancellationToken);
+                // Spec 0023 → Revocation and Lock order: the agents connected to the personal space end with it, as at a removal, with no actor (the
+                // link proves nothing about who holds it, as for invite.accepted). The account and membership locks are held already; the revoker takes the grant rows, then the tokens, then the authorization.
+                await revoker.RevokeInCompanyAsync(personal, user.Id, null, cancellationToken);
                 await db.Memberships.Where(m => m.UserId == user.Id && m.CompanyId == personal).ExecuteDeleteAsync(cancellationToken);
                 await db.Companies.Where(c => c.Id == personal && c.Kind == CompanyKind.Personal).ExecuteDeleteAsync(cancellationToken);
                 leftPersonalSpace = personal;

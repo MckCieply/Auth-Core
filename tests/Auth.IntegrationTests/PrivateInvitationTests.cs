@@ -223,7 +223,9 @@ public sealed class PrivateInvitationTests(PostgresFixture postgres, KeyMaterial
             .SingleAsync(TestContext.Current.CancellationToken)));
         var row = await SingleAsync(AuditKinds.AgentGrantRevoked);
         Assert.Equal(user, row.SubjectUserId);
+        Assert.Null(row.ActorUserId);   // the link is anonymous, as for invite.accepted
         Assert.Equal(space, row.OrgId);
+        Assert.Contains(AgentGrant.ReasonMembershipEnded, row.Details, StringComparison.Ordinal);
         Assert.Contains(tokens.GrantId.ToString(), row.Details, StringComparison.Ordinal);
     }
 

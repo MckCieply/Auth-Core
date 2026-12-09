@@ -366,7 +366,9 @@ public sealed class AgentTokenEndpointTests(PostgresFixture postgres, KeyMateria
     [Fact]
     public async Task The_token_endpoint_ignores_an_auth_rt_cookie_and_an_authorization_header()
     {
-        var (company, _, session) = await PersonAsync();
+        var (company, owner, session) = await PersonAsync();
+        // The credentials are another person's, in another company: taking the identity from either would change the token's claims.
+        var (strangerCompany, stranger, strangerSession) = await PersonAsync("stranger@acme.test");
 
         async Task<HttpResponseMessage> ExchangeAsync(Coded coded, bool withCredentials, bool broken)
         {
@@ -379,8 +381,8 @@ public sealed class AgentTokenEndpointTests(PostgresFixture postgres, KeyMateria
             using var request = new HttpRequestMessage(HttpMethod.Post, McpPaths.Token) { Content = new FormUrlEncodedContent(form) };
             if (withCredentials)
             {
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
-                request.Headers.TryAddWithoutValidation("Cookie", $"{SessionApi.CookieName}={session.RefreshToken}");
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", strangerSession.AccessToken);
+                request.Headers.TryAddWithoutValidation("Cookie", $"{SessionApi.CookieName}={strangerSession.RefreshToken}");
             }
 
             return await Agent.SendAsync(request, TestContext.Current.CancellationToken);
@@ -411,7 +413,15 @@ public sealed class AgentTokenEndpointTests(PostgresFixture postgres, KeyMateria
         Assert.Equal(plainBody.GetProperty("scope").GetString(), credentialBody.GetProperty("scope").GetString());
         var jwt = new JsonWebTokenHandler().ReadJsonWebToken(credentialBody.GetProperty("access_token").GetString());
         Assert.NotNull(jwt.GetClaim("grant_id"));
-        Assert.NotEqual(session.AccessToken, credentialBody.GetProperty("access_token").GetString());
-        Assert.NotEqual(session.RefreshToken, credentialBody.GetProperty("refresh_token").GetString());
+        // The agent's own identity: the grant's person and company, as in the token with no credentials, never the stranger's.
+        var plainJwt = new JsonWebTokenHandler().ReadJsonWebToken(plainBody.GetProperty("access_token").GetString());
+        Assert.Equal(owner.ToString(), jwt.GetClaim("sub").Value);
+        Assert.Equal(plainJwt.GetClaim("sub").Value, jwt.GetClaim("sub").Value);
+        Assert.Equal(company.ToString(), jwt.GetClaim("org_id").Value);
+        Assert.Equal(plainJwt.GetClaim("org_id").Value, jwt.GetClaim("org_id").Value);
+        Assert.NotEqual(stranger.ToString(), jwt.GetClaim("sub").Value);
+        Assert.NotEqual(strangerCompany.ToString(), jwt.GetClaim("org_id").Value);
+        Assert.NotEqual(strangerSession.AccessToken, credentialBody.GetProperty("access_token").GetString());
+        Assert.NotEqual(strangerSession.RefreshToken, credentialBody.GetProperty("refresh_token").GetString());
     }
 }

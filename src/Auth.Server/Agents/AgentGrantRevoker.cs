@@ -60,6 +60,7 @@ public sealed class AgentGrantRevoker(
     {
         var ids = await db.AgentGrants.AsNoTracking()
             .Where(g => g.CompanyId == companyId && (userId == null || g.UserId == userId) && g.RevokedAt == null)
+            .OrderBy(g => g.Id)   // a stable order, so two revocations of the same rows never wait on each other in opposite orders
             .Select(g => g.Id)
             .ToListAsync(cancellationToken);
         var revoked = 0;
@@ -82,6 +83,7 @@ public sealed class AgentGrantRevoker(
         var older = await db.AgentGrants.AsNoTracking()
             .Where(g => g.Id != grant.Id && g.UserId == grant.UserId && g.CompanyId == grant.CompanyId
                 && g.ApplicationId == grant.ApplicationId && g.Resource == grant.Resource && g.RevokedAt == null && g.FirstUsedAt != null)
+            .OrderBy(g => g.Id)
             .Select(g => g.Id)
             .ToListAsync(cancellationToken);
         foreach (var id in older)

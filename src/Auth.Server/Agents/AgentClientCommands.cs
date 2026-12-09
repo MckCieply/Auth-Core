@@ -177,7 +177,8 @@ public sealed class AgentClientCommands(
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.BlockedAt, now), cancellationToken);
         }
 
-        var grants = await db.AgentGrants.AsNoTracking().Where(g => g.ApplicationId == applicationId && g.RevokedAt == null).Select(g => g.Id)
+        var grants = await db.AgentGrants.AsNoTracking().Where(g => g.ApplicationId == applicationId && g.RevokedAt == null)
+            .OrderBy(g => g.Id).Select(g => g.Id)
             .ToListAsync(cancellationToken);
         var revoked = 0;
         foreach (var id in grants)

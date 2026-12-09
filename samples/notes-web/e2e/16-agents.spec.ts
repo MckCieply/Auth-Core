@@ -109,7 +109,8 @@ test('a person connects an agent, the agent calls /mcp, and the person disconnec
   expect(Array.isArray(answer.result.structuredContent.notes)).toBe(true);
 
   await page.goto('/agents');
-  const row = page.getByTestId('agent').filter({ has: page.getByText(agentName, { exact: true }) });
+  // The admin's own grant is in both lists ("yours" and the company's); the test disconnects it from the person's own.
+  const row = page.getByTestId('agents-list-account').getByTestId('agent').filter({ has: page.getByText(agentName, { exact: true }) });
   await expect(row).toBeVisible();
   await row.getByTestId('disconnect').click();
   await row.getByTestId('disconnect-confirm').click();

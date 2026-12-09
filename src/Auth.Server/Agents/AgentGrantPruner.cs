@@ -23,6 +23,11 @@ public sealed class AgentGrantPruner(AuthDbContext db, AgentGrantRevoker revoker
         int unredeemed;
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
+            // Spec 0023 → Lock order: the revoker takes the grant row, then the tokens, then the authorization. The stale grants are locked
+            // first, in Id order, and the deletes follow (the authorization's delete cascades to the grant, which is already held).
+            await db.Database
+                .SqlQuery<Guid>($"""SELECT "Id" AS "Value" FROM "AgentGrants" WHERE "FirstUsedAt" IS NULL AND "CreatedAt" < {unredeemedBefore} ORDER BY "Id" FOR UPDATE""")
+                .ToListAsync(cancellationToken);
             await db.Database.ExecuteSqlAsync(
                 $"""DELETE FROM "OpenIddictTokens" WHERE "AuthorizationId" IN (SELECT "AuthorizationId" FROM "AgentGrants" WHERE "FirstUsedAt" IS NULL AND "CreatedAt" < {unredeemedBefore})""",
                 cancellationToken);
