@@ -207,7 +207,7 @@ public sealed class AgentRevocationLockOrderTests : AgentTestBase
     }
 
     [Fact]
-    public async Task The_token_pruner_never_locks_a_valid_old_agent_grant()
+    public async Task The_token_pruner_never_locks_an_old_agent_grant_that_still_has_a_token()
     {
         var (company, _, session) = await PersonAsync();
         var first = await CodeAsync(session, company);
@@ -234,7 +234,7 @@ public sealed class AgentRevocationLockOrderTests : AgentTestBase
         }, TestContext.Current.CancellationToken);
         await _authorizationPrune.Reached;   // the pass holds its locks and waits before the library deletes the authorizations
 
-        // The valid grant is not in the pass's lock set, so its token request finishes while the pass is paused.
+        // The grant with live tokens is not in the pass's lock set, so its token request finishes while the pass is paused.
         using var refreshed = await RefreshAsync(tokens.RefreshToken, coded.Started.ClientId).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
 

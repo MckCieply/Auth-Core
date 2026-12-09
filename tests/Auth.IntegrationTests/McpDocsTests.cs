@@ -189,7 +189,9 @@ public sealed class McpDocsTests
         var cli = Section(model, "## Operator CLI");
         Assert.All(Commands, command => Assert.Contains(command, cli, StringComparison.Ordinal));
         var residual = Section(model, "## Residual risks");
-        Assert.Contains("89 to 95 are spec 0023's", residual, StringComparison.Ordinal);
+        Assert.Contains("89 to 95 and 106 are spec 0023's", residual, StringComparison.Ordinal);
+        Assert.Contains("
+106. **The token pruner holds grants for one transaction.**", residual, StringComparison.Ordinal);
         Assert.Contains("\n95. **Local agents cannot be blocked for good.**", residual, StringComparison.Ordinal);
     }
 
