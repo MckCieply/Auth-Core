@@ -88,6 +88,11 @@ public sealed class AgentGrantPruner(AuthDbContext db, AgentGrantRevoker revoker
                 continue;   // disposing the transaction rolls it back and releases the lock
             }
 
+            // Spec 0023 → Lock order: the client's grant rows, in Id order, before the tokens and authorizations below.
+            await db.Database
+                .SqlQuery<Guid>($"""SELECT "Id" AS "Value" FROM "AgentGrants" WHERE "ApplicationId" = {applicationId} ORDER BY "Id" FOR UPDATE""")
+                .ToListAsync(cancellationToken);
+
             // M8: the client's ended grants, their authorizations and tokens go first, in the same transaction, so the restrict key on
             // AgentGrants.ApplicationId never fires. OpenIddict's own foreign keys do not cascade in the database (see the model
             // snapshot), so the order is tokens, authorizations (the grant rows cascade from them, Task 3), grants, then the application.

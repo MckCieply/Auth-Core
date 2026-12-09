@@ -16,7 +16,8 @@ public sealed class AgentRevocationLockOrderTests : AgentTestBase
 {
     private readonly StatementPause _tokenRevoke = new("UPDATE \"OpenIddictTokens\"");
     private readonly StatementPause _authorizationRevoke = new("UPDATE \"OpenIddictAuthorizations\"");
-    private readonly StatementPause _tokenDelete = new("DELETE FROM \"OpenIddictTokens\"");
+    private readonly StatementPause _tokenDelete = new(
+        "DELETE FROM \"OpenIddictTokens\" WHERE \"AuthorizationId\" IN (SELECT \"AuthorizationId\" FROM \"AgentGrants\"");   // the agent pruner's own statement, never the token pruner's
 
     public AgentRevocationLockOrderTests(PostgresFixture postgres, KeyMaterialFixture keys)
         : base(postgres, keys)
@@ -135,6 +136,34 @@ public sealed class AgentRevocationLockOrderTests : AgentTestBase
         Assert.False(await InDbAsync(db => db.Memberships.AnyAsync(m => m.UserId == member && m.CompanyId == company, TestContext.Current.CancellationToken)));
         Assert.Equal(0, await InDbAsync(db => db.AgentGrants.CountAsync(TestContext.Current.CancellationToken)));
         Assert.NotEmpty(coded.Code);
+    }
+
+    [Fact]
+    public async Task The_pruner_of_an_unredeemed_grant_and_the_deletion_of_its_account_at_once_both_finish()
+    {
+        var (company, _, _) = await PersonAsync("boss@acme.test");
+        var member = await AddMemberAsync(company, "member@acme.test", "user");   // no other space: the removal deletes the account
+        await SetMemberRoleAsync(member, await AddRoleAsync(company, "Readers", "reports:read"));
+        await CodeAsync(await SessionApi.LoginAsync(Client, "member@acme.test", UserPassword), company);   // never redeemed
+        Clock.Advance(Auth.Server.Agents.AgentGrantDefaults.UnredeemedLifetime + TimeSpan.FromMinutes(1));
+        var boss = await SessionApi.LoginAsync(Client, "boss@acme.test", UserPassword);
+
+        // The pruner holds the stale grant's row and waits before it deletes the code's token.
+        _tokenDelete.Arm();
+        var pruning = RunAgentPrunerAsync();
+        await _tokenDelete.Reached;
+        // The account deletion takes the grant rows before the tokens, so it waits at the grant and holds no token or authorization.
+        // With tokens, then authorizations first, it would hold them and the pruner's delete would wait on it: a deadlock.
+        var removal = SendAsync(HttpMethod.Delete, $"/auth/org/members/{member}", boss.AccessToken, boss.RefreshToken);
+        await HeldLock.WaitForWaitersAsync(Factory, 1, removal);
+        _tokenDelete.Release();
+
+        await pruning;
+        using var removed = await removal;   // no deadlock: PostgreSQL would have ended one of the two with 40P01
+
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        Assert.Equal(0, await InDbAsync(db => db.Users.CountAsync(u => u.Id == member, TestContext.Current.CancellationToken)));
+        Assert.Equal(0, await InDbAsync(db => db.AgentGrants.CountAsync(TestContext.Current.CancellationToken)));
     }
 
     [Fact]

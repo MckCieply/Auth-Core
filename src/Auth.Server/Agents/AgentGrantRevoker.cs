@@ -9,6 +9,12 @@ namespace Auth.Server.Agents;
 /// <summary>
 /// Spec 0023 → Revocation: RevokedAt and the reason by one conditional update, the authorization and every token of it, and
 /// agent.grant_revoked. The caller owns the transaction, saves and commits.
+/// <para>
+/// The canonical lock order of every path that revokes or deletes agent grants, tokens or authorizations, cascades included (ruling
+/// final-lock-order): first the parent rows (the account, then the membership, then the company; the client row where a path has one),
+/// then the affected agent grant rows, <c>FOR UPDATE ORDER BY "Id"</c>, then the tokens, then the authorizations. A path that deletes
+/// a row whose delete cascades to a grant locks that grant first. A deadlock aborts one transaction (40P01); this order avoids it.
+/// </para>
 /// </summary>
 public sealed class AgentGrantRevoker(
     AuthDbContext db, IOpenIddictAuthorizationManager authorizations, IOpenIddictTokenManager tokens, AuditLog audit, TimeProvider clock)
@@ -58,9 +64,13 @@ public sealed class AgentGrantRevoker(
     /// <summary>Spec 0023 → Revocation: the grants of one member (or all, userId null) in a company, inside the removal's transaction.</summary>
     public async Task<int> RevokeInCompanyAsync(Guid companyId, Guid? userId, Guid? actorUserId, CancellationToken cancellationToken)
     {
+        // Every grant of the scope is locked first, in Id order, the revoked ones too: the company's delete cascades to them afterwards.
+        var scoped = await db.Database
+            .SqlQuery<Guid>($"""SELECT "Id" AS "Value" FROM "AgentGrants" WHERE "CompanyId" = {companyId} AND ({userId}::uuid IS NULL OR "UserId" = {userId}) ORDER BY "Id" FOR UPDATE""")
+            .ToListAsync(cancellationToken);
         var ids = await db.AgentGrants.AsNoTracking()
-            .Where(g => g.CompanyId == companyId && (userId == null || g.UserId == userId) && g.RevokedAt == null)
-            .OrderBy(g => g.Id)   // a stable order, so two revocations of the same rows never wait on each other in opposite orders
+            .Where(g => scoped.Contains(g.Id) && g.RevokedAt == null)
+            .OrderBy(g => g.Id)
             .Select(g => g.Id)
             .ToListAsync(cancellationToken);
         var revoked = 0;
