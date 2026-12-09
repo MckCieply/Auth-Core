@@ -11,7 +11,8 @@ namespace Auth.Server.Agents;
 /// agent.grant_revoked. The caller owns the transaction, saves and commits.
 /// <para>
 /// The canonical lock order of every path that revokes or deletes agent grants, tokens or authorizations, cascades included (ruling
-/// final-lock-order): first the parent rows (the account, then the membership, then the company; the client row where a path has one),
+/// final-lock-order): first the parent rows in spec 0015's order (the company, then the address, then the membership rows, then the account row; then the
+/// client row where a path has one),
 /// then the affected agent grant rows, <c>FOR UPDATE ORDER BY "Id"</c>, then the tokens, then the authorizations. A path that deletes
 /// a row whose delete cascades to a grant locks that grant first. A deadlock aborts one transaction (40P01); this order avoids it.
 /// </para>

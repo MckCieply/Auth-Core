@@ -90,6 +90,14 @@ public sealed class CompanyDeletionService(
             .Distinct()
             .ToListAsync(cancellationToken);
         List<Guid> doomed = [.. members.Except(keepers)];
+
+        // Spec 0023 → Lock order: every grant this deletion ends or cascades away, the company's and the doomed members' (they may sit in
+        // other companies), locked as one set in Id order before any of them is revoked or deleted. The memberships are gone and the
+        // doomed accounts are not yet locked: a token endpoint cannot get past the deleted membership, so no one holds an account row
+        // and waits for a grant here.
+        _ = await db.Database
+            .SqlQuery<Guid>($"""SELECT "Id" AS "Value" FROM "AgentGrants" WHERE "CompanyId" = {companyId} OR "UserId" = ANY({doomed}) ORDER BY "Id" FOR UPDATE""")
+            .ToListAsync(cancellationToken);
         if (doomed.Count > 0)
         {
             await deletion.DeleteAsync(doomed, AccountDeletionReason.OrgDeleted, current, companyId, cancellationToken);

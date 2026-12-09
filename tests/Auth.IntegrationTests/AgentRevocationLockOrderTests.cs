@@ -16,13 +16,15 @@ public sealed class AgentRevocationLockOrderTests : AgentTestBase
 {
     private readonly StatementPause _tokenRevoke = new("UPDATE \"OpenIddictTokens\"");
     private readonly StatementPause _authorizationRevoke = new("UPDATE \"OpenIddictAuthorizations\"");
+    private readonly StatementPause _accountTokenDelete = new("DELETE FROM \"OpenIddictTokens\" AS o");   // the account deletion's, by subject
     private readonly StatementPause _tokenDelete = new(
         "DELETE FROM \"OpenIddictTokens\" WHERE \"AuthorizationId\" IN (SELECT \"AuthorizationId\" FROM \"AgentGrants\"");   // the agent pruner's own statement, never the token pruner's
 
     public AgentRevocationLockOrderTests(PostgresFixture postgres, KeyMaterialFixture keys)
         : base(postgres, keys)
     {
-        Factory.WithServices(services => services.ConfigureDbContext<AuthDbContext>(options => options.AddInterceptors(_tokenRevoke, _authorizationRevoke, _tokenDelete)));
+        Factory.WithoutHostedService<Auth.Server.Sessions.TokenPruningService>();   // the test runs the pass itself, on the advanced clock
+        Factory.WithServices(services => services.ConfigureDbContext<AuthDbContext>(options => options.AddInterceptors(_tokenRevoke, _authorizationRevoke, _tokenDelete, _accountTokenDelete)));
     }
 
     private async Task<Task<HttpResponseMessage>> StartResetAsync(string email)
@@ -159,6 +161,43 @@ public sealed class AgentRevocationLockOrderTests : AgentTestBase
         _tokenDelete.Release();
 
         await pruning;
+        using var removed = await removal;   // no deadlock: PostgreSQL would have ended one of the two with 40P01
+
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        Assert.Equal(0, await InDbAsync(db => db.Users.CountAsync(u => u.Id == member, TestContext.Current.CancellationToken)));
+        Assert.Equal(0, await InDbAsync(db => db.AgentGrants.CountAsync(TestContext.Current.CancellationToken)));
+    }
+
+    [Fact]
+    public async Task The_token_pruner_of_an_ended_agent_authorization_and_the_deletion_of_its_account_at_once_both_finish()
+    {
+        var (company, _, _) = await PersonAsync("boss@acme.test");
+        var member = await AddMemberAsync(company, "member@acme.test", "user");   // no other space: the removal deletes the account
+        await SetMemberRoleAsync(member, await AddRoleAsync(company, "Readers", "reports:read"));
+        var session = await SessionApi.LoginAsync(Client, "member@acme.test", UserPassword);
+        var tokens = await TokensAsync(await CodeAsync(session, company));
+        using (var revoked = await SendAsync(HttpMethod.Delete, $"/auth/account/agents/{tokens.GrantId}", session.AccessToken, session.RefreshToken))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, revoked.StatusCode);
+        }
+
+        Clock.Advance(TimeSpan.FromDays(15));   // the revoked authorization is now old enough for the token pruner
+        var boss = await SessionApi.LoginAsync(Client, "boss@acme.test", UserPassword);
+
+        // The account deletion holds the grant row and waits before it deletes the person's tokens.
+        _accountTokenDelete.Arm();
+        var removal = SendAsync(HttpMethod.Delete, $"/auth/org/members/{member}", boss.AccessToken, boss.RefreshToken);
+        await _accountTokenDelete.Reached;
+        // The token pruner locks the same grant row before it lets the library delete the authorization (whose cascade needs that row).
+        var pruning = Task.Run(async () =>
+        {
+            await Factory.Services.GetRequiredService<Auth.Server.Sessions.TokenPruner>().PruneOnceAsync(TestContext.Current.CancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }, TestContext.Current.CancellationToken);
+        await HeldLock.WaitForWaitersAsync(Factory, 1, pruning);
+        _accountTokenDelete.Release();
+
+        using var pruned = await pruning;
         using var removed = await removal;   // no deadlock: PostgreSQL would have ended one of the two with 40P01
 
         Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);

@@ -1590,8 +1590,9 @@ New residual risks (the list's introduction gains "89 to 95 are spec 0023's"):
   `block-client` locks the client's row, then its grant rows. The client's `LastUsedAt` is written after the commit,
   under no other lock (see Token endpoint). Check against the plan's code that there is no cycle.
   One order holds for every path that revokes or deletes grants, tokens or authorizations, cascades included: the parent
-  rows (account, membership, company, the client row), then the affected grant rows `FOR UPDATE ORDER BY Id`, then the
-  tokens, then the authorizations. It is written at `AgentGrantRevoker`.
+  rows in spec 0015's order (company, address, membership rows, account row, then the client row where a path has one), then the affected grant rows `FOR UPDATE ORDER BY Id`, then the
+  tokens, then the authorizations. It is written at `AgentGrantRevoker`. `TokenPruner` takes the grants of every authorization old
+  enough to be pruned before the library's authorization pass, so that pass's cascade only meets held rows.
 - **`AgentSignInResult`.** Check that OpenIddict 7.7.1 makes the code's redemption and the new token entries through
   the request's `AuthDbContext`, inside the open transaction, as `AtomicSignInResult` relies on for the JSON flows.
 - **`TokenPruner`** keeps valid permanent authorizations. Check that a revoked one is pruned after 14 days and that the
