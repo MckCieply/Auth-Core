@@ -56,6 +56,18 @@ public static partial class AuthorizeEndpoint
         var handle = AgentSecrets.New();
         var binding = AgentSecrets.New();
         var label = AgentSecrets.NewLabel();
+        // Spec 0023 → Lock order: the client row is held FOR SHARE from before the insert until the commit. The pruner takes the same row
+        // FOR UPDATE and decides again after the wait, so it either deleted the client before this lock (the arrival answers invalid_client,
+        // never a foreign-key 500) or sees this request committed and keeps the client. Without it the lookup above and the insert are apart.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var stillThere = await db.Database
+            .SqlQuery<string>($"""SELECT "ApplicationId" AS "Value" FROM "AgentClients" WHERE "ApplicationId" = {client.ApplicationId} FOR SHARE""")
+            .ToListAsync(cancellationToken);
+        if (stillThere.Count == 0)
+        {
+            return ConsentError(http, feature, AgentErrors.InvalidClient);
+        }
+
         db.PendingAgentRequests.Add(new PendingAgentRequest
         {
             Id = Guid.CreateVersion7(),
@@ -72,6 +84,7 @@ public static partial class AuthorizeEndpoint
             ExpiresAt = now + PendingLifetime,
         });
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         var development = environment.IsDevelopment();
         await BindingCookies.CleanUpAsync(http, db, now, development, cancellationToken);

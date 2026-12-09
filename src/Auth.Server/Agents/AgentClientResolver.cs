@@ -28,6 +28,8 @@ public sealed class AgentClientResolver(ClientMetadataResolver resolver, AgentCl
 
         var http = context.Transaction.GetHttpRequest()!.HttpContext;
         var query = http.Request.Query;
+        // The value includes the leading "?" and counts characters, so this refuses a query one longer than the spec's 8,192 bytes
+        // (RFC 3986 does not count the "?"). Stricter, never looser; recorded as spec 0023 Amendment A3. Kestrel's request line refuses first.
         if (http.Request.QueryString.Value?.Length > AuthorizeParameters.MaxQueryBytes
             || query["client_id"].Count > 1
             || query["client_id"].ToString().Length > AuthorizeParameters.MaxClientId

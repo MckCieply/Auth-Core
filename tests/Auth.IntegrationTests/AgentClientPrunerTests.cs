@@ -46,6 +46,28 @@ public sealed class AgentClientPrunerTests : AgentTestBase
     }
 
     [Fact]
+    public async Task A_first_arrival_that_loses_its_client_to_the_pruner_is_invalid_client_and_not_a_500()
+    {
+        var client = await RegisterAsync();
+        var applicationId = (await ClientRowAsync(client))!.ApplicationId;
+        // The pruner's step: the client row locked for update, the client deleted a moment later.
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+        await using var transaction = await db.Database.BeginTransactionAsync(TestContext.Current.CancellationToken);
+        await db.Database.ExecuteSqlAsync(
+            $"""SELECT 1 FROM "AgentClients" WHERE "ApplicationId" = {applicationId} FOR UPDATE""", TestContext.Current.CancellationToken);
+
+        var arrival = AuthorizeAsync(Query(client));
+        await WaitForLockWaitAsync(arrival);   // the arrival waits on the row; without its share lock it would run on to the insert
+        await db.Database.ExecuteSqlAsync($"""DELETE FROM "OpenIddictApplications" WHERE "Id" = {applicationId}""", TestContext.Current.CancellationToken);
+        await transaction.CommitAsync(TestContext.Current.CancellationToken);
+
+        using var response = await arrival;
+        Assert.Equal(AgentErrors.InvalidClient, AgentFlows.ConsentErrorOf(response));
+        Assert.Equal(0, await InDbAsync(d => d.PendingAgentRequests.CountAsync(TestContext.Current.CancellationToken)));
+    }
+
+    [Fact]
     public async Task A_client_with_a_request_in_flight_is_kept_however_old_its_dates_are()
     {
         var client = await RegisterAsync();

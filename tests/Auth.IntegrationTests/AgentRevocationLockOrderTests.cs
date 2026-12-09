@@ -1,6 +1,7 @@
 using System.Net;
 using Auth.Infrastructure.Persistence;
 using Auth.IntegrationTests.Infrastructure;
+using Auth.Server.Audit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -55,9 +56,14 @@ public sealed class AgentRevocationLockOrderTests : AgentTestBase
 
         await AccountApi.AssertEmptyAsync(reset204, HttpStatusCode.NoContent);
         Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
-        // Both did their work: the member is gone with the only space they had, and so is the grant (an account's rows cascade).
+        // Both did their work: the member is gone with the only space they had. The grant went with the account by cascade, so the revoker
+        // has nothing left to end here and writes no agent.grant_revoked row; account.deleted is the record (spec 0023 → Revocation).
         Assert.False(await InDbAsync(db => db.Memberships.AnyAsync(m => m.UserId == member, TestContext.Current.CancellationToken)));
         Assert.False(await IsLiveAsync(grantId));
+        Assert.Equal(0, await InDbAsync(db => db.Users.CountAsync(u => u.Id == member, TestContext.Current.CancellationToken)));
+        Assert.True(await InDbAsync(db => db.AuditEvents.AnyAsync(
+            e => e.Kind == AuditKinds.AccountDeleted && e.SubjectUserId == member, TestContext.Current.CancellationToken)));
+        Assert.False(await InDbAsync(db => db.AuditEvents.AnyAsync(e => e.Kind == AuditKinds.AgentGrantRevoked, TestContext.Current.CancellationToken)));
     }
 
     [Fact]
@@ -68,6 +74,8 @@ public sealed class AgentRevocationLockOrderTests : AgentTestBase
         await SetMemberRoleAsync(member, await AddRoleAsync(company, "Readers", "reports:read"));
         await PersonalSpaceAsync(member);   // a keeper: the account outlives the company, so the grant is ended by the revoker
         var grantId = (await TokensAsync(await CodeAsync(await SessionApi.LoginAsync(Client, "member@acme.test", UserPassword), company))).GrantId;
+        var authorizationId = await InDbAsync(db => db.AgentGrants.Where(g => g.Id == grantId).Select(g => g.AuthorizationId)
+            .SingleAsync(TestContext.Current.CancellationToken));
 
         // The reset holds the account row and the tokens and waits before it revokes the person's authorizations.
         _authorizationRevoke.Arm();
@@ -86,6 +94,16 @@ public sealed class AgentRevocationLockOrderTests : AgentTestBase
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
         Assert.False(await InDbAsync(db => db.Companies.AnyAsync(c => c.Id == company, TestContext.Current.CancellationToken)));
         Assert.Equal(0, await InDbAsync(db => db.AgentGrants.CountAsync(g => g.Id == grantId, TestContext.Current.CancellationToken)));
+        // What only RevokeInCompanyAsync leaves behind: the person survives, so the grant row cascaded away with the company, but its audit
+        // row and the revoked authorization stay.
+        var audit = await InDbAsync(db => db.AuditEvents.AsNoTracking()
+            .SingleAsync(e => e.Kind == AuditKinds.AgentGrantRevoked && e.OrgId == company, TestContext.Current.CancellationToken));
+        Assert.Equal(member, audit.SubjectUserId);
+        Assert.Contains(AgentGrant.ReasonMembershipEnded, audit.Details, StringComparison.Ordinal);
+        Assert.Contains(grantId.ToString(), audit.Details, StringComparison.Ordinal);
+        Assert.Equal("revoked", await InDbAsync(db => db.Database
+            .SqlQuery<string>($"""SELECT "Status" AS "Value" FROM "OpenIddictAuthorizations" WHERE "Id" = {authorizationId}""")
+            .SingleAsync(TestContext.Current.CancellationToken)));
     }
 
     [Fact]

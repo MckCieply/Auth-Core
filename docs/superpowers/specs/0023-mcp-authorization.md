@@ -1429,6 +1429,23 @@ Samples, package, script, documents
     feature exists only when both halves are complete. Rejected: everything in the manifest, which would put hosts
     into the product's description. Rejected: everything in configuration, which breaks D57's manifest switch.
 
+## Amendments
+
+Lines the implementation needs the spec to say. Each waits for the owner's review before the release (orchestrator ruling,
+review in the morning).
+
+- **A1. A second redemption of a code keeps an audit row.** The table of revocation says a second code redemption ends the
+  grant with `ended`, set later by `AgentGrantPruner` "without an audit row". The code revokes at once through
+  `AgentGrantRevoker` with reason `ended` and writes `agent.grant_revoked` (rulings T15-replay-audit and T16-replay: a replay is
+  worth recording; cost if wrong: one extra audit row per replayed code).
+- **A2. Criterion 21 after a block.** A refresh after the client is blocked answers `invalid_client` (`401`), not `invalid_grant`,
+  and the grant stays live and listed until the person or an admin ends it, because blocking the client does not revoke the
+  grant (spec line 623, ruling T11-code, ruling T16). The rest of criterion 21 is unchanged.
+- **A3. The query cap counts the `?`.** The check on the query string of the authorization endpoint reads the raw value with its
+  leading `?` and counts characters, so the longest query that passes is 8,191 characters after the `?`, one stricter than "at most
+  8,192 bytes" (RFC 3986 does not count the `?`). Kestrel's own 8 KiB request line refuses such a request first in production.
+  The cap refuses more than the spec, never less; widening it would accept more, so it is left and recorded here.
+
 ## Threat-model additions
 
 A new section, "Agents and MCP servers (spec 0023)", for `docs/security/threat-model.md`:

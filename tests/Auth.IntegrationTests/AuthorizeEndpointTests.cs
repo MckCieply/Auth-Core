@@ -209,8 +209,8 @@ public sealed class AuthorizeEndpointTests(PostgresFixture postgres, KeyMaterial
     public async Task The_query_cap_counts_the_question_mark(int length, bool allowed)
     {
         // Spec 0023, authorization endpoint step 1: "the query string at most 8,192 bytes". QueryString.Value includes the leading "?",
-        // and the code counts it, so a query of 8,192 characters with its "?" is the longest that passes. The spec does not say whether
-        // the "?" counts; this pins the stricter reading the code has (batch B, Task 11 Minor 1).
+        // and the code counts it, so a query of 8,192 characters with its "?" is the longest that passes. RFC 3986 does not count
+        // the "?", so this is one stricter than the spec; the deviation is recorded as spec 0023 Amendment A3 and pinned here.
         var client = await RegisterAsync();
         var bare = Query(client) with { Extra = [new("x", "")] };
         var padding = new string('x', length - bare.ToString().Length);

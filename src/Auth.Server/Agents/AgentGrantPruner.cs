@@ -71,7 +71,7 @@ public sealed class AgentGrantPruner(AuthDbContext db, AgentGrantRevoker revoker
         foreach (var applicationId in clients)
         {
             // Spec 0023 → Lock order: the client row first. Every path that uses a client again writes or locks this row (the first
-            // arrival's LastUsedAt, the token endpoint's FOR SHARE or FOR UPDATE), so after the lock the rule is decided again on what
+            // arrival's FOR SHARE around its insert, the token endpoint's FOR SHARE or FOR UPDATE), so after the lock the rule is decided again on what
             // is committed now; a client named, approved or redeemed since the list above is kept.
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             var locked = await db.Database
@@ -108,7 +108,8 @@ public sealed class AgentGrantPruner(AuthDbContext db, AgentGrantRevoker revoker
         return c => c.BlockedAt == null && c.Method != AgentClient.Operator
             // never a client with a grant that is live, unredeemed, or revoked less than 14 days ago
             && !db.AgentGrants.Any(g => g.ApplicationId == c.ApplicationId && (g.RevokedAt == null || g.RevokedAt > keepSince))
-            // never a client that a request in flight names (the run deleted the expired requests first, so these are live)
+            // never a client that a request names: the run deleted only the requests that expired more than an hour ago, so this keeps a
+            // client for a request that is live or ended up to an hour ago
             && !db.PendingAgentRequests.Any(r => r.ApplicationId == c.ApplicationId)
             && (c.RegisteredFrom != null
                 // never redeemed (RegisteredFrom goes null at the first redemption, Task 15): an hour after the latest of registration
