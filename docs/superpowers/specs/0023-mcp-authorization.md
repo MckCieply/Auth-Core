@@ -1450,11 +1450,14 @@ review in the morning).
   letter mark), which reorder text the same way and let a name read as another one on the consent screen (batch A, row 20).
   The rule refuses more than the spec, never less.
 - **A5. "401 invalid_token" at `current_user` names the case, not the header.** The package answers every refused token, an
-  agent's token at `current_user` included, with an empty `401` and `WWW-Authenticate: Bearer`, as criterion 3 fixes for all
-  its routes; the code stays. The MCP endpoint of the sample answers the challenge of the section "The MCP endpoint of the
-  sample backend": with no token, and with a token refused, `Bearer resource_metadata="…", scope="notes:read"` and no
-  `error` (RFC 6750 section 3.1 sets no error code for a request without credentials; the spec's challenge applies to a
-  refused token as well, so a client reads one challenge and starts its flow). Only `insufficient_scope` carries an `error`.
+  agent's token at `current_user` included, with an empty `401` and `WWW-Authenticate: Bearer`, as spec 0006 (its criterion 3
+  and the table "Responses the package produces") fixes for all its routes; the code stays. The MCP endpoint of the sample
+  answers the challenge of the section "The MCP endpoint of the sample backend": with no token, and with a token refused,
+  `Bearer resource_metadata="…", scope="notes:read"`. A refused token gets no `error` attribute. For a request that carried a
+  token, RFC 6750 section 3 says the server SHOULD send `error="invalid_token"`; this departs from that SHOULD, because the
+  spec's one challenge lets a client start its flow on the `401` and `resource_metadata` (the TypeScript SDK 1.26.0, which the
+  MCP Inspector uses, reads no `error` on a `401`). Only `insufficient_scope` carries an `error`. Cost if wrong: a client that
+  wants the error code sees none. The owner rules on it in the morning.
 
 ## Threat-model additions
 

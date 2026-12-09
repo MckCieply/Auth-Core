@@ -138,8 +138,9 @@ async def _message(request: Request) -> dict | Response:
         return _rpc_error(400, None, -32700, "Parse error.")
     if not isinstance(message, dict) or message.get("jsonrpc") != "2.0" or not isinstance(message.get("method"), str):
         return _rpc_error(400, _id_of(message), -32600, "Invalid request.")
-    if "id" in message and message["id"] is not None and _id_of(message) is None:
-        return _rpc_error(400, None, -32600, "Invalid request: an id is a string, a number or null.")
+    if "id" in message and _id_of(message) is None and not (message["id"] is None and message["method"].startswith("notifications/")):
+        # MCP: a request's id is a string or an integer, never null (a notification may carry none)
+        return _rpc_error(400, None, -32600, "Invalid request: an id is a string or an integer.")
     params = message.get("params", {})
     if not isinstance(params, dict):
         return _rpc_error(400, _id_of(message), -32600, "Invalid request.")

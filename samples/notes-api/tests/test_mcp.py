@@ -233,6 +233,21 @@ def test_an_id_that_is_not_a_string_or_number_is_32600_and_runs_nothing(mcp, sig
     assert len(notes_of(mcp, signer)) == before
 
 
+def test_an_id_that_is_null_runs_nothing_and_is_32600(mcp, signer):
+    before = len(notes_of(mcp, signer))
+    body = {"jsonrpc": "2.0", "id": None, "method": "tools/call", "params": {"name": "create_note", "arguments": {"text": "null id"}}}
+    sent = {"Content-Type": "application/json", "Authorization": "Bearer " + agent_token(signer)}
+
+    older = mcp.post("/mcp", content=json.dumps(body), headers=sent)
+    body["params"]["_meta"] = {VERSION_KEY: CURRENT}
+    current = mcp.post("/mcp", content=json.dumps(body), headers={**sent, "MCP-Protocol-Version": CURRENT, "Mcp-Method": "tools/call", "Mcp-Name": "create_note"})
+
+    for response in (older, current):
+        assert response.status_code == 400
+        assert response.json()["error"]["code"] == -32600
+    assert len(notes_of(mcp, signer)) == before
+
+
 def test_a_foreign_origin_is_refused_before_the_token(mcp):
     response = call(mcp, "tools/list", extra={"Origin": "http://evil.example"})
 
