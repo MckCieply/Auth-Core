@@ -193,6 +193,46 @@ def test_an_unknown_tool_is_32602(mcp, signer):
     assert response.json()["error"]["code"] == -32602
 
 
+@pytest.mark.parametrize("name", [["list_notes"], {"a": 1}, 7, None])
+def test_a_tool_name_that_is_not_a_string_is_32602_on_the_older_revision(mcp, signer, name):
+    response = legacy(mcp, "tools/call", {"name": name, "arguments": {}}, token=agent_token(signer))
+
+    assert response.status_code == 200
+    assert response.json()["error"]["code"] == -32602
+
+
+def notes_of(mcp, signer) -> list:
+    return structured(call(mcp, "tools/call", {"name": "list_notes", "arguments": {}}, token=agent_token(signer)))["notes"]
+
+
+def test_a_message_without_an_id_does_not_run_on_the_older_revision(mcp, signer):
+    before = len(notes_of(mcp, signer))
+
+    response = legacy(mcp, "tools/call", {"name": "create_note", "arguments": {"text": "no id"}}, token=agent_token(signer), request_id=None)
+
+    assert response.status_code == 202
+    assert response.content == b""
+    assert len(notes_of(mcp, signer)) == before
+
+
+@pytest.mark.parametrize("bad_id", [{"x": 1}, 1.5, True, ["a"]])
+@pytest.mark.parametrize("revision", ["older", "current"])
+def test_an_id_that_is_not_a_string_or_number_is_32600_and_runs_nothing(mcp, signer, bad_id, revision):
+    before = len(notes_of(mcp, signer))
+    params = {"name": "create_note", "arguments": {"text": "bad id"}}
+
+    response = (
+        legacy(mcp, "tools/call", params, token=agent_token(signer), request_id=bad_id)
+        if revision == "older"
+        else call(mcp, "tools/call", params, token=agent_token(signer), request_id=bad_id)
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == -32600
+    assert response.json()["id"] is None
+    assert len(notes_of(mcp, signer)) == before
+
+
 def test_a_foreign_origin_is_refused_before_the_token(mcp):
     response = call(mcp, "tools/list", extra={"Origin": "http://evil.example"})
 

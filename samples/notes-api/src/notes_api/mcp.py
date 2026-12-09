@@ -138,6 +138,8 @@ async def _message(request: Request) -> dict | Response:
         return _rpc_error(400, None, -32700, "Parse error.")
     if not isinstance(message, dict) or message.get("jsonrpc") != "2.0" or not isinstance(message.get("method"), str):
         return _rpc_error(400, _id_of(message), -32600, "Invalid request.")
+    if "id" in message and message["id"] is not None and _id_of(message) is None:
+        return _rpc_error(400, None, -32600, "Invalid request: an id is a string, a number or null.")
     params = message.get("params", {})
     if not isinstance(params, dict):
         return _rpc_error(400, _id_of(message), -32600, "Invalid request.")
@@ -152,7 +154,7 @@ async def _dispatch(request, message, agent: Principal, org_id, notes: McpNotes,
         # The older revisions: the version header, when sent, must name one of them.
         if sent_version is not None and sent_version not in OLDER:
             return _version_error(request_id, sent_version)
-        return await _older(method, params, request_id, agent, org_id, notes, not_permitted)
+        return await _older(method, params, request_id, "id" not in message, agent, org_id, notes, not_permitted)
     version = meta[VERSION_KEY]
     if not isinstance(version, str) or sent_version != version:
         return _rpc_error(400, request_id, -32020, "MCP-Protocol-Version must equal the version of the request.")
@@ -180,8 +182,8 @@ async def _dispatch(request, message, agent: Principal, org_id, notes: McpNotes,
     return _rpc_error(404, request_id, -32601, "Method not found.")
 
 
-async def _older(method, params, request_id, agent, org_id, notes, not_permitted) -> Response:
-    if request_id is None and method.startswith("notifications/"):
+async def _older(method, params, request_id, notification: bool, agent, org_id, notes, not_permitted) -> Response:
+    if notification or (request_id is None and method.startswith("notifications/")):  # a notification is never answered, nor run
         return Response(status_code=202)
     if method == "initialize":
         asked = params.get("protocolVersion")
@@ -201,7 +203,7 @@ async def _older(method, params, request_id, agent, org_id, notes, not_permitted
 
 async def _call(params, request_id, agent: Principal, org_id, notes: McpNotes, not_permitted, *, complete: bool) -> Response:
     name, arguments = params.get("name"), params.get("arguments", {})
-    if name not in PERMISSION_OF or not isinstance(arguments, dict):
+    if not isinstance(name, str) or name not in PERMISSION_OF or not isinstance(arguments, dict):
         return _rpc_error(200, request_id, -32602, "Unknown tool, or arguments that are not an object.")
     permission = PERMISSION_OF[name]
     if permission not in agent.permissions:
