@@ -1519,8 +1519,7 @@ New residual risks (the list's introduction gains "89 to 95 and 106 are spec 002
     connection still needs the person's consent.
 106. **The token pruner holds grants for one transaction.** Each hourly pass locks the agent grants of the authorizations older than 14 days
     with no token left, up to its commit. It deletes at most a million authorizations in that one transaction. A failure rolls the pass back to the
-    next hour. A grant with a token is never locked, so an agent's token request never waits
-    for its own grant. A first redemption that replaces an older grant of the same agent that has no token left and is not yet revoked can wait for one pass.
+    next hour. A grant with a token is never locked, so an agent's token request never waits for its own grant, except a refresh whose token expires during the request (it is refused anyway). A first redemption that replaces an older grant of the same agent that has no token left and is not yet revoked can wait for one pass.
 
 ## To verify during implementation
 

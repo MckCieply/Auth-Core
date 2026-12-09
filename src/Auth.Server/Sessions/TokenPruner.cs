@@ -21,7 +21,7 @@ public sealed partial class TokenPruner(IServiceScopeFactory scopes, TimeProvide
         // lock statement is a superset of the OpenIddict 7.7.1 EF store's PruneAsync predicate: older than the same threshold and no token
         // left, with no status term, because a password reset can end a tokenless authorization (a status flip) between this lock and the
         // library's delete. A grant a token request can use has a token, so it is never locked and an agent's token request never waits for its own
-        // grant; a first redemption that replaces an older grant of the same agent that has no token left and is not yet revoked (ReplaceOlderAsync) can wait for one pass. A
+        // grant, except a refresh whose token expires during the request (it is refused anyway); a first redemption that replaces an older grant of the same agent that has no token left and is not yet revoked (ReplaceOlderAsync) can wait for one pass. A
         // backlog is pruned in one transaction, and a failure rolls the pass back to the next hour. Tokens were pruned above, holding no
         // grant lock.
         var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
