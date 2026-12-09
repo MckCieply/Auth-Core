@@ -45,9 +45,17 @@ public sealed class AgentClientCapTests(PostgresFixture postgres, KeyMaterialFix
     {
         Factory.WithMcp();
 
+        // Warm the connection pool first: 25 queries hold 25 connections at the same moment, so the burst below finds them open. A cold pool
+        // makes the burst open 25 physical connections at once, and under load one can pass the 30 s connect timeout and answer 500, which
+        // says nothing about the cap. The queries write nothing and register no client.
+        await Task.WhenAll(Enumerable.Range(0, 25).Select(_ =>
+            InDbAsync(db => db.Database.ExecuteSqlRawAsync("SELECT pg_sleep(0.5)", TestContext.Current.CancellationToken))));
+
         var answers = await Task.WhenAll(Enumerable.Range(0, 25).Select(async _ =>
             (await AgentFlows.RegisterAsync(Client, address: "203.0.113.7")).Response.StatusCode));
 
+        var statuses = string.Join(", ", answers.GroupBy(a => a).OrderBy(g => g.Key).Select(g => $"{(int)g.Key} x {g.Count()}"));
+        Assert.True(answers.All(a => a is HttpStatusCode.Created or HttpStatusCode.ServiceUnavailable), $"Only 201 and 503 are expected, got: {statuses}");
         Assert.Equal(20, answers.Count(a => a == HttpStatusCode.Created));
         Assert.Equal(5, answers.Count(a => a == HttpStatusCode.ServiceUnavailable));
         Assert.Equal(20, await InDbAsync(db => db.AgentClients.CountAsync()));
