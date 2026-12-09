@@ -29,16 +29,17 @@ public sealed class McpSettingsTests
         Assert.Contains("prefix of the issuer", settings.ProblemRule, StringComparison.Ordinal);
     }
 
-    // Review of Task 2, Minor 1: the prefix is on a path boundary, so a resource that only shares leading characters is a different URI.
+    // Spec 0023, Configuration: no resource may be a prefix of the issuer, read literally as a string prefix (Ruling A-row4), so a host
+    // that only shares leading characters is refused too.
     [Theory]
     [InlineData("https://auth.example.co")]
     [InlineData("https://auth.example.com/au")]
-    public void A_resource_that_shares_only_leading_characters_with_the_issuer_is_accepted(string resource)
+    public void A_resource_that_is_a_text_prefix_of_the_issuer_is_refused(string resource)
     {
         var settings = Load(resource);
 
-        Assert.True(settings.Complete, settings.ProblemRule);
-        Assert.Equal([resource], settings.Resources);
+        Assert.Equal(McpSettings.ResourcesKey, settings.ProblemKey);
+        Assert.Contains("prefix of the issuer", settings.ProblemRule, StringComparison.Ordinal);
     }
 
     // Review of Task 2, Minor 4: an audience is not a URI in a real host, so the equality branch needs its own caller.
