@@ -208,6 +208,22 @@ describe('ProviderButtons (spec 0011)', () => {
     expect(takeReturnUrl()).toBeNull();
   });
 
+  it('a sign-in started with no return URL does not inherit one kept by an unfinished sign-in', () => {
+    const url = `/connect-agent?request=${'a'.repeat(43)}`;
+    const click = (fixture: ReturnType<typeof draw>) => {
+      const link = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>('[data-testid="provider-google"]')!;
+      link.addEventListener('click', (event) => event.preventDefault());
+      link.click();
+    };
+    click(draw((host) => host.returnUrl.set(url)));
+    click(draw(() => undefined));
+    expect(takeReturnUrl()).toBeNull();
+
+    click(draw((host) => host.returnUrl.set(url)));
+    click(draw((host) => host.returnUrl.set('//evil.example')));
+    expect(takeReturnUrl()).toBeNull();
+  });
+
   it('the target input of the buttons arms that target', () => {
     const fixture = draw((host) => {
       host.providers.set(['github']);

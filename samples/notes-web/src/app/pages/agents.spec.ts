@@ -112,4 +112,22 @@ describe('AgentsPage (spec 0023)', () => {
 
     expect(pageText(opened.fixture)).not.toContain('ola@example.test');
   });
+
+  it('says the list could not be read, and not that no agent is connected, when a read fails', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([{ path: 'agents', component: AgentsPage }]), provideHttpClient(), provideHttpClientTesting()],
+    });
+    const ctrl = TestBed.inject(HttpTestingController);
+    await signedInAs(TestBed.inject(AuthService), ctrl, manager);
+    const fixture = TestBed.createComponent(AgentsPage);
+    fixture.detectChanges();
+    ctrl.expectOne('/auth/account/agents').flush({ error: 'boom' }, status(500));
+    ctrl.expectOne('/auth/org/agents').flush({ agents: [] });
+    await settle(fixture);
+    fixture.detectChanges();
+
+    expect(has(fixture, '[data-testid="agents-error"]')).toBe(true);
+    // the company list was read and is empty: one "none"; the person's own list failed and says nothing of the kind
+    expect(fixture.nativeElement.querySelectorAll('[data-testid="agents-none"]').length).toBe(1);
+  });
 });

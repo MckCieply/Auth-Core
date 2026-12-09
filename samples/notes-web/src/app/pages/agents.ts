@@ -66,6 +66,8 @@ function agentsOf(body: unknown): AgentItem[] | null {
       <ng-template #list let-items="items" let-scope="scope">
         @if (items === null) {
           <p class="status" role="status">{{ t.loading }}</p>
+        } @else if (items === 'failed') {
+          <!-- the error above says so; "none" would say the list was read and is empty -->
         } @else if (items.length === 0) {
           <p data-testid="agents-none">{{ t.none }}</p>
         } @else {
@@ -110,8 +112,8 @@ export class AgentsPage implements OnInit {
   protected readonly canManage = computed(
     () => this.auth.me()?.org_kind === 'organization' && (this.auth.me()?.permissions.includes('members:manage') ?? false),
   );
-  protected readonly mine = signal<AgentItem[] | null>(null);
-  protected readonly company = signal<AgentItem[] | null>(null);
+  protected readonly mine = signal<AgentItem[] | 'failed' | null>(null);
+  protected readonly company = signal<AgentItem[] | 'failed' | null>(null);
   protected readonly confirming = signal<string | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -155,7 +157,7 @@ export class AgentsPage implements OnInit {
     }
   }
 
-  private async read(path: string): Promise<AgentItem[] | null> {
+  private async read(path: string): Promise<AgentItem[] | 'failed'> {
     try {
       const items = agentsOf(await firstValueFrom(this.http.get<unknown>(path)));
       if (items === null) {
@@ -164,7 +166,7 @@ export class AgentsPage implements OnInit {
       return items;
     } catch {
       this.error.set(this.common.somethingWrong);
-      return [];
+      return 'failed';
     }
   }
 }

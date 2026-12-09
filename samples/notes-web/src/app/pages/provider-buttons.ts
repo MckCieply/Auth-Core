@@ -138,6 +138,14 @@ export function rememberReturnUrl(url: string): void {
   }
 }
 
+function forgetReturnUrl(): void {
+  try {
+    sessionStorage.removeItem(RETURN_URL_KEY);
+  } catch {
+    // nothing kept that could be read back either
+  }
+}
+
 /** Reads and clears the kept page: a safe path of this app, or null (none, of another shape, or older than 10 minutes). */
 export function takeReturnUrl(): string | null {
   try {
@@ -226,9 +234,12 @@ export class ProviderButtons {
 
   protected chose(name: ProviderName): void {
     rememberProvider(name);
-    const back = this.returnUrl();
-    if (back !== null && !this.reauth()) {
-      rememberReturnUrl(back);
+    if (!this.reauth()) {
+      forgetReturnUrl(); // one kept by a sign-in that never finished must not outlive this one
+      const back = this.returnUrl();
+      if (back !== null) {
+        rememberReturnUrl(back);
+      }
     }
     if (this.reauth()) {
       armReauth(this.target());
