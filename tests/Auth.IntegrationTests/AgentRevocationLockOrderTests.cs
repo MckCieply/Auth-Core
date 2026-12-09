@@ -17,6 +17,7 @@ public sealed class AgentRevocationLockOrderTests : AgentTestBase
     private readonly StatementPause _tokenRevoke = new("UPDATE \"OpenIddictTokens\"");
     private readonly StatementPause _authorizationRevoke = new("UPDATE \"OpenIddictAuthorizations\"");
     private readonly StatementPause _accountTokenDelete = new("DELETE FROM \"OpenIddictTokens\" AS o");   // the account deletion's, by subject
+    private readonly StatementPause _authorizationPrune = new("DELETE FROM \"OpenIddictAuthorizations\"");   // the library's authorization prune, inside the pruner's transaction
     private readonly StatementPause _tokenDelete = new(
         "DELETE FROM \"OpenIddictTokens\" WHERE \"AuthorizationId\" IN (SELECT \"AuthorizationId\" FROM \"AgentGrants\"");   // the agent pruner's own statement, never the token pruner's
 
@@ -24,7 +25,7 @@ public sealed class AgentRevocationLockOrderTests : AgentTestBase
         : base(postgres, keys)
     {
         Factory.WithoutHostedService<Auth.Server.Sessions.TokenPruningService>();   // the test runs the pass itself, on the advanced clock
-        Factory.WithServices(services => services.ConfigureDbContext<AuthDbContext>(options => options.AddInterceptors(_tokenRevoke, _authorizationRevoke, _tokenDelete, _accountTokenDelete)));
+        Factory.WithServices(services => services.ConfigureDbContext<AuthDbContext>(options => options.AddInterceptors(_tokenRevoke, _authorizationRevoke, _tokenDelete, _accountTokenDelete, _authorizationPrune)));
     }
 
     private async Task<Task<HttpResponseMessage>> StartResetAsync(string email)
@@ -203,6 +204,34 @@ public sealed class AgentRevocationLockOrderTests : AgentTestBase
         Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
         Assert.Equal(0, await InDbAsync(db => db.Users.CountAsync(u => u.Id == member, TestContext.Current.CancellationToken)));
         Assert.Equal(0, await InDbAsync(db => db.AgentGrants.CountAsync(TestContext.Current.CancellationToken)));
+    }
+
+    [Fact]
+    public async Task The_token_pruner_never_locks_a_valid_old_agent_grant()
+    {
+        var (company, _, session) = await PersonAsync();
+        var first = await CodeAsync(session, company);
+        _ = await TokensAsync(first);
+        var coded = await CodeAsync(session, company);   // a second connection of the same agent ends the first one: a prunable authorization
+        var tokens = await TokensAsync(coded);
+        // Both authorizations are older than the sliding window; the first is revoked (prunable), the second stays valid.
+        await InDbAsync(db => db.Database.ExecuteSqlRawAsync("""UPDATE "OpenIddictAuthorizations" SET "CreationDate" = "CreationDate" - interval '15 days'""", TestContext.Current.CancellationToken));
+
+        _authorizationPrune.Arm();
+        var pruning = Task.Run(async () =>
+        {
+            await Factory.Services.GetRequiredService<Auth.Server.Sessions.TokenPruner>().PruneOnceAsync(TestContext.Current.CancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }, TestContext.Current.CancellationToken);
+        await _authorizationPrune.Reached;   // the pass holds its locks and waits before the library deletes the authorizations
+
+        // The valid grant is not in the pass's lock set, so its token request finishes while the pass is paused.
+        using var refreshed = await RefreshAsync(tokens.RefreshToken, coded.Started.ClientId).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
+
+        _authorizationPrune.Release();
+        using var pruned = await pruning;
+        Assert.Equal(1, await InDbAsync(db => db.AgentGrants.CountAsync(g => g.Id == tokens.GrantId, TestContext.Current.CancellationToken)));
     }
 
     [Fact]

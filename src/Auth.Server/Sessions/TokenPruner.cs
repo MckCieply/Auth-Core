@@ -16,10 +16,13 @@ public sealed partial class TokenPruner(IServiceScopeFactory scopes, TimeProvide
 
         await using var scope = scopes.CreateAsyncScope();
         var tokens = await scope.ServiceProvider.GetRequiredService<IOpenIddictTokenManager>().PruneAsync(threshold, cancellationToken);
-        // Spec 0023 → Lock order: the library's delete of an authorization cascades to its agent grant. So the grants of every authorization
-        // old enough to be pruned are locked first, in Id order (the live ones too: a password reset can end an authorization without a
-        // grant lock), and the library's authorization pass runs in the same transaction, under those locks. Tokens were pruned above,
-        // holding no grant lock.
+        // Spec 0023 → Lock order: the library's delete of an authorization cascades to its agent grant. So the grants of exactly the
+        // authorizations the library's pass will delete are locked first, in Id order, and the pass runs in the same transaction, under those
+        // locks. The lock statement repeats the predicate of the OpenIddict 7.7.1 EF store's PruneAsync (older than the threshold, status not
+        // valid or ad hoc, and no token left) with the same threshold; a valid grant is never in it, so the token requests of live agents
+        // never wait for a pass. During a pass, only the grants of ended authorizations are held, and a backlog is pruned in one
+        // transaction (up to a million authorizations; a failure rolls the pass back to the next hour). Tokens were pruned above, holding no
+        // grant lock.
         var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
         long authorizations;
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
@@ -27,11 +30,11 @@ public sealed partial class TokenPruner(IServiceScopeFactory scopes, TimeProvide
             _ = await db.Database
                 .SqlQuery<Guid>($"""
                     SELECT g."Id" AS "Value" FROM "AgentGrants" g JOIN "OpenIddictAuthorizations" a ON a."Id" = g."AuthorizationId"
-                    WHERE a."CreationDate" < {threshold}
+                    WHERE a."CreationDate" < {threshold} AND (a."Status" <> 'valid' OR a."Status" IS NULL OR a."Type" = 'ad-hoc')
+                      AND NOT EXISTS (SELECT 1 FROM "OpenIddictTokens" t WHERE t."AuthorizationId" = a."Id")
                     ORDER BY g."Id" FOR UPDATE OF g
                     """)
                 .ToListAsync(cancellationToken);
-            // Tokens first: an authorization is only removable once no token refers to it.
             authorizations = await scope.ServiceProvider.GetRequiredService<IOpenIddictAuthorizationManager>().PruneAsync(threshold, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }

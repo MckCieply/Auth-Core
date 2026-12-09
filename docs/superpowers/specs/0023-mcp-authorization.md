@@ -1517,6 +1517,9 @@ New residual risks (the list's introduction gains "89 to 95 are spec 0023's"):
 95. **Local agents cannot be blocked for good.** A program on the person's computer that uses a loopback redirect URI
     can register again under a new client id after a block, because loopback hosts cannot be blocked. Each new
     connection still needs the person's consent.
+96. **The token pruner holds the grants of ended authorizations for one transaction.** Each hourly pass locks the agent grants of
+    the authorizations it will delete until it commits; a backlog is one transaction over up to a million rows, and a failure rolls
+    it back to the next hour. Valid grants are never locked, so live agents never wait for it.
 
 ## To verify during implementation
 
@@ -1591,8 +1594,12 @@ New residual risks (the list's introduction gains "89 to 95 are spec 0023's"):
   under no other lock (see Token endpoint). Check against the plan's code that there is no cycle.
   One order holds for every path that revokes or deletes grants, tokens or authorizations, cascades included: the parent
   rows in spec 0015's order (company, address, membership rows, account row, then the client row where a path has one), then the affected grant rows `FOR UPDATE ORDER BY Id`, then the
-  tokens, then the authorizations. It is written at `AgentGrantRevoker`. `TokenPruner` takes the grants of every authorization old
-  enough to be pruned before the library's authorization pass, so that pass's cascade only meets held rows.
+  tokens, then the authorizations. It is written at `AgentGrantRevoker`. `TokenPruner` takes the grants of exactly the authorizations
+  the library's authorization pass will delete (the library's predicate: older than the threshold, status not valid or ad hoc, no token
+  left; the same threshold in both statements) before that pass, so its cascade only meets held rows, and never the grant of a valid
+  authorization. Company deletion locks its grant set (the company's and the doomed members') before the doomed members' account rows,
+  because `AccountDeletion`'s mail rows must precede them; this is safe while every path that holds an account row and then a grant reaches
+  it through a membership row, which the deletion already holds.
 - **`AgentSignInResult`.** Check that OpenIddict 7.7.1 makes the code's redemption and the new token entries through
   the request's `AuthDbContext`, inside the open transaction, as `AtomicSignInResult` relies on for the JSON flows.
 - **`TokenPruner`** keeps valid permanent authorizations. Check that a revoked one is pruned after 14 days and that the
