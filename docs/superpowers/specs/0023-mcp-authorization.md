@@ -1445,6 +1445,16 @@ review in the morning).
   leading `?` and counts characters, so the longest query that passes is 8,191 characters after the `?`, one stricter than "at most
   8,192 bytes" (RFC 3986 does not count the `?`). Kestrel's own 8 KiB request line refuses such a request first in production.
   The cap refuses more than the spec, never less; widening it would accept more, so it is left and recorded here.
+- **A4. The name rule also refuses three direction marks.** The name rule lists the bidirectional controls U+202A to U+202E
+  and U+2066 to U+2069. The code also refuses U+200E (left-to-right mark), U+200F (right-to-left mark) and U+061C (Arabic
+  letter mark), which reorder text the same way and let a name read as another one on the consent screen (batch A, row 20).
+  The rule refuses more than the spec, never less.
+- **A5. "401 invalid_token" at `current_user` names the case, not the header.** The package answers every refused token, an
+  agent's token at `current_user` included, with an empty `401` and `WWW-Authenticate: Bearer`, as criterion 3 fixes for all
+  its routes; the code stays. The MCP endpoint of the sample answers the challenge of the section "The MCP endpoint of the
+  sample backend": with no token, and with a token refused, `Bearer resource_metadata="…", scope="notes:read"` and no
+  `error` (RFC 6750 section 3.1 sets no error code for a request without credentials; the spec's challenge applies to a
+  refused token as well, so a client reads one challenge and starts its flow). Only `insufficient_scope` carries an `error`.
 
 ## Threat-model additions
 
