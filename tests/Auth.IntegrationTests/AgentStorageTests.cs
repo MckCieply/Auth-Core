@@ -23,6 +23,13 @@ public sealed class AgentStorageTests(PostgresFixture postgres, KeyMaterialFixtu
     }
 
     [Fact]
+    public async Task The_model_snapshot_agrees_with_the_model()
+    {
+        // A hand edit of a migration or of the model that leaves them apart would make the next migration carry the difference.
+        Assert.False(await InDbAsync(db => Task.FromResult(db.Database.HasPendingModelChanges())));
+    }
+
+    [Fact]
     public async Task The_binding_cookie_cleanup_selects_through_an_index_on_the_cookie_label()
     {
         // BindingCookies.CleanUpAsync filters pending requests by CookieLabel on every first arrival that carries a binding cookie.

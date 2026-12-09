@@ -40,7 +40,7 @@ public sealed record ProviderAcceptance(string? Error, ApplicationUser? Account 
 /// </summary>
 public sealed class InviteAcceptance(
     AuthDbContext db, UserManager<ApplicationUser> users, IOpenIddictTokenManager tokens,
-    IOpenIddictAuthorizationManager authorizations, TimeProvider clock, AuditLog audit)
+    IOpenIddictAuthorizationManager authorizations, TimeProvider clock, AuditLog audit, Auth.Server.Agents.AgentGrantRevoker revoker)
 {
     /// <summary>
     /// The company, address and role of a usable invitation, and whether the address has a private account; the token stays usable. Unknown,
@@ -170,6 +170,9 @@ public sealed class InviteAcceptance(
             // account with no personal space ignores the flag and simply joins.
             if (leavePrivateAccount && locked.PersonalSpaceId is { } personal)
             {
+                // Spec 0023 → Revocation and Lock order: the agents connected to the personal space end with it, as at a removal. The account
+                // and membership locks are held already; the revoker takes the grant rows, then the tokens, then the authorization.
+                await revoker.RevokeInCompanyAsync(personal, user.Id, user.Id, cancellationToken);
                 await db.Memberships.Where(m => m.UserId == user.Id && m.CompanyId == personal).ExecuteDeleteAsync(cancellationToken);
                 await db.Companies.Where(c => c.Id == personal && c.Kind == CompanyKind.Personal).ExecuteDeleteAsync(cancellationToken);
                 leftPersonalSpace = personal;

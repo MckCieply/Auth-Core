@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Auth.IntegrationTests.Infrastructure;
+using Auth.Server.Agents;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.JsonWebTokens;
 
@@ -359,5 +360,58 @@ public sealed class AgentTokenEndpointTests(PostgresFixture postgres, KeyMateria
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
         Assert.Equal("invalid_scope", AgentFlows.ErrorOf(refused));
         Assert.Null((await InDbAsync(db => db.AgentGrants.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken))).RevokedAt);
+    }
+
+    /// <summary>Spec 0023, criterion 6 last sentence: a person's auth_rt cookie and Bearer token change nothing at the token endpoint.</summary>
+    [Fact]
+    public async Task The_token_endpoint_ignores_an_auth_rt_cookie_and_an_authorization_header()
+    {
+        var (company, _, session) = await PersonAsync();
+
+        async Task<HttpResponseMessage> ExchangeAsync(Coded coded, bool withCredentials, bool broken)
+        {
+            var form = CodeForm(coded);
+            if (broken)
+            {
+                form["code_verifier"] = "wrong";
+            }
+
+            using var request = new HttpRequestMessage(HttpMethod.Post, McpPaths.Token) { Content = new FormUrlEncodedContent(form) };
+            if (withCredentials)
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+                request.Headers.TryAddWithoutValidation("Cookie", $"{SessionApi.CookieName}={session.RefreshToken}");
+            }
+
+            return await Agent.SendAsync(request, TestContext.Current.CancellationToken);
+        }
+
+        // A refused exchange: the same status, the same body, and no cookie set or cleared, with and without the person's credentials.
+        using var plainRefused = await ExchangeAsync(await CodeAsync(session, company), withCredentials: false, broken: true);
+        using var credentialRefused = await ExchangeAsync(await CodeAsync(session, company), withCredentials: true, broken: true);
+        Assert.Equal(HttpStatusCode.BadRequest, plainRefused.StatusCode);
+        Assert.Equal(plainRefused.StatusCode, credentialRefused.StatusCode);
+        Assert.Equal(
+            await plainRefused.Content.ReadAsStringAsync(TestContext.Current.CancellationToken),
+            await credentialRefused.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.False(credentialRefused.Headers.Contains("Set-Cookie"));
+        Assert.False(credentialRefused.Headers.Contains("WWW-Authenticate"));
+
+        // A good exchange: the same shape and the agent's own claims, not the person's session; the cookie is not touched.
+        using var plain = await ExchangeAsync(await CodeAsync(session, company), withCredentials: false, broken: false);
+        using var credential = await ExchangeAsync(await CodeAsync(session, company), withCredentials: true, broken: false);
+        Assert.Equal(HttpStatusCode.OK, plain.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, credential.StatusCode);
+        Assert.False(credential.Headers.Contains("Set-Cookie"));
+        var plainBody = await plain.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        var credentialBody = await credential.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        Assert.Equal(
+            plainBody.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal),
+            credentialBody.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(plainBody.GetProperty("scope").GetString(), credentialBody.GetProperty("scope").GetString());
+        var jwt = new JsonWebTokenHandler().ReadJsonWebToken(credentialBody.GetProperty("access_token").GetString());
+        Assert.NotNull(jwt.GetClaim("grant_id"));
+        Assert.NotEqual(session.AccessToken, credentialBody.GetProperty("access_token").GetString());
+        Assert.NotEqual(session.RefreshToken, credentialBody.GetProperty("refresh_token").GetString());
     }
 }
