@@ -1438,9 +1438,10 @@ review in the morning).
   grant with `ended`, set later by `AgentGrantPruner` "without an audit row". The code revokes at once through
   `AgentGrantRevoker` with reason `ended` and writes `agent.grant_revoked` (rulings T15-replay-audit and T16-replay: a replay is
   worth recording; cost if wrong: one extra audit row per replayed code).
-- **A2. Criterion 21 after a block.** A refresh after the client is blocked answers `invalid_client` (`401`), not `invalid_grant`,
-  and the grant stays live and listed until the person or an admin ends it, because blocking the client does not revoke the
-  grant (spec line 623, ruling T11-code, ruling T16). The rest of criterion 21 is unchanged.
+- **A2. Criterion 21 after a block.** A refresh after `block-client` answers `invalid_client` (`401`), not `invalid_grant`, because
+  the blocked check runs before the grant check (spec line 623, rulings T11-code and T16). The command has already revoked every
+  grant of the client (`client_blocked`, `AgentClientCommands.EndGrantsAsync`), so the grant is no longer listed, at once. The rest
+  of criterion 21 is unchanged.
 - **A3. The query cap counts the `?`.** The check on the query string of the authorization endpoint reads the raw value with its
   leading `?` and counts characters, so the longest query that passes is 8,191 characters after the `?`, one stricter than "at most
   8,192 bytes" (RFC 3986 does not count the `?`). Kestrel's own 8 KiB request line refuses such a request first in production.
@@ -1458,6 +1459,13 @@ review in the morning).
   spec's one challenge lets a client start its flow on the `401` and `resource_metadata` (the TypeScript SDK 1.26.0, which the
   MCP Inspector uses, reads no `error` on a `401`). Only `insufficient_scope` carries an `error`. Cost if wrong: a client that
   wants the error code sees none. The owner rules on it in the morning.
+- **A6. A deleted account at ticket use is `invalid_request`.** The spec makes a person who is gone the `access_denied` of a
+  denial. Deleting the account cascades the pending request away, so the second arrival finds no request and answers
+  `invalid_request` to the consent URL (ruling T14-deleted). Cost if wrong: one error code.
+- **A7. A session end denies the person's unused approved tickets.** The request stores no approving session (no schema
+  change), so any logout or session end of the person denies
+  all of their unused approved tickets before the grant is made. This fails closed (task 14 fix round 1, within ruling
+  T14-pw). Cost if wrong: a person who signs out between approving and the agent's second arrival starts the connection again.
 
 ## Threat-model additions
 

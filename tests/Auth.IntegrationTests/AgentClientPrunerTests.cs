@@ -68,6 +68,32 @@ public sealed class AgentClientPrunerTests : AgentTestBase
     }
 
     [Fact]
+    public async Task A_pruner_that_waits_behind_a_first_arrival_keeps_the_client_the_arrival_names()
+    {
+        var client = await RegisterAsync();
+        var applicationId = (await ClientRowAsync(client))!.ApplicationId;
+        Clock.Advance(TimeSpan.FromHours(1) + TimeSpan.FromMinutes(1));   // unused for an hour: the pruner's list names it
+        // The test holds the application row, so the arrival stops at the foreign-key check of its insert, with its share lock on the client row.
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+        await using var transaction = await db.Database.BeginTransactionAsync(TestContext.Current.CancellationToken);
+        await db.Database.ExecuteSqlAsync(
+            $"""SELECT 1 FROM "OpenIddictApplications" WHERE "Id" = {applicationId} FOR UPDATE""", TestContext.Current.CancellationToken);
+        var arrival = AuthorizeAsync(Query(client));
+        await HeldLock.WaitForWaitersAsync(Factory, 1, arrival);
+        var pruner = RunAgentPrunerAsync();   // lists the client, then waits for its row behind the arrival's share lock
+        await HeldLock.WaitForWaitersAsync(Factory, 2, arrival);
+        await transaction.CommitAsync(TestContext.Current.CancellationToken);
+
+        using var response = await arrival;
+        await pruner;
+
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.NotNull(await ClientRowAsync(client));
+        Assert.Equal(1, await InDbAsync(d => d.PendingAgentRequests.CountAsync(TestContext.Current.CancellationToken)));
+    }
+
+    [Fact]
     public async Task A_client_with_a_request_in_flight_is_kept_however_old_its_dates_are()
     {
         var client = await RegisterAsync();
