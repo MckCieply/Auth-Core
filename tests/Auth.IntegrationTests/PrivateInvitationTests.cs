@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Auth.IntegrationTests;
 
 /// <summary>Spec 0010 → Invitations: inviting a private person is a warning, not a refusal.</summary>
-public sealed class PrivateInvitationTests(PostgresFixture postgres, KeyMaterialFixture keys) : AuditTestBase(postgres, keys)
+public sealed class PrivateInvitationTests(PostgresFixture postgres, KeyMaterialFixture keys) : AgentTestBase(postgres, keys)
 {
     private const string Private = "ola@poczta.test";
     private const string Ignored = "Ignored-Passw0rd";
@@ -200,6 +200,33 @@ public sealed class PrivateInvitationTests(PostgresFixture postgres, KeyMaterial
         Assert.Equal(space.ToString(), AuditApi.Text(row, "personal_org_id"));
         Assert.Equal(["left_private_account", "personal_org_id", "role"], AuditApi.DetailNames(row));
         await AssertNoSecretsAsync(Ignored, UserPassword, token);
+    }
+
+    [Fact]
+    public async Task Leaving_the_private_account_ends_the_agents_connected_to_its_space()   // spec 0023 → Revocation, final review
+    {
+        Factory.WithManifest(AuthAppFactory.McpManifest + AuthAppFactory.PrivateBlock);   // a personal space holds a product permission to grant
+        var (user, space) = await CreatePrivateAccountAsync(Private);
+        var session = await SessionApi.LoginAsync(Client, Private, UserPassword);
+        var tokens = await TokensAsync(await CodeAsync(session, space));
+        var authorizationId = await InDbAsync(db => db.AgentGrants.Where(g => g.Id == tokens.GrantId).Select(g => g.AuthorizationId)
+            .SingleAsync(TestContext.Current.CancellationToken));
+        var (_, _, token) = await InvitedAsync();
+
+        using (var accepted = await TenancyApi.AcceptLeaving(Client, token, Ignored))
+        {
+            await TenancyApi.AssertEmptyAsync(accepted, HttpStatusCode.NoContent);
+        }
+
+        Assert.Equal("revoked", await InDbAsync(db => db.Database
+            .SqlQuery<string>($"""SELECT "Status" AS "Value" FROM "OpenIddictAuthorizations" WHERE "Id" = {authorizationId}""")
+            .SingleAsync(TestContext.Current.CancellationToken)));
+        var row = await SingleAsync(AuditKinds.AgentGrantRevoked);
+        Assert.Equal(user, row.SubjectUserId);
+        Assert.Null(row.ActorUserId);   // the link is anonymous, as for invite.accepted
+        Assert.Equal(space, row.OrgId);
+        Assert.Contains(AgentGrant.ReasonMembershipEnded, row.Details, StringComparison.Ordinal);
+        Assert.Contains(tokens.GrantId.ToString(), row.Details, StringComparison.Ordinal);
     }
 
     [Fact]

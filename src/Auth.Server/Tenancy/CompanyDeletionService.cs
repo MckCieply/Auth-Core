@@ -15,7 +15,8 @@ namespace Auth.Server.Tenancy;
 /// this company: <c>403 permissions_changed</c> at the company API, <c>401 invalid_grant</c> at refresh; the <c>401</c> of an unknown address
 /// at login when the account is gone.
 /// </summary>
-public sealed class CompanyDeletionService(AuthDbContext db, CompanyGuard guard, ManifestHolder manifest, AccountDeletion deletion, AuditLog audit)
+public sealed class CompanyDeletionService(
+    AuthDbContext db, CompanyGuard guard, ManifestHolder manifest, AccountDeletion deletion, AuditLog audit, Auth.Server.Agents.AgentGrantRevoker revoker)
 {
     /// <summary>
     /// Refused, in this order: <c>not_found</c> (no such company), <c>permissions_changed</c> (a member who no longer holds
@@ -82,16 +83,30 @@ public sealed class CompanyDeletionService(AuthDbContext db, CompanyGuard guard,
         // company; a member who has another space keeps the account and the sessions there (spec 0015). Under the company lock only, never
         // an address lock per member (spec 0010 → Locks): a large company could not be deleted otherwise.
         await db.Memberships.Where(m => m.CompanyId == companyId).ExecuteDeleteAsync(cancellationToken);
+
         var keepers = await db.Memberships.AsNoTracking()
             .Where(m => members.Contains(m.UserId))
             .Select(m => m.UserId)
             .Distinct()
             .ToListAsync(cancellationToken);
         List<Guid> doomed = [.. members.Except(keepers)];
+
+        // Spec 0023 → Lock order: every grant this deletion ends or cascades away, the company's and the doomed members' (they may sit in
+        // other companies), locked as one set in Id order before any of them is revoked or deleted. The memberships are gone and the
+        // doomed accounts are not yet locked: a token endpoint cannot get past the deleted membership, so no one holds an account row
+        // and waits for a grant here.
+        _ = await db.Database
+            .SqlQuery<Guid>($"""SELECT "Id" AS "Value" FROM "AgentGrants" WHERE "CompanyId" = {companyId} OR "UserId" = ANY({doomed}) ORDER BY "Id" FOR UPDATE""")
+            .ToListAsync(cancellationToken);
         if (doomed.Count > 0)
         {
             await deletion.DeleteAsync(doomed, AccountDeletionReason.OrgDeleted, current, companyId, cancellationToken);
         }
+
+        // Spec 0023 → Revocation and Lock order: the grants of the surviving members end after the memberships and after the account step (a
+        // password reset holds the account row, then the tokens, then the authorizations); the audit rows and the revoked authorizations are
+        // staged in this transaction, the grant rows then cascade away with the company. A deleted account took its grants with it.
+        await revoker.RevokeInCompanyAsync(companyId, null, current.UserId, cancellationToken);
 
         var roles = await db.CompanyRoles.Where(r => r.CompanyId == companyId).ExecuteDeleteAsync(cancellationToken);
         await db.Companies.Where(c => c.Id == companyId).ExecuteDeleteAsync(cancellationToken);

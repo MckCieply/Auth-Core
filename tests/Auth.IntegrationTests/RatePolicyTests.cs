@@ -83,8 +83,8 @@ public sealed class RatePolicyTests
     [Fact]
     public void The_names_and_defaults_are_those_of_the_contract()
     {
-        Assert.Equal(["login", "refresh", "email", "invite", "general"], Enum.GetValues<RatePolicy>().Select(RatePolicies.NameOf));
-        Assert.Equal([30, 60, 10, 20, 300], Enum.GetValues<RatePolicy>().Select(RatePolicies.DefaultPermitPerMinute));
+        Assert.Equal(["login", "refresh", "email", "invite", "general", "register"], Enum.GetValues<RatePolicy>().Select(RatePolicies.NameOf));
+        Assert.Equal([30, 60, 10, 20, 300, 10], Enum.GetValues<RatePolicy>().Select(RatePolicies.DefaultPermitPerMinute));
     }
 
     // Spec 0016: creating another company is a POST to /auth/orgs, counted with the other per-IP "invite" paths.

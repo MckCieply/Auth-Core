@@ -19,12 +19,20 @@ public sealed record RevokeKeyCommand(string Key) : AdminCommand;
 
 public sealed record ListKeysCommand(string Org) : AdminCommand;
 
+public sealed record AddClientCommand(string Name, IReadOnlyList<string> RedirectUris) : AdminCommand;
+
+public sealed record ListClientsCommand(bool Blocked) : AdminCommand;
+
+public sealed record BlockClientCommand(string? Client, string? Host) : AdminCommand;
+
+public sealed record UnblockClientCommand(string? Client, string? Host) : AdminCommand;
+
 /// <summary>The outcome of reading the arguments: a command, or the code of what is wrong with them.</summary>
 public readonly record struct AdminParseResult(AdminCommand? Command, string? Error);
 
 /// <summary>
-/// Reads the arguments of the eight operator commands by hand (spec 0005 → Operator CLI, spec 0008): <c>--name value</c> or
-/// <c>--name=value</c> in any order, and the flag <c>--force</c> on <c>remove-member</c>. Eight commands do not need a
+/// Reads the arguments of the twelve operator commands by hand (spec 0005 → Operator CLI, spec 0008): <c>--name value</c> or
+/// <c>--name=value</c> in any order, and the flag <c>--force</c> on <c>remove-member</c>. Twelve commands do not need a
 /// command-line library, and a library is one more dependency in an image that has to stay small.
 /// </summary>
 public static class AdminArguments
@@ -40,18 +48,27 @@ public static class AdminArguments
           create-key    --org <id> --label <text> --permissions <a,b,...> --days <n>
           revoke-key    --key <id>
           list-keys     --org <id>
+          add-client     --name <name> --redirect-uri <uri> [--redirect-uri <uri> ...]
+          list-clients   [--blocked]
+          block-client   --client <id> | --host <host>
+          unblock-client --client <id> | --host <host>
         """;
 
-    private static readonly Dictionary<string, (string[] Options, string[] Flags)> Commands = new(StringComparer.Ordinal)
+    // Options: required once. Flags: present or not. Repeatable: required at least once, any number of times. OneOf: exactly one of them.
+    private static readonly Dictionary<string, (string[] Options, string[] Flags, string[] Repeatable, string[] OneOf)> Commands = new(StringComparer.Ordinal)
     {
-        ["create-org"] = (["name"], []),
-        ["invite"] = (["org", "email", "role"], []),
-        ["list-orgs"] = ([], []),
-        ["remove-member"] = (["org", "email"], ["force"]),
-        ["delete-org"] = (["org", "confirm"], []),
-        ["create-key"] = (["org", "label", "permissions", "days"], []),
-        ["revoke-key"] = (["key"], []),
-        ["list-keys"] = (["org"], []),
+        ["create-org"] = (["name"], [], [], []),
+        ["invite"] = (["org", "email", "role"], [], [], []),
+        ["list-orgs"] = ([], [], [], []),
+        ["remove-member"] = (["org", "email"], ["force"], [], []),
+        ["delete-org"] = (["org", "confirm"], [], [], []),
+        ["create-key"] = (["org", "label", "permissions", "days"], [], [], []),
+        ["revoke-key"] = (["key"], [], [], []),
+        ["list-keys"] = (["org"], [], [], []),
+        ["add-client"] = (["name"], [], ["redirect-uri"], []),
+        ["list-clients"] = ([], ["blocked"], [], []),
+        ["block-client"] = ([], [], [], ["client", "host"]),
+        ["unblock-client"] = ([], [], [], ["client", "host"]),
     };
 
     /// <param name="args">What follows <c>admin</c> on the command line.</param>
@@ -71,6 +88,7 @@ public static class AdminArguments
 
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         var flags = new HashSet<string>(StringComparer.Ordinal);
+        var repeated = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         for (var i = 1; i < args.Count; i++)
         {
             var argument = args[i];
@@ -90,7 +108,8 @@ public static class AdminArguments
                 continue;
             }
 
-            if (!spec.Options.Contains(name, StringComparer.Ordinal))
+            var isRepeatable = spec.Repeatable.Contains(name, StringComparer.Ordinal);
+            if (!isRepeatable && !spec.Options.Contains(name, StringComparer.Ordinal) && !spec.OneOf.Contains(name, StringComparer.Ordinal))
             {
                 return Fail("unknown_option");
             }
@@ -109,15 +128,36 @@ public static class AdminArguments
                 return Fail("missing_value");
             }
 
-            if (!values.TryAdd(name, value))
+            if (isRepeatable)
+            {
+                if (!repeated.TryAdd(name, [value]))
+                {
+                    repeated[name].Add(value);
+                }
+            }
+            else if (!values.TryAdd(name, value))
             {
                 return Fail("duplicate_option");
             }
         }
 
-        if (spec.Options.Any(option => !values.ContainsKey(option)))
+        if (spec.Options.Any(option => !values.ContainsKey(option)) || spec.Repeatable.Any(option => !repeated.ContainsKey(option)))
         {
             return Fail("missing_option");
+        }
+
+        if (spec.OneOf.Length > 0)
+        {
+            var present = spec.OneOf.Count(values.ContainsKey);
+            if (present == 0)
+            {
+                return Fail("missing_option");
+            }
+
+            if (present > 1)
+            {
+                return Fail("unexpected_argument");
+            }
         }
 
         return new AdminParseResult(
@@ -130,6 +170,10 @@ public static class AdminArguments
                 "create-key" => new CreateKeyCommand(values["org"], values["label"], values["permissions"], values["days"]),
                 "revoke-key" => new RevokeKeyCommand(values["key"]),
                 "list-keys" => new ListKeysCommand(values["org"]),
+                "add-client" => new AddClientCommand(values["name"], repeated["redirect-uri"]),
+                "list-clients" => new ListClientsCommand(flags.Contains("blocked")),
+                "block-client" => new BlockClientCommand(values.GetValueOrDefault("client"), values.GetValueOrDefault("host")),
+                "unblock-client" => new UnblockClientCommand(values.GetValueOrDefault("client"), values.GetValueOrDefault("host")),
                 _ => new RemoveMemberCommand(values["org"], values["email"], flags.Contains("force")),
             },
             null);

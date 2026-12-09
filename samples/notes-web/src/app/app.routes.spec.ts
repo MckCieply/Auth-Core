@@ -6,6 +6,8 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { adminMe, settle, signedInAs } from '../testing/helpers';
 import { routes } from './app.routes';
 import { AuthService } from './auth/auth.service';
+import { AgentsPage } from './pages/agents';
+import { ConnectAgentPage } from './pages/connect-agent';
 import { LoginPage } from './pages/login';
 import { NotesPage } from './pages/notes';
 import { ProviderFinishPage } from './pages/provider-finish';
@@ -112,5 +114,21 @@ describe('routes', () => {
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/keys');
     expect(TestBed.inject(Router).url).toBe('/login?returnUrl=%2Fkeys');
+  });
+
+  it('connect-agent has no guard', () => {
+    const route = routes.find((candidate) => candidate.path === 'connect-agent');
+    expect(route?.component).toBe(ConnectAgentPage);
+    expect(route?.canActivate).toBeUndefined();
+    expect(route?.redirectTo).toBeUndefined();
+  });
+
+  it('agents is guarded', async () => {
+    const route = routes.find((candidate) => candidate.path === 'agents');
+    expect(route?.component).toBe(AgentsPage);
+    expect(route?.canActivate).toBeDefined();
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/agents');
+    expect(TestBed.inject(Router).url).toBe('/login?returnUrl=%2Fagents');
   });
 });

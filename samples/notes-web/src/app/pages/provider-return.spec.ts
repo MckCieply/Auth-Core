@@ -6,7 +6,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { vi } from 'vitest';
 import { has, pageText, providerMe, realLocation, settle } from '../../testing/helpers';
-import { armReauth, rememberProvider } from './provider-buttons';
+import { armReauth, rememberProvider, rememberReturnUrl } from './provider-buttons';
 import { ProviderReturnPage } from './provider-return';
 
 const status = (code: number) => ({ status: code, statusText: String(code) });
@@ -36,6 +36,7 @@ async function open(fragment: string | null, removal: 'works' | 'false' | 'rejec
       provideRouter([
         { path: 'provider-return', component: ProviderReturnPage },
         { path: 'notes', component: Landing },
+        { path: 'connect-agent', component: Landing },
         { path: 'settings', component: Landing },
         { path: 'login', component: Landing },
         { path: 'provider-link', component: Landing },
@@ -129,6 +130,28 @@ describe('ProviderReturnPage (spec 0011)', () => {
     expect(router.url).toBe('/notes');
     expect(window.location.pathname).toBe('/notes');
     expect(history.length).toBe(entries);
+  });
+
+  it('a sign-in through a provider goes to the kept return URL', async () => {
+    const back = `/connect-agent?request=${'a'.repeat(43)}`;
+    rememberReturnUrl(back);
+    const { harness, ctrl, router } = await open(`ticket=${TICKET}&purpose=sign_in`);
+    ctrl.expectOne('/auth/providers/exchange').flush({ status: 'authenticated', access_token: 'tok-p' });
+    await settle();
+    ctrl.expectOne('/auth/me').flush(providerMe);
+    await settle(harness.fixture);
+    await settle(harness.fixture);
+    expect(router.url).toBe(back);
+  });
+
+  it('a sign-in without a kept return URL goes to the notes, as before', async () => {
+    const { harness, ctrl, router } = await open(`ticket=${TICKET}&purpose=sign_in`);
+    ctrl.expectOne('/auth/providers/exchange').flush({ status: 'authenticated', access_token: 'tok-p' });
+    await settle();
+    ctrl.expectOne('/auth/me').flush(providerMe);
+    await settle(harness.fixture);
+    await settle(harness.fixture);
+    expect(router.url).toBe('/notes');
   });
 
   it.each([['false' as const], ['rejects' as const]])(

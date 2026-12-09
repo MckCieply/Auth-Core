@@ -236,6 +236,7 @@ public sealed class ProviderStartTests : ProviderTestBase
     [InlineData("?invite=" + Invite43)]
     public async Task The_start_reads_no_account_and_no_invitation(string query)   // criterion 6: statement capture
     {
+        _ = Client;   // the host is built at first use: build it before the capture window starts
         var mark = Logs.Entries.Count;
 
         await StartAsync("google", query);

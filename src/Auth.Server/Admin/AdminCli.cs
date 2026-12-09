@@ -1,6 +1,7 @@
 using System.Globalization;
 using Auth.Infrastructure;
 using Auth.Infrastructure.Persistence;
+using Auth.Server.Agents;
 using Auth.Server.ApiKeys;
 using Auth.Server.Tenancy;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -65,9 +66,14 @@ public static class AdminCli
             using var scope = app.Services.CreateScope();
             var operatorCommands = scope.ServiceProvider.GetRequiredService<OperatorCommands>();
             var keyCommands = scope.ServiceProvider.GetRequiredService<ApiKeyCommands>();
-            return command is CreateKeyCommand or RevokeKeyCommand or ListKeysCommand
-                ? await ExecuteKeyAsync(command, keyCommands, output, error, cancellationToken)
-                : await ExecuteAsync(command, operatorCommands, output, error, cancellationToken);
+            var clientCommands = scope.ServiceProvider.GetRequiredService<AgentClientCommands>();
+            return command switch
+            {
+                CreateKeyCommand or RevokeKeyCommand or ListKeysCommand => await ExecuteKeyAsync(command, keyCommands, output, error, cancellationToken),
+                AddClientCommand or ListClientsCommand or BlockClientCommand or UnblockClientCommand =>
+                    await ExecuteClientAsync(command, clientCommands, output, error, cancellationToken),
+                _ => await ExecuteAsync(command, operatorCommands, output, error, cancellationToken),
+            };
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -190,6 +196,66 @@ public static class AdminCli
                         $"{key.Id}\t{key.Label}\t{string.Join(',', key.Permissions)}\t{ApiKeyFormat.Timestamp(key.ExpiresAt)}\t{key.State}");
                 }
 
+                return Done;
+
+            default:
+                throw new InvalidOperationException("A command that the parser makes is not handled.");
+        }
+    }
+
+    /// <summary>Spec 0023, Operator commands.</summary>
+    private static async Task<int> ExecuteClientAsync(
+        AdminCommand command, AgentClientCommands clientCommands, TextWriter output, TextWriter error, CancellationToken cancellationToken)
+    {
+        switch (command)
+        {
+            case AddClientCommand add:
+                var added = await clientCommands.AddAsync(add.Name, add.RedirectUris, cancellationToken);
+                if (!added.Succeeded)
+                {
+                    return await RefusedAsync(added.Without, error);
+                }
+
+                await output.WriteLineAsync(added.Value);
+                return Done;
+
+            case ListClientsCommand list:
+                foreach (var line in await clientCommands.ListAsync(list.Blocked, cancellationToken))
+                {
+                    await output.WriteLineAsync(string.Join('	',
+                        line.ClientId, line.Method, line.Name, line.VerifiedHost ?? "-", line.RedirectHosts, ApiKeyFormat.Timestamp(line.RegisteredAt),
+                        line.LastUsedAt is { } used ? ApiKeyFormat.Timestamp(used) : "-",
+                        line.ActiveGrants.ToString(CultureInfo.InvariantCulture),
+                        line.BlockedAt is { } at ? ApiKeyFormat.Timestamp(at) : line.BlockedHost is { } host ? "host " + host : "-"));
+                }
+
+                return Done;
+
+            case BlockClientCommand block:
+                var blocked = await clientCommands.BlockAsync(block.Client, block.Host, cancellationToken);
+                if (blocked.Error == AgentErrors.LoopbackHost)
+                {
+                    await error.WriteLineAsync($"error: {AgentErrors.LoopbackHost}");
+                    await error.WriteLineAsync("hint: loopback hosts cannot be blocked; block the client id instead");
+                    return Refused;
+                }
+
+                if (!blocked.Succeeded)
+                {
+                    return await RefusedAsync(blocked.Without, error);
+                }
+
+                await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"blocked, {blocked.Value} grants revoked"));
+                return Done;
+
+            case UnblockClientCommand unblock:
+                var unblocked = await clientCommands.UnblockAsync(unblock.Client, unblock.Host, cancellationToken);
+                if (!unblocked.Succeeded)
+                {
+                    return await RefusedAsync(unblocked.Without, error);
+                }
+
+                await output.WriteLineAsync("unblocked");
                 return Done;
 
             default:

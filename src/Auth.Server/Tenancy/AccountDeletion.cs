@@ -153,6 +153,13 @@ public sealed class AccountDeletion(AuthDbContext db, AuditLog audit)
         List<byte[]> streaks = [.. addresses.Select(LoginIdentifier.HashOf)];
         await db.LoginStreaks.Where(s => streaks.Contains(s.IdentifierHash)).ExecuteDeleteAsync(cancellationToken);
 
+        // Spec 0023 → Lock order: the agent grant rows of the accounts, in Id order, before their tokens and authorizations (the delete of
+        // an authorization cascades to its grant; every grant path takes the grant first).
+        List<Guid> deleting = [.. found];
+        _ = await db.Database
+            .SqlQuery<Guid>($"""SELECT "Id" AS "Value" FROM "AgentGrants" WHERE "UserId" = ANY({deleting}) ORDER BY "Id" FOR UPDATE""")
+            .ToListAsync(cancellationToken);
+
         List<string> subjects = [.. found.Select(id => id.ToString())];
         await db.Set<OpenIddictEntityFrameworkCoreToken>()
             .Where(t => t.Subject != null && subjects.Contains(t.Subject))

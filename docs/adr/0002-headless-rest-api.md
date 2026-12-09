@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-01-03
 - **Deciders:** Aleksander Torka
+- **Extended by:** [ADR 0006](0006-agent-consent-in-the-consumer-app.md) (agent consent screens are the consumer app's too)
 
 ## Context
 

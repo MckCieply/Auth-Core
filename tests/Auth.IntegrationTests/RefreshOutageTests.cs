@@ -101,6 +101,7 @@ public sealed class RefreshOutageTests : SessionTestBase
     [Fact]
     public async Task The_health_check_does_not_reach_the_database()
     {
+        _ = Client;   // the host is built at first use: build it before the database is cut
         _outage.Cut();
 
         using var response = await Client.GetAsync("/auth/health");

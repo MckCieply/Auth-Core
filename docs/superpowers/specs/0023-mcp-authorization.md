@@ -1429,6 +1429,44 @@ Samples, package, script, documents
     feature exists only when both halves are complete. Rejected: everything in the manifest, which would put hosts
     into the product's description. Rejected: everything in configuration, which breaks D57's manifest switch.
 
+## Amendments
+
+Lines the implementation needs the spec to say. Each waits for the owner's review before the release (orchestrator ruling,
+review in the morning).
+
+- **A1. A second redemption of a code keeps an audit row.** The table of revocation says a second code redemption ends the
+  grant with `ended`, set later by `AgentGrantPruner` "without an audit row". The code revokes at once through
+  `AgentGrantRevoker` with reason `ended` and writes `agent.grant_revoked` (rulings T15-replay-audit and T16-replay: a replay is
+  worth recording; cost if wrong: one extra audit row per replayed code).
+- **A2. Criterion 21 after a block.** A refresh after `block-client` answers `invalid_client` (`401`), not `invalid_grant`, because
+  the blocked check runs before the grant check (spec line 623, rulings T11-code and T16). The command has already revoked every
+  grant of the client (`client_blocked`, `AgentClientCommands.EndGrantsAsync`), so the grant is no longer listed, at once. The rest
+  of criterion 21 is unchanged.
+- **A3. The query cap counts the `?`.** The check on the query string of the authorization endpoint reads the raw value with its
+  leading `?` and counts characters, so the longest query that passes is 8,191 characters after the `?`, one stricter than "at most
+  8,192 bytes" (RFC 3986 does not count the `?`). Kestrel's own 8 KiB request line refuses such a request first in production.
+  The cap refuses more than the spec, never less; widening it would accept more, so it is left and recorded here.
+- **A4. The name rule also refuses three direction marks.** The name rule lists the bidirectional controls U+202A to U+202E
+  and U+2066 to U+2069. The code also refuses U+200E (left-to-right mark), U+200F (right-to-left mark) and U+061C (Arabic
+  letter mark), which reorder text the same way and let a name read as another one on the consent screen (batch A, row 20).
+  The rule refuses more than the spec, never less.
+- **A5. "401 invalid_token" at `current_user` names the case, not the header.** The package answers every refused token, an
+  agent's token at `current_user` included, with an empty `401` and `WWW-Authenticate: Bearer`, as spec 0006 (its criterion 3
+  and the table "Responses the package produces") fixes for all its routes; the code stays. The MCP endpoint of the sample
+  answers the challenge of the section "The MCP endpoint of the sample backend": with no token, and with a token refused,
+  `Bearer resource_metadata="…", scope="notes:read"`. A refused token gets no `error` attribute. For a request that carried a
+  token, RFC 6750 section 3 says the server SHOULD send `error="invalid_token"`; this departs from that SHOULD, because the
+  spec's one challenge lets a client start its flow on the `401` and `resource_metadata` (the TypeScript SDK 1.26.0, which the
+  MCP Inspector uses, reads no `error` on a `401`). Only `insufficient_scope` carries an `error`. Cost if wrong: a client that
+  wants the error code sees none. The owner rules on it in the morning.
+- **A6. A deleted account at ticket use is `invalid_request`.** The spec makes a person who is gone the `access_denied` of a
+  denial. Deleting the account cascades the pending request away, so the second arrival finds no request and answers
+  `invalid_request` to the consent URL (ruling T14-deleted). Cost if wrong: one error code.
+- **A7. A session end denies the person's unused approved tickets.** The request stores no approving session (no schema
+  change), so any logout or session end of the person denies
+  all of their unused approved tickets before the grant is made. This fails closed (task 14 fix round 1, within ruling
+  T14-pw). Cost if wrong: a person who signs out between approving and the agent's second arrival starts the connection again.
+
 ## Threat-model additions
 
 A new section, "Agents and MCP servers (spec 0023)", for `docs/security/threat-model.md`:
@@ -1452,7 +1490,7 @@ A new section, "Agents and MCP servers (spec 0023)", for `docs/security/threat-m
 | I | Cross-origin reading of OAuth answers | CORS `*` only where no cookie or ambient credential is read (`McpCorsTests`) | |
 | R | Who connected or disconnected an agent | `agent.consent_granted`, `agent.consent_denied`, `agent.grant_revoked` with actor and reason; operator actions audited | Registrations are not audited (Decision 18) |
 
-New residual risks (the list's introduction gains "89 to 95 are spec 0023's"):
+New residual risks (the list's introduction gains "89 to 95 and 106 are spec 0023's"):
 
 89. **Consent phishing.** A person can be persuaded to approve an agent that an attacker controls, especially a
     dynamically registered one, whose name nobody verified. The screen marks such names "unverified" and shows the
@@ -1479,6 +1517,9 @@ New residual risks (the list's introduction gains "89 to 95 are spec 0023's"):
 95. **Local agents cannot be blocked for good.** A program on the person's computer that uses a loopback redirect URI
     can register again under a new client id after a block, because loopback hosts cannot be blocked. Each new
     connection still needs the person's consent.
+106. **The token pruner holds grants for one transaction.** Each hourly pass locks the agent grants of the authorizations older than 14 days
+    with no token left, up to its commit. It deletes at most a million authorizations in that one transaction. A failure rolls the pass back to the
+    next hour. A grant with a token is never locked, so an agent's token request never waits for its own grant, except a refresh whose token expires during the request (it is refused anyway). A first redemption that replaces an older grant of the same agent that has no token left and is not yet revoked can wait for one pass.
 
 ## To verify during implementation
 
@@ -1551,6 +1592,16 @@ New residual risks (the list's introduction gains "89 to 95 are spec 0023's"):
   then the account (key share; spec 0015 → Lock order), then the client's `AgentClients` row, then the grant rows.
   `block-client` locks the client's row, then its grant rows. The client's `LastUsedAt` is written after the commit,
   under no other lock (see Token endpoint). Check against the plan's code that there is no cycle.
+  One order holds for every path that revokes or deletes grants, tokens or authorizations, cascades included: the parent
+  rows in spec 0015's order (company, address, membership rows, account row, then the client row where a path has one), then the affected grant rows `FOR UPDATE ORDER BY Id`, then the
+  tokens, then the authorizations. It is written at `AgentGrantRevoker`. `TokenPruner` takes the grants of every authorization
+  older than the threshold that has no token left (a superset of the library's predicate, with no status term: a password reset can end a
+  tokenless authorization between the lock and the library's delete) before the library's authorization pass, so that pass's cascade only
+  meets held rows. It never locks the grant of an authorization that still has a token, which every code or refresh needs. Company deletion
+  locks its grant set (the company's and the doomed members') before the doomed members' account rows, because `AccountDeletion`'s mail rows
+  must precede them. It is safe while every path that holds a doomed member's account row and then waits for a grant reached that account
+  through the member's membership in this company (a doomed member has no other), which the deletion has already deleted. The deletion
+  locks no other account.
 - **`AgentSignInResult`.** Check that OpenIddict 7.7.1 makes the code's redemption and the new token entries through
   the request's `AuthDbContext`, inside the open transaction, as `AtomicSignInResult` relies on for the JSON flows.
 - **`TokenPruner`** keeps valid permanent authorizations. Check that a revoked one is pruned after 14 days and that the

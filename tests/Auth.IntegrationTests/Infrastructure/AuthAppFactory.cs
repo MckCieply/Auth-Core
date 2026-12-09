@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using Auth.Infrastructure.Identity;
 using Auth.Infrastructure.Persistence;
+using Auth.Server.Agents;
 using Auth.Server.ApiKeys;
 using Auth.Server.Audit;
 using Auth.Server.Email;
@@ -123,6 +124,9 @@ public class AuthAppFactory : WebApplicationFactory<Program>
         // secret sets it with WithSetting. No machine variable gives a test host another refusal limit.
         _settings[ApiKeySettings.VerifierSecretKey] = VerifierSecret;
         _settings[ApiKeySettings.RefusalsPerMinuteKey] = "";
+        // Spec 0023: no machine variable gives a test host MCP settings; a blank value reads as missing.
+        _settings[McpSettings.ConsentUrlKey] = "";
+        _settings[McpSettings.ResourcesKey + ":0"] = "";
         // The list form of a variable of the machine (Auth__Proxy__KnownNetworks__0) adds children that the two keys above do not
         // cover: every such variable is pinned to blank as well.
         foreach (var (key, value) in ProxyEnvironment.PinnedBlankFromProcess())
@@ -152,6 +156,25 @@ public class AuthAppFactory : WebApplicationFactory<Program>
 
     /// <summary>The default manifest with <c>signup: self-service</c>.</summary>
     public const string SelfServiceManifest = DefaultManifest + "\nsignup: self-service\n";
+
+    /// <summary>Spec 0023: the test values of plan 0023, M4.</summary>
+    public const string McpResource = "http://localhost:8080/mcp";
+
+    public const string McpResourceB = "http://localhost:8080/mcp-b";
+
+    public const string McpConsentUrl = "http://localhost:8080/connect-agent";
+
+    public static string McpBlock(bool selfRegistration = true, bool dynamicRegistration = true) =>
+        $"\nmcp:\n  enabled: true\n  self_registration: {(selfRegistration ? "true" : "false")}\n  dynamic_registration: {(dynamicRegistration ? "true" : "false")}\n";
+
+    public const string McpManifest = DefaultManifest + "\nmcp:\n  enabled: true\n";
+
+    /// <summary>Turns the feature on: the block appended to this host's manifest, one resource and the consent URL.</summary>
+    public AuthAppFactory WithMcp(bool selfRegistration = true, bool dynamicRegistration = true)
+    {
+        File.AppendAllText(ManifestPath, McpBlock(selfRegistration, dynamicRegistration));
+        return WithSetting(McpSettings.ResourcesKey + ":0", McpResource).WithSetting(McpSettings.ConsentUrlKey, McpConsentUrl);
+    }
 
     /// <summary>The default manifest with <c>org_creation: self-service</c> (spec 0016).</summary>
     public const string OrgCreationManifest = DefaultManifest + "\norg_creation: self-service\n";
@@ -553,6 +576,17 @@ public class AuthAppFactory : WebApplicationFactory<Program>
         if (_environment is not null)
         {
             builder.UseEnvironment(_environment);
+        }
+
+        // Plan 0023, M7: AUTH_TESTS_MCP=on runs any suite with the feature on. The block is appended once, at build time, so a test's own
+        // WithManifest still decides the rest of the file.
+        if (string.Equals(Environment.GetEnvironmentVariable("AUTH_TESTS_MCP"), "on", StringComparison.Ordinal)
+            && File.Exists(ManifestPath)
+            && !File.ReadAllText(ManifestPath).Contains("\nmcp:", StringComparison.Ordinal))
+        {
+            File.AppendAllText(ManifestPath, McpBlock());
+            _settings[McpSettings.ResourcesKey + ":0"] = McpResource;
+            _settings[McpSettings.ConsentUrlKey] = McpConsentUrl;
         }
 
         foreach (var (key, value) in EffectiveSettings())

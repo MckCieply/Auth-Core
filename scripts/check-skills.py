@@ -25,8 +25,6 @@ FIELDS = ("name", "description", "license", "compatibility", "metadata")
 NAME_RULE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 VERSION_RULE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 EMOJI = re.compile("[" + chr(0x2600) + "-" + chr(0x27BF) + chr(0x2B00) + "-" + chr(0x2BFF) + chr(0x1F000) + "-" + chr(0x1FAFF) + "]")
-MCP_LINE = ("MCP authorization (AI agents signing in to the product on a person's behalf) is not covered by this version of the "
-            "skills; a later skill update covers it.")
 EXAMPLES = ("invite-only.yaml", "company-self-service.yaml", "private-persons.yaml", "companies-private-and-providers.yaml",
             "several-companies-and-keys.yaml")
 ANGULAR = (("auth/auth.service.ts", "auth/auth.service.ts"), ("auth/auth.interceptor.ts", "auth/auth.interceptor.ts"),
@@ -553,8 +551,6 @@ def rule_9(tree, guard):
         for needed in ("metadata.auth-core-version", ".auth-core/kit.json", "AUTH_CORE_VERSION"):
             if needed not in section:
                 out.append(f"{rel}:{number}: Before you start does not name {needed}")
-        if MCP_LINE not in section:
-            out.append(f"{rel}:{number}: Before you start does not hold the MCP line of spec 0014, Version match")
     return out
 
 
@@ -746,7 +742,7 @@ def skill_file(name, extra=""):
             f"# {name}\n\n"
             "## Before you start\n\n"
             "Read metadata.auth-core-version, then .auth-core/kit.json, then AUTH_CORE_VERSION.\n"
-            + MCP_LINE + "\n\n## Steps\n\n" + extra)
+            "\n## Steps\n\n" + extra)
 
 
 SAMPLE = {
@@ -884,7 +880,6 @@ BAD_CASES = [
     (8, "a hook entry that names no hook", changed(f"{SETUP}/assets/hook-configs/cursor-hooks.json", ".auth-core/hooks/secret-guard.mjs", "guard.mjs"), "names no .auth-core/hooks/"),
     (8, "an Angular copy that differs", changed("skills/auth-core-integrate/assets/angular/account-api.ts", "export", "export  "), "differs from"),
     (9, "a missing file name", changed(SETUP_MD, ".auth-core/kit.json, then", "then"), "does not name .auth-core/kit.json"),
-    (9, "no MCP line", changed(SETUP_MD, MCP_LINE, "MCP is later."), "MCP line"),
     (10, "an image digest the repository does not carry", changed(SETUP_MD, DIGEST, DIGEST.replace("a" * 64, "b" * 64)), "in no compose file"),
     (11, "a carriage return", changed(f"{SETUP}/references/quiz.md", "\n", "\r\n"), "a carriage return"),
     (12, "a template the guard refuses", changed(f"{SETUP}/references/env-templates.md", "AUTH_ISSUER=\n", "AUTH_ISSUER=BAD_SECRET\n"), "the guard refused"),

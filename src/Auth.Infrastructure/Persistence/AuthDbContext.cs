@@ -37,6 +37,14 @@ public class AuthDbContext(DbContextOptions<AuthDbContext> options)
 
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
 
+    public DbSet<AgentClient> AgentClients => Set<AgentClient>();
+
+    public DbSet<AgentClientHostBlock> AgentClientHostBlocks => Set<AgentClientHostBlock>();
+
+    public DbSet<AgentGrant> AgentGrants => Set<AgentGrant>();
+
+    public DbSet<PendingAgentRequest> PendingAgentRequests => Set<PendingAgentRequest>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -186,6 +194,74 @@ public class AuthDbContext(DbContextOptions<AuthDbContext> options)
             key.HasIndex(k => k.CreatedBy);
             // The expiry recorder selects the keys whose expiry is not recorded yet.
             key.HasIndex(k => k.ExpiresAt).HasFilter("\"RevokedAt\" IS NULL AND \"ExpiryRecordedAt\" IS NULL");
+        });
+
+        // Spec 0023 → Storage: a metadata-document URL is the client id, up to 512 characters. Applied after OpenIddict's own configuration of
+        // the entity (100), so the snapshot and the migration agree; the unique index stays.
+        builder.Entity<OpenIddictEntityFrameworkCoreApplication>().Property(a => a.ClientId).HasMaxLength(512);
+
+        builder.Entity<AgentClient>(client =>
+        {
+            client.HasKey(c => c.ApplicationId);
+            client.HasOne<OpenIddictEntityFrameworkCoreApplication>().WithOne().HasForeignKey<AgentClient>(c => c.ApplicationId)
+                .OnDelete(DeleteBehavior.Cascade);
+            client.Property(c => c.ClientId).HasMaxLength(512);
+            client.HasIndex(c => c.ClientId).IsUnique();
+            client.Property(c => c.Method).HasMaxLength(20);
+            client.ToTable(t => t.HasCheckConstraint("CK_AgentClients_Method", "\"Method\" IN ('metadata_document', 'dynamic', 'operator')"));
+            client.Property(c => c.Name).HasMaxLength(AgentClient.NameMaxLength);
+            client.Property(c => c.ClientUri).HasMaxLength(2000);
+            client.Property(c => c.RegisteredFrom).HasMaxLength(64);
+            // The two caps count the clients that still hold a prefix.
+            client.HasIndex(c => c.RegisteredFrom).HasFilter("\"RegisteredFrom\" IS NOT NULL");
+        });
+
+        builder.Entity<AgentClientHostBlock>(block =>
+        {
+            block.HasKey(b => b.Host);
+            block.Property(b => b.Host).HasMaxLength(253);
+        });
+
+        builder.Entity<AgentGrant>(grant =>
+        {
+            grant.HasKey(g => g.Id);
+            grant.Property(g => g.Id).ValueGeneratedNever();
+            grant.HasIndex(g => g.AuthorizationId).IsUnique();
+            grant.HasOne<OpenIddictEntityFrameworkCoreAuthorization>().WithMany().HasForeignKey(g => g.AuthorizationId).OnDelete(DeleteBehavior.Cascade);
+            // Plan 0023, M8: the account's grants go with the account.
+            grant.HasOne<ApplicationUser>().WithMany().HasForeignKey(g => g.UserId).OnDelete(DeleteBehavior.Cascade);
+            grant.HasOne<Company>().WithMany().HasForeignKey(g => g.CompanyId).OnDelete(DeleteBehavior.Cascade);
+            grant.HasOne<OpenIddictEntityFrameworkCoreApplication>().WithMany().HasForeignKey(g => g.ApplicationId).OnDelete(DeleteBehavior.Restrict);
+            grant.Property(g => g.Resource).HasMaxLength(2000);
+            grant.Property(g => g.RevokedReason).HasMaxLength(20);
+            grant.ToTable(t => t.HasCheckConstraint(
+                "CK_AgentGrants_RevokedReason",
+                "\"RevokedReason\" IS NULL OR \"RevokedReason\" IN ('person', 'admin', 'client_blocked', 'replaced', 'membership_ended', 'expired', 'idle', 'ended')"));
+            // One live grant per person, company, client and resource (Decision 22); an unredeemed one may stand beside it.
+            grant.HasIndex(g => new { g.UserId, g.CompanyId, g.ApplicationId, g.Resource }).IsUnique()
+                .HasFilter("\"RevokedAt\" IS NULL AND \"FirstUsedAt\" IS NOT NULL");
+            grant.HasIndex(g => g.CompanyId);
+            grant.HasIndex(g => g.ApplicationId);
+        });
+
+        builder.Entity<PendingAgentRequest>(request =>
+        {
+            request.HasKey(r => r.Id);
+            request.Property(r => r.Id).ValueGeneratedNever();
+            request.HasIndex(r => r.HandleHash).IsUnique();
+            request.HasIndex(r => r.TicketHash).IsUnique();
+            request.Property(r => r.CookieLabel).HasMaxLength(8);
+            // The binding-cookie cleanup selects by label (BindingCookies.CleanUpAsync).
+            request.HasIndex(r => r.CookieLabel);
+            request.HasOne<OpenIddictEntityFrameworkCoreApplication>().WithMany().HasForeignKey(r => r.ApplicationId).OnDelete(DeleteBehavior.Cascade);
+            // Plan 0023, M8.
+            request.HasOne<ApplicationUser>().WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
+            request.Property(r => r.Parameters).HasColumnType("jsonb");
+            request.Property(r => r.Resource).HasMaxLength(2000);
+            request.Property(r => r.Decision).HasMaxLength(10);
+            request.ToTable(t => t.HasCheckConstraint("CK_PendingAgentRequests_Decision", "\"Decision\" IS NULL OR \"Decision\" IN ('approved', 'denied')"));
+            // The pruner selects by expiry.
+            request.HasIndex(r => r.ExpiresAt);
         });
 
         // Spec 0008 → Audit log. The names are the contract's (snake_case): the backup runbook queries them. No foreign keys on purpose.

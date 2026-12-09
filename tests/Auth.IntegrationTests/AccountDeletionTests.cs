@@ -498,7 +498,7 @@ public sealed class AccountDeletionTests : AuditTestBase
         ]);
 
         Assert.Equal(one, three);
-        Assert.InRange(one, 3, 10);   // three reads (the membership lock, the accounts, the spaces) and at most seven deletes (Self: no recount)
+        Assert.InRange(one, 3, 11);   // four reads (the membership lock, the accounts, the grant rows, the spaces) and at most seven deletes (Self: no recount)
     }
 
     [Fact]
@@ -514,7 +514,7 @@ public sealed class AccountDeletionTests : AuditTestBase
         ], AccountDeletionReason.OrgDeleted);
 
         Assert.Equal(one, three);
-        Assert.InRange(one, 4, 10);   // four reads (the membership lock, the accounts, the recount, the spaces) and at most six deletes
+        Assert.InRange(one, 4, 11);   // five reads (the membership lock, the accounts, the recount, the grant rows, the spaces) and at most six deletes
     }
 
     /// <summary>An account whose memberships are already deleted, as a removal or a company deletion leaves it before it calls the routine.</summary>

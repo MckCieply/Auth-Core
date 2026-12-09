@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Auth.Server.Agents;
 using Auth.Server.Api;
 using Auth.Server.Login;
 using Auth.Server.Tokens;
@@ -38,6 +39,12 @@ public sealed class SessionResponseHandler : IOpenIddictServerHandler<OpenIddict
 
         var http = context.Transaction.GetHttpRequest()?.HttpContext
             ?? throw new InvalidOperationException("The token endpoint was reached without an ASP.NET Core request.");
+
+        // Spec 0023: the token path of the agents answers as OpenIddict does: no cookie, no compact answer.
+        if (McpPaths.IsToken(http.Request.Path))
+        {
+            return;
+        }
 
         var isSession = SessionPaths.IsSessionPath(http.Request.Path);
 

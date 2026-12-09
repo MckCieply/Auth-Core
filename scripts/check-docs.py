@@ -44,6 +44,9 @@ DOCUMENTS = [
     "docs/operations/key-rotation.md",
     "docs/operations/microsoft-secret.md",
     "docs/operations/api-keys.md",
+    "docs/operations/mcp.md",
+    "docs/integration/mcp.md",
+    "docs/adr/0006-agent-consent-in-the-consumer-app.md",
     "docs/deployment/provider-keys.md",
     "clients/python/README.md",
 ]

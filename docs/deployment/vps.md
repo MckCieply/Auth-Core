@@ -177,7 +177,8 @@ app.example.com {
 		# Auth-Core limits and records requests per client address. Caddy (2.5 or newer) sets X-Forwarded-For to the address it saw and
 		# X-Forwarded-Proto to the scheme, and drops what a client wrote into them, because this file names no trusted_proxies: do not
 		# add header_up lines for them (they only produce a warning). Auth-Core believes Caddy's header because Caddy's address is in
-		# AUTH_PROXY_KNOWN_PROXIES.
+		# AUTH_PROXY_KNOWN_PROXIES. Hand the path on exactly as the browser wrote it (no rewrite, no case folding, no decoding of %XX): the
+		# authorization endpoint of the agents' sign-in accepts only the spelling /auth/oauth/authorize.
 		reverse_proxy 127.0.0.1:8080
 	}
 	handle /api/* {

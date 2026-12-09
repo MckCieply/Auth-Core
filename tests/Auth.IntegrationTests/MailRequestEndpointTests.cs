@@ -86,6 +86,7 @@ public sealed class MailRequestEndpointTests(PostgresFixture postgres, KeyMateri
     [InlineData(MailKind.EmailVerification)]
     public async Task Request_runs_the_same_statements_for_any_address_and_never_reads_the_accounts(MailKind kind)   // criterion 2
     {
+        _ = Client;   // the host is built at first use: build it before the capture window starts
         var mark = Logs.Entries.Count;
         using var known = await Request(kind, Factory.SeedEmail);
         var forKnown = StatementsSince(mark);

@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using Auth.Server.Agents;
 using Auth.Server.ApiKeys;
 using Auth.Server.Login;
 using Auth.Server.Providers;
@@ -31,6 +32,8 @@ public static class ErrorCatalog
         { TenancyErrors.WeakPassword, new[] { 400 } },
         { TenancyErrors.UnknownPermission, new[] { 400 } },
         { TenancyErrors.InvalidTicket, new[] { 400 } },
+        { AgentErrors.InvalidRedirectUri, new[] { 400 } },   // spec 0023: answered by the OAuth endpoints in the OAuth shape, without docs_url
+        { AgentErrors.InvalidClientMetadata, new[] { 400 } },
         { ApiKeyErrors.InvalidLabel, new[] { 400 } },
         { ApiKeyErrors.InvalidPermissions, new[] { 400 } },
         { ApiKeyErrors.InvalidLifetime, new[] { 400 } },
@@ -57,6 +60,7 @@ public static class ErrorCatalog
         { TenancyErrors.PasswordNotSet, new[] { 403 } },
         { TenancyErrors.OrgCreationDisabled, new[] { 403 } },
         { TenancyErrors.CompanyMember, new[] { 403 } },
+        { TenancyErrors.RequestNotYours, new[] { 403 } },
         // 404, 409, 415, 429
         { TenancyErrors.NotFound, new[] { 404 } },
         { TenancyErrors.AlreadyInOrg, new[] { 409 } },
@@ -87,7 +91,7 @@ public static class ErrorCatalog
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>Codes only the operator CLI prints; no HTTP answer carries them and the page has no section for them.</summary>
-    public static IReadOnlySet<string> CliOnly { get; } = new[] { ApiKeyErrors.ApiKeysDisabled }.ToFrozenSet(StringComparer.Ordinal);
+    public static IReadOnlySet<string> CliOnly { get; } = new[] { ApiKeyErrors.ApiKeysDisabled, AgentErrors.LoopbackHost }.ToFrozenSet(StringComparer.Ordinal);
 
     public static string DocsUrl(string code) => DocsBase + "#" + code;
 

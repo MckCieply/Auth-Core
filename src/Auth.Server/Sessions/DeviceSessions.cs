@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Auth.Infrastructure.Persistence;
+using Auth.Server.Agents;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -51,6 +52,12 @@ public static class DeviceSessions
 
         var token = await tokens.FindByReferenceIdAsync(reference, cancellationToken);
         if (token is null || await tokens.GetIdAsync(token, cancellationToken) is not { } tokenId)
+        {
+            return null;
+        }
+
+        // Spec 0023 → The positive guard: a token of a client (an agent's) is never the session of this device.
+        if (await AgentClaims.IsAgentTokenAsync(tokens, token, cancellationToken))
         {
             return null;
         }

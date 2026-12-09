@@ -604,3 +604,121 @@ after another, and the whole branch reaches `main` as one release after the owne
 - **Rejected:** a new section named "quick start".
 - **Why:** the spec puts the line "under the quick start", but the README has no section of that name; the local run is under `## Develop it`.
 - **Undo:** not applicable before the release.
+
+## MCP authorization (issue #4, spec 0023), 2026-12-07
+
+### D100. The `mcp` health entry is read from the health service; the public body stays plain (orchestrator ruling, 2026-12-07)
+
+- **Chosen:** the health check is registered as `mcp` and its description names the broken key; `/auth/health` still answers the plain
+  text `Degraded`. The tests read the entry from the health service.
+- **Rejected:** a JSON health body with entries, which changes a public answer pinned since 0.1.0.
+- **Undo:** easy; a later spec can add a detailed health answer.
+
+### D101. A personal space is locked by `CompanyLock.AcquireSpaceAsync` (orchestrator ruling, 2026-12-07)
+
+- **Chosen:** a new method locks the row of either kind; only the approval API and the code issuance use it.
+- **Rejected:** changing `AcquireAsync` for every caller.
+- **Undo:** easy.
+
+### D102. Auth-Core checks `resource` itself; OpenIddict's resource checks are off (orchestrator ruling, 2026-12-07)
+
+- **Chosen:** `DisableResourceValidation()` and `IgnoreResourcePermissions()`; this spec's handlers normalize and check `resource` at the
+  authorization and token endpoints.
+- **Rejected:** registering the resources with OpenIddict, which compares exactly and refuses an upper-case host the spec accepts.
+- **Undo:** medium; every resource would then be registered at start.
+
+### D103. Tests use the test host's issuer and catalog (orchestrator ruling, 2026-12-07)
+
+- **Chosen:** resource `http://localhost:8080/mcp`, consent URL `http://localhost:8080/connect-agent`, `reports:read` and
+  `reports:approve` where the spec says `notes:read` and `notes:write`.
+- **Rejected:** a second test catalog for this spec.
+- **Undo:** not applicable.
+
+### D104. A `429` on the OAuth paths has the OAuth shape (orchestrator ruling, 2026-12-07)
+
+- **Chosen:** `{"error":"too_many_attempts","error_description":...}` with `Retry-After` on authorize, token, register and the three
+  metadata paths; the JSON API keeps its own shape.
+- **Rejected:** the JSON API shape, which an OAuth client cannot read.
+- **Undo:** hard once released: clients may read the code.
+
+### D105. `approve` and `deny` bind an unbound request (orchestrator ruling, 2026-12-07)
+
+- **Chosen:** a call without an earlier `GET` binds the request to the caller by the same conditional update; another account then gets
+  `403 request_not_yours`.
+- **Rejected:** refusing a decision without a `GET`, which breaks a consent screen that skips it.
+- **Undo:** easy.
+
+### D106. `AUTH_TESTS_MCP=on` runs the existing flows with the feature on (orchestrator ruling, 2026-12-07)
+
+- **Chosen:** the test factory reads the variable; the final task runs the login, refresh, switch, logout, sign-up and provider classes
+  once with it.
+- **Rejected:** copies of those classes.
+- **Undo:** easy.
+
+### D107. Grant and request rows cascade from the person; the pruner removes ended grants first (orchestrator ruling, 2026-12-07)
+
+- **Chosen:** `AgentGrants.UserId` and `PendingAgentRequests.UserId` cascade from `AspNetUsers`; the pruner deletes a client's ended
+  grant rows before the client, so `restrict` on `ApplicationId` never fires for it.
+- **Rejected:** no foreign key, which leaves rows of deleted people.
+- **Undo:** a migration.
+
+### D108. A broken consent URL turns the feature off and does not stop the start (orchestrator ruling, 2026-12-07)
+
+- **Chosen:** `McpSettings.Load` catches the frontend-URL loader's exception for this one key and names the key in the start warning.
+- **Rejected:** letting the shared loader stop Auth-Core.
+- **Undo:** easy.
+
+### D109. The new rate-policy cases live in `RatePoliciesTests` (orchestrator ruling, 2026-12-07)
+
+- **Chosen:** a new class with the name criterion 26 gives; `RatePolicyTests` keeps its name, and Task 8 updates its one enum-wide
+  assertion (five names and permits to six).
+- **Rejected:** renaming the existing class.
+- **Undo:** trivial.
+
+### D110. `permission_not_held` is `403` at approve too (orchestrator ruling, 2026-12-07)
+
+- **Chosen:** the approval API answers `403 permission_not_held`, as every other endpoint does.
+- **Rejected:** `400`, as the spec's text says, which gives one code two statuses and breaks the error catalog.
+- **Undo:** hard once released.
+
+### D111. The OAuth-shaped codes of registration are in the catalog and in OpenAPI (orchestrator ruling, 2026-12-07)
+
+- **Chosen:** `ProducesOAuthError(status, codes)`; the catalog gains `invalid_redirect_uri`, `invalid_client_metadata`,
+  `request_not_yours` and, if missing, `temporarily_unavailable`; their sections in `errors.md` say the OAuth endpoints answer without
+  `docs_url`.
+- **Rejected:** leaving them out, which fails the catalog test of spec 0022.
+- **Undo:** easy.
+
+### D112. Disconnecting an agent is confirmed in its row, without a password (orchestrator ruling, 2026-12-07)
+
+- **Chosen:** an inline confirmation, as on the keys screen; taking access away needs no confirmation window.
+- **Rejected:** the password dialog of spec 0012 that the spec names.
+- **Undo:** easy.
+
+### D113. The sample's `/mcp` is written by hand, without an MCP SDK (orchestrator ruling, 2026-12-07)
+
+- **Chosen:** a small endpoint that serves 2026-07-28 and the legacy 2025-11-25 and 2025-06-18 without a session; the tests pin every
+  header.
+- **Rejected:** the `mcp` package, a large tree in the hashed `requirements-image.txt`.
+- **Undo:** easy; the endpoint is sample code.
+
+### D114. Agents are let in by a `caller(...)` factory; `current_caller` is unchanged (orchestrator ruling, 2026-12-07)
+
+- **Chosen:** `caller(allow_keys=False, allow_agents=False)` and `require_permission(..., allow_agents=...)` decide at build time.
+- **Rejected:** a defaulted parameter on `current_caller`, which FastAPI reads from the query string, so `?allow_agents=true` would let
+  an agent in.
+- **Undo:** hard once released: the package's interface.
+
+### D115. A person without a password confirms an agent through a provider (orchestrator ruling, 2026-12-07)
+
+- **Chosen:** a `confirm_agent` re-authentication target; the request handle waits in `sessionStorage` for 10 minutes and the provider
+  return goes back to the consent screen.
+- **Rejected:** a password-only confirmation, which locks out provider-only accounts.
+- **Undo:** easy.
+
+### D116. The provider sign-in keeps the return address (orchestrator ruling, 2026-12-07)
+
+- **Chosen:** `rememberReturnUrl` and `takeReturnUrl` keep a path of the app for 10 minutes; the provider return uses it when it has no
+  other target.
+- **Rejected:** losing the consent request when the person signs in with a provider.
+- **Undo:** easy.

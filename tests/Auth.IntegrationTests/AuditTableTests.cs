@@ -89,7 +89,7 @@ public sealed class AuditTableTests(PostgresFixture postgres, KeyMaterialFixture
     }
 
     [Fact]
-    public void The_kinds_are_the_thirty_seven_of_the_contract()   // spec 0011, criterion 28; spec 0012, criterion 25; spec 0015: org.switched; spec 0020: api_key.*
+    public void The_kinds_are_the_forty_three_of_the_contract()   // spec 0011, criterion 28; spec 0012, criterion 25; spec 0015: org.switched; spec 0020: api_key.*; spec 0023: agent.*
     {
         Assert.Equal(
             [
@@ -104,6 +104,8 @@ public sealed class AuditTableTests(PostgresFixture postgres, KeyMaterialFixture
                 "account.confirmed", "account.confirm_refused", "provider.unlinked", "password.changed",
                 "org.switched",
                 "api_key.created", "api_key.revoked", "api_key.expired", "api_key.verification_refused",
+                "agent_client.added", "agent_client.blocked", "agent_client.unblocked",
+                "agent.consent_granted", "agent.consent_denied", "agent.grant_revoked",
             ],
             AuditKinds.All);
         Assert.All(AuditKinds.All, kind => Assert.True(kind.Length <= 40));

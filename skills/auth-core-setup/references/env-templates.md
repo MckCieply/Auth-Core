@@ -9,6 +9,7 @@ Fill in the answers where a line shows `<...>`. Leave out:
 - `AUTH_FRONTEND_PROVIDER_URL` when no provider was chosen;
 - `AUTH_FRONTEND_SIGNUP_URL` when neither company nor private sign-up is self-service;
 - `AUTH_MAX_COMPANIES_PER_ACCOUNT` when question 1c was no;
+- the agent lines (`AUTH_MCP_RESOURCE`, `AUTH_FRONTEND_AGENT_CONSENT_URL`) when question 4c was no;
 - the key lines when keys are off: `AUTH_KEY_VERIFY_URL` and `AUTH_API_KEYS_VERIFIER_SECRET` in the local template,
   `AUTH_API_KEYS_VERIFIER_SECRET` and `AUTH_API_KEYS_REFUSALS_PER_MINUTE` in the server template.
 
@@ -53,6 +54,9 @@ AUTH_FRONTEND_RESET_URL=https://<frontend host>/reset
 AUTH_FRONTEND_VERIFY_URL=https://<frontend host>/verify
 AUTH_FRONTEND_INVITE_URL=https://<frontend host>/invite
 AUTH_FRONTEND_SIGNUP_URL=https://<frontend host>/signup
+# AI agents: https://github.com/MckCieply/Auth-Core/blob/v0.7.0/docs/operations/mcp.md
+AUTH_MCP_RESOURCE=https://<frontend host>/mcp
+AUTH_FRONTEND_AGENT_CONSENT_URL=https://<frontend host>/connect-agent
 # Providers: https://github.com/MckCieply/Auth-Core/blob/v0.7.0/docs/deployment/provider-keys.md
 AUTH_FRONTEND_PROVIDER_URL=https://<frontend host>/sign-in/return
 # provider google

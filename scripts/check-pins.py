@@ -17,7 +17,7 @@ What it checks:
      follows rules 1 and 2, and so does any `name:tag` of an image the repository itself uses (`postgres`, `caddy`, `axllent/mailpit`, ...) in the
      prose of those documents;
   4. `deploy/docker-compose.yml` (development) passes the settings of the rate limiter and of the audit retention from `.env`
-     (`Auth__RateLimit__Enabled`, the five `Auth__RateLimit__<Policy>__PermitPerMinute` and `Auth__Audit__RetentionDays`);
+     (`Auth__RateLimit__Enabled`, the six `Auth__RateLimit__<Policy>__PermitPerMinute` and `Auth__Audit__RetentionDays`);
   5. the files that clients/python/pyproject.toml names (`readme`, `license-files`) are copied into the build of the package by
      samples/notes-api/Dockerfile (the package's build fails without them);
   6. every `uses:` of a workflow (.github/workflows/*.yml) names its action by a 40-character commit SHA (`owner/repo@<sha> # vX.Y.Z`);
@@ -45,6 +45,7 @@ LIMITER_SETTINGS = (
     "Auth__RateLimit__Email__PermitPerMinute",
     "Auth__RateLimit__Invite__PermitPerMinute",
     "Auth__RateLimit__General__PermitPerMinute",
+    "Auth__RateLimit__Register__PermitPerMinute",
     "Auth__Audit__RetentionDays",
 )
 DEV_COMPOSE = "deploy/docker-compose.yml"

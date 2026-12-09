@@ -12,7 +12,8 @@ public sealed record MemberRemoval(bool AccountDeleted);
 /// The company API and the operator command both call it. Everything that changes anything runs in one transaction
 /// that begins by locking the company, so that the last-manager check and the change cannot be interleaved with another.
 /// </summary>
-public sealed class MemberService(AuthDbContext db, CompanyGuard guard, ManifestHolder manifest, AccountDeletion deletion, AuditLog audit)
+public sealed class MemberService(
+    AuthDbContext db, CompanyGuard guard, ManifestHolder manifest, AccountDeletion deletion, AuditLog audit, Auth.Server.Agents.AgentGrantRevoker revoker)
 {
     /// <summary>The company's members, sorted by address, ordinally.</summary>
     public async Task<IReadOnlyList<MemberItem>> ListAsync(Guid companyId, CancellationToken cancellationToken)
@@ -172,6 +173,11 @@ public sealed class MemberService(AuthDbContext db, CompanyGuard guard, Manifest
             // The routine counts again under the account row and keeps an account that gained a membership meanwhile: its answer is the truth.
             deleted = await deletion.DeleteAsync(userId, AccountDeletionReason.MemberRemoved, current, companyId, cancellationToken) > 0;
         }
+
+        // Spec 0023 → Lock order: the agent grants end after the membership delete (a refresh holds the membership, then the grant row) and
+        // after the account step (a password reset holds the account row, then the tokens, then the authorizations). An account deleted
+        // above took its grants with it by cascade; account.deleted is the record of that.
+        await revoker.RevokeInCompanyAsync(companyId, userId, current.UserId, cancellationToken);
 
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

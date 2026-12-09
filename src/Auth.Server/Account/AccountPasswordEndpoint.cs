@@ -155,7 +155,7 @@ public static class AccountPasswordEndpoint
             Ensure(await users.RemovePasswordAsync(account));
             Ensure(await users.AddPasswordAsync(account, next));   // the security stamp changes, as at a reset
 
-            await SessionRenewal.EndSessionsAsync(tokens, authorizations, owner.UserId, CancellationToken.None);
+            await SessionRenewal.EndSessionsAsync(db, tokens, authorizations, owner.UserId, CancellationToken.None);
             await notices.QueueAsync(db, MailKind.PasswordChanged, owner.NormalizedEmail, null, now, CancellationToken.None);
             audit.Stage(SettingsCallers.Entry(AuditKinds.PasswordChanged, owner));
             return SessionRenewal.Issue(http, account, owner, transaction, tokenOptions.Value.Audience, clock, _ => notices.Notify());

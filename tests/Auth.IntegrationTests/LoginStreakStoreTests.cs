@@ -38,6 +38,7 @@ public sealed class LoginStreakStoreTests(PostgresFixture postgres, KeyMaterialF
     [Fact]
     public async Task Parallel_attempts_on_a_new_identifier_are_each_counted_once()   // Review Focus 1, Decision 14
     {
+        _ = Client;   // the host is built at first use: build it once, before the parallel tasks reach it
         var key = Key("race");
 
         // Twelve, not more: every waiting caller holds a server connection, and the PostgreSQL container's 100 are

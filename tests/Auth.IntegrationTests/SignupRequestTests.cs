@@ -130,6 +130,7 @@ public sealed class SignupRequestTests : SignupTestBase
     [Fact]
     public async Task The_request_runs_the_same_statements_for_any_address_and_never_reads_the_accounts()   // criterion 4
     {
+        _ = Client;   // the host is built at first use: build it before the capture window starts
         var mark = Logs.Entries.Count;
         using var known = await SignupApi.Request(Client, Factory.SeedEmail, CompanyName);
         var forKnown = StatementsSince(mark);

@@ -73,6 +73,7 @@ public sealed class MailRequestStoreTests(PostgresFixture postgres, KeyMaterialF
     [Fact]
     public async Task Parallel_requests_for_one_address_let_exactly_one_through()
     {
+        _ = Client;   // the host is built at first use: build it once, before the parallel tasks reach it
         // Twelve, not more: every waiting caller holds a server connection (see LoginStreakStoreTests).
         var decisions = await Task.WhenAll(Enumerable.Range(0, 12).Select(_ =>
             Task.Run(() => SubmitAsync(MailKind.PasswordReset))));

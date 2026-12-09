@@ -10,16 +10,22 @@ import { Router } from '@angular/router';
 import { Observable, catchError, defer, from, last, of, switchMap, tap, throwError, timeout } from 'rxjs';
 import { AuthService, RENEWAL, errorCode, retryAfterOf } from './auth.service';
 
-/** Paths that start like this get the access token. A product edits these two lists (guide, step 3). */
-export const TOKEN_PATH_PREFIXES: readonly string[] = ['/api/', '/auth/org'];
+/**
+ * Paths that start like this get the access token. A product edits these two lists (guide, step 3). Spec 0023: the agent grants of one
+ * person and the consent API's requests; /auth/org/ already covers /auth/org/agents. /auth/oauth/authorize and /auth/oauth/token never get it.
+ */
+export const TOKEN_PATH_PREFIXES: readonly string[] = ['/api/', '/auth/org/', '/auth/account/agents/', '/auth/oauth/requests/'];
 /** Paths that are exactly this get it too (spec 0012: the four endpoints of the settings screen). */
 export const TOKEN_PATHS: readonly string[] = [
   '/auth/me',
+  '/auth/org',
+  '/auth/orgs',
   '/auth/account',
   '/auth/account/confirm',
   '/auth/providers/connect',
   '/auth/account/logins/unlink',
   '/auth/account/password',
+  '/auth/account/agents',
 ];
 /**
  * A call to the app's own origin that has not been answered after this long fails, so no screen waits for ever. A product with

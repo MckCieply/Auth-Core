@@ -25,4 +25,18 @@ public static class CompanyLock
             .ToListAsync(cancellationToken);
         return locked.Count == 1;
     }
+
+    /// <summary>
+    /// Plan 0023, M2: locks the row of a company of either kind until the transaction ends; <see langword="false"/> when there is none. Only
+    /// the approval API and the code issuance of spec 0023 use it, because a person may consent in their personal space (Decision 14).
+    /// </summary>
+    public static async Task<bool> AcquireSpaceAsync(AuthDbContext db, Guid companyId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+
+        var locked = await db.Database
+            .SqlQuery<int>($"""SELECT 1 AS "Value" FROM "Companies" WHERE "Id" = {companyId} FOR UPDATE""")
+            .ToListAsync(cancellationToken);
+        return locked.Count == 1;
+    }
 }

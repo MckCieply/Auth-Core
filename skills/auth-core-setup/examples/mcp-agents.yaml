@@ -1,0 +1,16 @@
+# AI agents (MCP clients) act for signed-in people on the product's MCP server.
+#
+# permissions    what the product's code checks, named resource:action. An agent gets some of the person's permissions.
+# signup         self-service: a visitor starts a company (needs AUTH_FRONTEND_SIGNUP_URL).
+# default_roles  the roles every new company starts with a copy of.
+# mcp            enabled: true turns agents on. It needs AUTH_MCP_RESOURCE (the exact https address of the MCP server) and
+#                AUTH_FRONTEND_AGENT_CONSENT_URL (the product's consent screen, on the issuer's origin) in Auth-Core; without
+#                them /auth/health says Degraded and the feature does not exist.
+#                self_registration: false would allow only clients the operator adds by hand; the default is true.
+permissions: [notes:read, notes:write]
+signup: self-service
+default_roles:
+  admin: ["*"]
+  member: [notes:read, notes:write]
+mcp:
+  enabled: true

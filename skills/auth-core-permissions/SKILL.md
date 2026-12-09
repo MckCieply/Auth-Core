@@ -38,8 +38,6 @@ may approve invoices, and guard the approve endpoint".
    - Text that is not a version (`latest`, `main`, a digest, a local tag, an unresolved `${...}`): say that you cannot
      compare it and ask whether to go on.
 
-MCP authorization (AI agents signing in to the product on a person's behalf) is not covered by this version of the skills; a later skill update covers it.
-
 ## Steps
 
 Do the steps the request needs, in this order. "Add a role" needs steps 1 to 4; "guard this endpoint" needs steps 1 to 7
@@ -126,7 +124,12 @@ does), and steps 5 to 7 when it is in the manifest already.
    `api_keys: enabled: true`; with keys off the server refuses a role that holds `keys:manage`, so ask whether to turn keys on
    first. Give `keys:manage` to that role, and say: "Whoever holds keys:manage can make keys for the company with any product
    permission they hold themselves."
-9. **End** with the list of the files you changed, one line each, and the command that runs the tests.
+9. **Agents.** With the manifest's `mcp: enabled: true`, an AI agent acts for a person in one company. It never holds more than
+   the person holds in that company, and only the permissions the person approved on the consent screen: the intersection of the
+   two, checked again at each refresh. So giving a role a permission does not give it to every agent, and taking one from a role
+   takes it from the agent's next token. An agent never holds a built-in permission. Say this when a developer asks what an agent
+   may do. A route takes an agent only with `allow_agents=True` (see `auth-core-integrate`).
+10. **End** with the list of the files you changed, one line each, and the command that runs the tests.
 
 ## Never
 

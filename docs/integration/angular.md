@@ -88,11 +88,16 @@ How it behaves:
 The token goes only to your app's own origin, and only to paths on two lists at the top of `auth.interceptor.ts`:
 
 ```ts
-export const TOKEN_PATH_PREFIXES: readonly string[] = ['/api/', '/auth/org'];
-export const TOKEN_PATHS: readonly string[] = ['/auth/me', '/auth/account'];
+export const TOKEN_PATH_PREFIXES: readonly string[] = ['/api/', '/auth/org/', '/auth/account/agents/', '/auth/oauth/requests/'];
+export const TOKEN_PATHS: readonly string[] = [
+  '/auth/me', '/auth/org', '/auth/orgs', '/auth/account', '/auth/account/confirm', '/auth/providers/connect',
+  '/auth/account/logins/unlink', '/auth/account/password', '/auth/account/agents',
+];
 ```
 
-`/auth/account` is the self-deletion of a private account (spec 0010): it needs the token too.
+`/auth/account` is the self-deletion of a private account (spec 0010): it needs the token too. The company paths are `/auth/org/` as a
+prefix and `/auth/org` and `/auth/orgs` as exact entries, because a bare prefix `/auth/org` would also match look-alike paths such as
+`/auth/organizations` and send them the token.
 
 Edit them to the paths of your own backend (`/api/` is the sample's). It never adds the token to another origin or to the other
 `/auth` endpoints (`/auth/login`, `/auth/refresh`, `/auth/switch`, the mail-link endpoints, `/auth/options`, `/auth/signup`), and a path that only looks like one after `..` is
@@ -427,6 +432,44 @@ key".
   When reading the list fails, the sample keeps the list it had and offers "Try again".
 - **The return screen** gains the target `confirm_keys`: a `reauth` return with its flag sends the confirmation and opens `/keys`, and
   nothing else.
+
+## Agent consent screen (spec 0023)
+
+With MCP on (the manifest's `mcp` block, [the integration guide](mcp.md)), a person connects an AI agent to your product on a
+screen of your app. Auth-Core serves no page ([ADR 0006](../adr/0006-agent-consent-in-the-consumer-app.md)). The sample's
+`/connect-agent` ([`pages/connect-agent.ts`](../../samples/notes-web/src/app/pages/connect-agent.ts)) is the consent screen, and
+`/agents` ([`pages/agents.ts`](../../samples/notes-web/src/app/pages/agents.ts)) lists the connected agents.
+
+- **The route.** `/connect-agent` is the value of `Auth:App:FrontendUrls:AgentConsent` (`AUTH_FRONTEND_AGENT_CONSENT_URL` in
+  production). It has no sign-in guard. With `?error=<code>` it shows one fixed sentence per code and nothing else, signed in or not,
+  so nobody signs in only to read an error. The codes are `invalid_client`, `invalid_redirect_uri`, `unsupported_response_type`,
+  `invalid_request`, `invalid_target`, `invalid_scope`, `temporarily_unavailable` and `login_required`; show a general sentence for
+  any other code, and never echo a parameter. With `?request=<handle>` and nobody signed in, send the browser to the sign-in page
+  with the full address in `returnUrl`.
+- **The same origin and the binding cookie.** `GET /auth/oauth/authorize` sets a cookie `auth_ar_<label>` for the request, scoped to
+  `/auth/oauth`. The approval API refuses a call without it. So the page must be served on the issuer's origin, behind the same proxy
+  as `/auth`, so that the browser sends the cookie with your calls.
+- **The request.** `GET /auth/oauth/requests/{handle}` (the person's token) answers the `client` (`id`, `name`, `method`
+  `dynamic`, `operator` or `metadata_document`, `verified_host`, `redirect_host`, `local`), the `resource`, the
+  `requested_permissions`, the `companies` the person belongs to (`org_id`, `name`, `kind`, `current`, `holds`) and `expires_at`.
+- **What the screen must show.** The client's name as plain text, never as HTML, with "unverified" unless `verified_host` is set;
+  the verified host or, otherwise, the redirect host; for a `local` client the warning "Approve only if you just started this from a
+  program on this computer"; the resource; a company picker with the current company first; and the permissions as checkboxes, the
+  held ones checked and the others disabled.
+- **Approve.** `POST /auth/oauth/requests/{handle}/approve` with `{"org_id", "permissions"}` answers `{"redirect_to"}`. Load it
+  (`location.assign`) only when it starts with the issuer's authorize address. It ends at the agent. **Deny** is
+  `POST /auth/oauth/requests/{handle}/deny`, with no body, and answers `redirect_to` the same way; it needs no confirmation window.
+- **The confirmation window.** Approving needs the confirmation window of the settings screen (spec 0012). A `403
+  confirmation_required` opens "Confirm it's you" and the call is sent again; `401 session_required` signs the person out as
+  elsewhere. A person who has no password confirms with a provider: the page keeps the handle in `sessionStorage` under
+  `notes-web.agent-request` for 10 minutes, the provider round trip returns to `/connect-agent`, and the page reads the key back.
+- **The answers.** `404 not_found` (unknown, expired or decided) and `403 request_not_yours` (no cookie, or the request is bound
+  to another account) show "This request has expired or was started elsewhere. Start again from the agent." Also `403
+  no_membership` and `403 permission_not_held` (read the request again) and `400 invalid_permissions`.
+- **The agents screen.** `GET /auth/account/agents` lists the person's agents in every company (`{"agents":[...]}`), and
+  `DELETE /auth/account/agents/{id}` disconnects one (`204`, no confirmation window). A member who holds `members:manage` also
+  lists the company's agents with `GET /auth/org/agents` and disconnects one with `DELETE /auth/org/agents/{id}`. Show the link
+  only when the first call answers `200`: with the feature off the path does not exist.
 
 ## The limits and an outage (spec 0008)
 

@@ -35,6 +35,19 @@ An AI-agent kit for products built on Auth-Core, and the server command `validat
 - `validate-manifest <path>`, a command of the server image. It checks a manifest with the server's own parser, with no database and
   no settings, and prints the summary (exit 0), the reason (exit 1) or why the file could not be read (exit 3).
 - AGENTS.md at the root of the repository, for coding agents that work on Auth-Core itself.
+- MCP authorization ([spec 0023](docs/superpowers/specs/0023-mcp-authorization.md), issue #4): with `mcp.enabled` in the manifest and
+  `Auth:Mcp:Resources` and `Auth:App:FrontendUrls:AgentConsent` set, an MCP client registers (a metadata document or
+  `POST /auth/oauth/register`), the person approves it on the consumer app's consent screen, and the agent gets a token for one MCP server
+  and one company. [`docs/integration/mcp.md`](docs/integration/mcp.md), [`docs/operations/mcp.md`](docs/operations/mcp.md),
+  [ADR 0006](docs/adr/0006-agent-consent-in-the-consumer-app.md).
+- The approval API (`/auth/oauth/requests/{handle}`, `approve`, `deny`) and the agent lists (`/auth/account/agents`, `/auth/org/agents`)
+  with disconnect.
+- The operator commands `add-client`, `list-clients`, `block-client` and `unblock-client`; six audit kinds (`agent_client.*`,
+  `agent.consent_granted`, `agent.consent_denied`, `agent.grant_revoked`).
+- Python package 0.3.0 (`python-v0.3.0`): `current_agent`, `caller(allow_keys=..., allow_agents=...)`,
+  `require_permission(..., allow_agents=True)`, `protected_resource_metadata` and `bearer_challenge`.
+- The notes sample: `/mcp` with `list_notes` and `create_note`, the consent screen `/connect-agent` and the agents screen;
+  `scripts/e2e-mcp.sh` and `16-agents.spec.ts`.
 
 ### Changed
 
@@ -43,6 +56,7 @@ An AI-agent kit for products built on Auth-Core, and the server command `validat
 - The OpenAPI document's error schemas have the `docs_url` property.
 - The Angular guide and the README say four files to copy: `account-api.ts` goes with the three files of `auth/`, because the
   service imports it.
+- With `mcp.enabled` off (the default) the service answers as before, byte for byte; the OpenAPI document does not change.
 
 ### Upgrading
 
