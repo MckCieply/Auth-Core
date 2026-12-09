@@ -410,6 +410,36 @@ public sealed class ClientMetadataDocumentTests(PostgresFixture postgres, KeyMat
         Assert.NotNull(await ClientRowAsync(Doc));
     }
 
+    // Review of minor batch A, Minor 1: Task.WaitAsync drops its continuation when its waiter leaves, so a later fault of the shared resolve
+    // that nothing catches would be unobserved and unlogged. The flights log it once, by type, without the URL.
+    [Fact]
+    public async Task A_fault_of_a_shared_resolve_after_its_only_caller_left_is_logged_without_the_url()
+    {
+        var logs = new CapturingLoggerProvider();
+        Factory.WithServices(services => services.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(logs));
+        var gate = new TaskCompletionSource();
+        Metadata.Hold(Doc, gate.Task, () => throw new InvalidOperationException("scripted-fault-marker"));
+        var flights = Factory.Services.GetRequiredService<ClientMetadataFlights>();
+        using var leaving = new CancellationTokenSource();
+
+        var only = flights.RunAsync(Doc, "203.0.113.7/32", leaving.Token);
+        await Metadata.WaitForEnteredAsync(1);
+        await leaving.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => only);
+        gate.SetResult();
+
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (!logs.Entries.Any(e => e.Category.EndsWith(nameof(ClientMetadataFlights), StringComparison.Ordinal)) && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+
+        var entry = Assert.Single(logs.Entries, e => e.Category.EndsWith(nameof(ClientMetadataFlights), StringComparison.Ordinal));
+        Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Error, entry.Level);
+        Assert.Contains(nameof(InvalidOperationException), entry.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("agent.example", logs.Text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task The_metadata_client_logs_no_url()
     {

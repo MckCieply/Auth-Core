@@ -8,7 +8,7 @@ namespace Auth.Server.Agents;
 /// first fetch ends; sharing the whole resolve closes that gap. A caller that arrives after the resolve has ended runs its own, finds the
 /// stored copy and fetches nothing. A singleton.
 /// </summary>
-public sealed class ClientMetadataFlights(IServiceScopeFactory scopes, IHostApplicationLifetime lifetime)
+public sealed partial class ClientMetadataFlights(IServiceScopeFactory scopes, IHostApplicationLifetime lifetime, ILogger<ClientMetadataFlights> logger)
 {
     private readonly ConcurrentDictionary<string, Lazy<Task<string?>>> _inFlight = new(StringComparer.Ordinal);
     private int _joined;
@@ -28,7 +28,7 @@ public sealed class ClientMetadataFlights(IServiceScopeFactory scopes, IHostAppl
     /// </summary>
     public Task<string?> RunAsync(string clientId, string? prefix, CancellationToken cancellationToken)
     {
-        var mine = new Lazy<Task<string?>>(() => ResolveAsync(clientId, prefix));
+        var mine = new Lazy<Task<string?>>(() => Observe(ResolveAsync(clientId, prefix)));
         var shared = _inFlight.GetOrAdd(clientId, mine);
         if (!ReferenceEquals(shared, mine))
         {
@@ -37,6 +37,21 @@ public sealed class ClientMetadataFlights(IServiceScopeFactory scopes, IHostAppl
 
         return shared.Value.WaitAsync(cancellationToken);
     }
+
+    // Task.WaitAsync removes its own continuation when its waiter leaves, so a fault after the last caller left would never be read or
+    // logged. This is the one continuation of the shared task: it reads the fault and logs the type, never the URL (an anonymous caller named it).
+    private Task<string?> Observe(Task<string?> resolve)
+    {
+        _ = resolve.ContinueWith(
+            task => LogFaulted(logger, task.Exception!.GetBaseException().GetType().Name),
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted,
+            TaskScheduler.Default);
+        return resolve;
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "A client metadata resolve failed ({ExceptionType}).")]
+    private static partial void LogFaulted(ILogger logger, string exceptionType);
 
     private async Task<string?> ResolveAsync(string clientId, string? prefix)
     {
