@@ -21,6 +21,9 @@ public static class ValidateManifestCommand
     private const string KeysNote =
         "note: API keys need Auth:ApiKeys:VerifierSecret (AUTH_API_KEYS_VERIFIER_SECRET) in Auth-Core and the same value in the product backend; without it /auth/health says Degraded and no key works";
 
+    private const string McpNote =
+        "note: agents need Auth:Mcp:Resources (AUTH_MCP_RESOURCE) and Auth:App:FrontendUrls:AgentConsent (AUTH_FRONTEND_AGENT_CONSENT_URL) in Auth-Core; without them /auth/health says Degraded and the feature does not exist";
+
     public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(args);
@@ -65,6 +68,9 @@ public static class ValidateManifestCommand
             Line("org_creation", manifest.OrgCreation ? OrgCreationModes.SelfServiceName : OrgCreationModes.OffName),
             Line("providers", manifest.Providers.Count == 0 ? "none" : string.Join(", ", manifest.Providers)),
             Line("api_keys", manifest.ApiKeys.Enabled ? $"on, max_lifetime_days {manifest.ApiKeys.MaxLifetimeDays}" : "off"),
+            Line("mcp", manifest.Mcp.Enabled
+                ? $"on (self_registration: {OnOff(manifest.Mcp.SelfRegistration)}, dynamic_registration: {OnOff(manifest.Mcp.DynamicRegistration)})"
+                : "off"),
         };
 
         if (manifest.Signup == SignupMode.SelfService || manifest.PrivateSignup)
@@ -82,6 +88,11 @@ public static class ValidateManifestCommand
             lines.Add(KeysNote);
         }
 
+        if (manifest.Mcp.Enabled)
+        {
+            lines.Add(McpNote);
+        }
+
         var text = new StringBuilder();
         foreach (var line in lines)
         {
@@ -90,6 +101,8 @@ public static class ValidateManifestCommand
 
         return text.ToString();
     }
+
+    private static string OnOff(bool on) => on ? "on" : "off";
 
     private static string Line(string key, string value) => value.Length == 0 ? key + ":" : $"{key}: {value}";
 }

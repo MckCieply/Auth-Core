@@ -1,4 +1,5 @@
 using Auth.Infrastructure.Identity;
+using Auth.Server.Account;
 using Auth.Infrastructure.Persistence;
 using Auth.Server.Email;
 using Auth.Server.Requests;
@@ -54,9 +55,21 @@ public static partial class DevUserSeeder
         var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(DevUserSeeder));
 
-        var first = await SeedOneAsync(users, logger, configuration[EmailKey], configuration[PasswordKey], emailConfirmed: true, ct);
-        var second = await SeedOneAsync(users, logger, configuration[UnverifiedEmailKey], configuration[UnverifiedPasswordKey], emailConfirmed: false, ct);
-        var member = await SeedOneAsync(users, logger, configuration[DevSeedSettings.MemberEmailKey], configuration[DevSeedSettings.MemberPasswordKey], emailConfirmed: true, ct);
+        // Every password that would create an account is checked first, so that a bad one stops the start before any account exists.
+        var wanted = new (string Key, string? Email, string? Password, bool Confirmed)[]
+        {
+            (PasswordKey, configuration[EmailKey], configuration[PasswordKey], true),
+            (UnverifiedPasswordKey, configuration[UnverifiedEmailKey], configuration[UnverifiedPasswordKey], false),
+            (DevSeedSettings.MemberPasswordKey, configuration[DevSeedSettings.MemberEmailKey], configuration[DevSeedSettings.MemberPasswordKey], true),
+        };
+        foreach (var (key, email, password, _) in wanted)
+        {
+            await RequirePasswordRulesAsync(users, key, email, password);
+        }
+
+        var first = await SeedOneAsync(users, logger, wanted[0].Email, wanted[0].Password, wanted[0].Confirmed, ct);
+        var second = await SeedOneAsync(users, logger, wanted[1].Email, wanted[1].Password, wanted[1].Confirmed, ct);
+        var member = await SeedOneAsync(users, logger, wanted[2].Email, wanted[2].Password, wanted[2].Confirmed, ct);
         if (first is null && second is null && member is null)
         {
             return;
@@ -152,6 +165,27 @@ public static partial class DevUserSeeder
         db.CompanyRoles.Add(member);
         await db.SaveChangesAsync(ct);
         return member;
+    }
+
+    /// <summary>
+    /// Stops the start with one message when the password of an account that would be created breaks a password rule (spec 0004 →
+    /// Password policy). The message names the setting and the rules, never the password. An account that exists already is not
+    /// checked: the seeder never changes its password.
+    /// </summary>
+    private static async Task RequirePasswordRulesAsync(UserManager<ApplicationUser> users, string key, string? email, string? password)
+    {
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password) || await users.FindByEmailAsync(email) is not null)
+        {
+            return;
+        }
+
+        var broken = await PasswordRules.BrokenAsync(users, new ApplicationUser { UserName = email, Email = email }, password);
+        if (broken.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"Could not seed the development users: the password in '{key}' breaks the rule {string.Join(", ", broken)} " +
+                "(8 characters at least, an upper-case letter, a lower-case letter and a digit). Nothing was seeded; change the setting.");
+        }
     }
 
     private static async Task<ApplicationUser?> SeedOneAsync(

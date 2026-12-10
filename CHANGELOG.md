@@ -62,6 +62,11 @@ An AI-agent kit for products built on Auth-Core, and the server command `validat
   service imports it.
 - With `mcp.enabled` off (the default) the service answers as before, byte for byte; the OpenAPI document does not change.
 
+### Fixed
+
+- `validate-manifest` now prints an `mcp` line (`mcp: off`, or `mcp: on` with the state of `self_registration` and `dynamic_registration`) and, when agents are on, a note that `Auth:Mcp:Resources` and the consent address must be set. Before, the summary said nothing about agents.
+- A development seed password that breaks a password rule now stops the start with one clear message that names the setting and the rule, and no account is created. Before, the start failed with a bare Identity error code, after an earlier account may already have been made.
+
 ### Upgrading
 
 A host outside Development now refuses to start when any `Auth__DevSeed__*` value is set, `Auth__DevSeed__Enabled=false` included. The

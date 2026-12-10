@@ -6,3 +6,4 @@ private_signup: off
 org_creation: off
 providers: none
 api_keys: off
+mcp: off
