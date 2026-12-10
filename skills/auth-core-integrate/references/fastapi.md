@@ -70,18 +70,24 @@ auth = AuthCore(issuer, audience, jwks_url, jwks_cache=cache)
 ```
 
 `jwks_cache` is the package's one public way to swap the keys: an `AuthCore` takes it only in its constructor. So when the
-product builds `auth` at import (`auth = AuthCore(...)` at the top of `main.py`), a test cannot change that object. Move the
-construction into the app's factory, with the cache as an optional argument, as the sample's `create_app(settings, auth=...)`
-does (https://github.com/MckCieply/Auth-Core/blob/v0.7.0/samples/notes-api/src/notes_api/app.py):
+product builds `auth` at import (`auth = AuthCore(...)` at the top of `main.py`), a test cannot change that object. The way out
+is an app factory that takes the `auth` as an optional argument, as the sample's `create_app(settings, auth=...)` does
+(https://github.com/MckCieply/Auth-Core/blob/v0.7.0/samples/notes-api/src/notes_api/app.py). That restructures the developer's
+code: the routes and `auth.install(app)` move inside the factory. **Ask the developer before you do it**, and say why: without
+it the guard tests cannot sign their own tokens. If they say no, say that you wrote no guard test and why.
 
 ```python
 def create_app(settings, *, auth: AuthCore | None = None) -> FastAPI:
+    # keep every argument the product passes to AuthCore today (key_verify_url, key_verifier_secret, ...)
     auth = auth or AuthCore(settings.auth_issuer, settings.auth_audience, settings.auth_jwks_url)
-    ...  # the routes use this `auth`
+    app = FastAPI()
+    auth.install(app)
+    ...  # declare every route here, so that each uses this `auth`
+    return app
 ```
 
-and the test calls `create_app(settings, auth=auth)` with the `auth` built above. Never set an attribute of the object after the
-fact: the package's attributes that start with an underscore are private.
+and the test calls `create_app(settings, auth=auth)` with the `auth` built above. Never assign to an attribute of `auth`
+(`auth._keys` is private).
 
 A token carries `typ: at+jwt` and a `kid` in its header, and `iss`, `aud`, `sub`, `org_id`, `roles`, `permissions`, `iat` and
 `exp` in its claims. Write one test per permission rule: a token with the permission gets in, one without it gets `403`, and a
