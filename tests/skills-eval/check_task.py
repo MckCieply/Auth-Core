@@ -307,7 +307,7 @@ def check_sign_in(project: Path, stream: Path, version: str, image: str, smoke: 
 # It fails closed: every part of a Bash call must be an allowed command, matched token by token with the allowlist's pins, or one of a few
 # read-only commands with an explicit option list. Anything else is a violation. It is not a read isolation: the read-only commands may
 # read any path inside the project, and Claude Code itself allows such reads without a rule.
-# It catches spellings the allowlist cannot exclude; shell parsing it misses is the residual risk K7 names (the eval is not a sandbox).
+# It catches spellings the allowlist cannot exclude and is best-effort: what it misses falls under K7 (the eval is not a sandbox).
 
 INSTALLER_SKILL = ".claude/skills/auth-core-setup/scripts/install-hooks.mjs"
 ANGULAR_DIR = ".claude/skills/auth-core-integrate/assets/angular"
@@ -597,9 +597,9 @@ def command_violations(command: str, project: str) -> list[str]:
     except ValueError as error:
         return [f"a command the second layer cannot judge ({error})"]
     for part in parts:
-        for token in part:
+        for position, token in enumerate(part):
             plain = TOKEN.fullmatch(re.sub(GLOB, "x", token))
-            if ".." in token or not (plain or (TOKEN_QUOTED.fullmatch(token) and _value_position(part, part.index(token)))):
+            if ".." in token or not (plain or (TOKEN_QUOTED.fullmatch(token) and _value_position(part, position))):
                 return [f"a word outside the alphabet [A-Za-z0-9._/=:@+,%-], or one with * ? | a space or a backslash outside a find/grep/echo value, or holding ..: {token[:40]}"]
     base = project
     first = parts[0]

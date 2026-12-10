@@ -975,6 +975,16 @@ def test_the_second_layer_allows_quoted_values_in_three_positions_only() -> None
         assert check_task.command_violations(command, PROJECT), command
 
 
+def test_the_second_layer_judges_a_repeated_word_at_its_own_position() -> None:
+    # the second "a b" is a path, not the pattern, although an equal token stands earlier in the command
+    for command in ["grep " + DQ + "a b" + DQ + " " + DQ + "a b" + DQ, "find . -name " + DQ + "a b" + DQ + " " + DQ + "a b" + DQ,
+                    "echo x; grep " + DQ + "a b" + DQ + " " + DQ + "a b" + DQ]:
+        assert check_task.command_violations(command, PROJECT), command
+    assert check_task.command_violations("grep " + DQ + "a b" + DQ + " ANSWERS.md", PROJECT) == []
+    # defence in depth: a $ in quotes and a double-quote escape are refused twice (the raw scan and the token alphabet), so mutating one rule
+    # alone does not turn a test red; the tests above prove the combined behaviour
+
+
 def test_the_second_layer_reads_the_stream_and_skips_denied_calls() -> None:
     def call(identifier: str, command: str) -> dict:
         return {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": identifier, "name": "Bash", "input": {"command": command}}]}}
