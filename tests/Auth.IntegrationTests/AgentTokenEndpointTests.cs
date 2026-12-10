@@ -300,7 +300,7 @@ public sealed class AgentTokenEndpointTests(PostgresFixture postgres, KeyMateria
         using var widened = await RefreshAsync(body.GetProperty("refresh_token").GetString()!, coded.Started.ClientId, scope: "reports:read reports:approve");
 
         Assert.Equal(HttpStatusCode.BadRequest, widened.StatusCode);
-        Assert.Equal("invalid_grant", AgentFlows.ErrorOf(widened));   // OpenIddict: the scope is outside the authorization
+        Assert.Equal("invalid_scope", AgentFlows.ErrorOf(widened));   // the scope is outside what the refresh token was granted
     }
 
     [Fact]
@@ -410,11 +410,42 @@ public sealed class AgentTokenEndpointTests(PostgresFixture postgres, KeyMateria
 
         using var response = await RefreshAsync(tokens.RefreshToken, coded.Started.ClientId, scope: scope);
 
-        // OpenIddict answers first, as it did before the fix: the name is outside what the refresh token was granted (ID2052).
+        // RFC 6749 sections 5.2 and 6: a scope beyond what was granted is invalid_scope, not OpenIddict's invalid_grant (ID2052).
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal("invalid_grant", AgentFlows.ErrorOf(response));
+        Assert.Equal("invalid_scope", AgentFlows.ErrorOf(response));
         Assert.Null((await InDbAsync(db => db.AgentGrants.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken))).RevokedAt);
     }
+
+    [Fact]
+    public async Task After_a_refresh_that_repeated_offline_access_the_next_one_can_ask_for_the_whole_grant()
+    {
+        var (company, _, session) = await PersonAsync("member@acme.test", "reports:read", "reports:approve");
+        var coded = await CodeAsync(session, company, null, "reports:read", "reports:approve");
+        var tokens = await TokensAsync(coded);
+        using var narrowed = await RefreshAsync(tokens.RefreshToken, coded.Started.ClientId, scope: "offline_access reports:read");
+        var narrowedBody = await narrowed.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        Assert.Equal("reports:read", narrowedBody.GetProperty("scope").GetString());
+
+        using var full = await RefreshAsync(narrowedBody.GetProperty("refresh_token").GetString()!, coded.Started.ClientId);
+
+        Assert.Equal(HttpStatusCode.OK, full.StatusCode);
+        var fullBody = await full.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        Assert.Equal(["reports:approve", "reports:read"], fullBody.GetProperty("scope").GetString()!.Split(' ').Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("openid", null)]
+    [InlineData("offline_access", null)]
+    [InlineData("openid  offline_access ", null)]
+    [InlineData("openid profile email address phone offline_access", null)]
+    [InlineData("a b", "a b")]
+    [InlineData("offline_access a openid b", "a b")]
+    [InlineData("a a b", "a b")]
+    [InlineData("b a", "b a")]
+    [InlineData("openid  a ", "a")]
+    [InlineData("  ", "  ")]
+    public void WithoutDropped_keeps_names_in_order_once_and_gives_null_when_nothing_is_left(string scope, string? expected) =>
+        Assert.Equal(expected, AgentScopes.WithoutDropped(scope));
 
     // Pen-test fix WB-1 (spec 0023 line 102, Decision 15): an agent never gets an ID token, however it words its scope.
     [Fact]

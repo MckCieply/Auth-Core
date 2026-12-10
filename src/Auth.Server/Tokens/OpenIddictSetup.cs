@@ -122,6 +122,7 @@ public static class OpenIddictSetup
                     .AddEventHandler(AgentTokenScopeHandler.Descriptor)
                     .AddEventHandler(AgentNoIdentityTokenHandler.Descriptor)
                     .AddEventHandler(AgentAccessTokenScopeHandler.Descriptor)
+                    .AddEventHandler(AgentRefreshScopeCheck.Descriptor)
                     .AddEventHandler(McpMetadataWriter.Descriptor)
                     .AddEventHandler(McpMetadataTrimmer.Descriptor);
 
