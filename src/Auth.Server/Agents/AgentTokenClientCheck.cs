@@ -5,8 +5,8 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace Auth.Server.Agents;
 
-/// <summary>Spec 0023 → Operator commands: a blocked client gets invalid_client at the token endpoint, on /auth/oauth/token only.</summary>
-public sealed class AgentTokenClientCheck(AgentClientStore store) : IOpenIddictServerHandler<OpenIddictServerEvents.ValidateTokenRequestContext>
+/// <summary>Spec 0023 → Operator commands: a blocked client, or a self-registered one while self_registration is off, gets invalid_client at the token endpoint, on /auth/oauth/token only.</summary>
+public sealed class AgentTokenClientCheck(AgentClientStore store, McpFeature feature) : IOpenIddictServerHandler<OpenIddictServerEvents.ValidateTokenRequestContext>
 {
     public static OpenIddictServerHandlerDescriptor Descriptor { get; } =
         OpenIddictServerHandlerDescriptor.CreateBuilder<OpenIddictServerEvents.ValidateTokenRequestContext>()
@@ -23,6 +23,13 @@ public sealed class AgentTokenClientCheck(AgentClientStore store) : IOpenIddictS
         var http = context.Transaction.GetHttpRequest()!.HttpContext;
         if (!McpPaths.IsToken(http.Request.Path) || context.ClientId is not { Length: > 0 } clientId)
         {
+            return;
+        }
+
+        // With self_registration off only the clients the operator added exist (spec 0023, The switch); their grants stay stored.
+        if (!feature.Option.SelfRegistration && await store.IsSelfRegisteredAsync(clientId, http.RequestAborted))
+        {
+            context.Reject(Errors.InvalidClient, "The client cannot be used.");
             return;
         }
 

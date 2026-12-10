@@ -44,7 +44,7 @@ public abstract class AgentTestBase : AuditTestBase
     /// The test server leaves <c>IHttpRequestFeature.RawTarget</c> empty, as Kestrel does not: this fills it from the target the test
     /// sent in <see cref="RawTargetHeader"/> (the unescaped path is all the test server keeps), else from the path and query.
     /// </summary>
-    private sealed class RawTargetFilter : IStartupFilter
+    protected sealed class RawTargetFilter : IStartupFilter
     {
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
         {
@@ -162,7 +162,8 @@ public abstract class AgentTestBase : AuditTestBase
 
     /// <summary>A call of the approval API as the consent page makes it: bearer token, auth_rt, and the request's binding cookie.</summary>
     protected async Task<HttpResponseMessage> ConsentAsync(
-        HttpMethod method, string path, SessionApi.Session? session, Started? started, object? body = null, string? label = null, HttpContent? content = null)
+        HttpMethod method, string path, SessionApi.Session? session, Started? started, object? body = null, string? label = null, HttpContent? content = null,
+        HttpClient? host = null)
     {
         using var request = new HttpRequestMessage(method, path)
         {
@@ -190,7 +191,7 @@ public abstract class AgentTestBase : AuditTestBase
             request.Headers.TryAddWithoutValidation("Cookie", string.Join("; ", cookies));
         }
 
-        return await Client.SendAsync(request, TestContext.Current.CancellationToken);
+        return await (host ?? Client).SendAsync(request, TestContext.Current.CancellationToken);
     }
 
     protected static string RequestPath(string handle) => McpPaths.Requests + "/" + handle;
