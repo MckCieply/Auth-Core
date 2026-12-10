@@ -679,10 +679,10 @@ Each issuance runs the **grant check** (Decision 10):
    permissions. A promotion never widens a grant. A demotion narrows the next token. An empty set still issues a token
    with `permissions: []`, because the person may get the permission back.
 
-Any failure is `400 invalid_grant`, except a blocked client, which is `invalid_client` (`401`, A2), and the grant is revoked
-when the cause is final (blocked client, membership gone, person gone, past `ExpiresAt`). A refresh token that belongs to a person's session has no `grant_id`, so it is
-`invalid_grant` here. An agent's refresh token sent as `auth_rt` to `/auth/refresh` or `/auth/switch` gets exactly the
-answer of an unknown cookie there (see The agent principal).
+Any failure is `400 invalid_grant`, except a blocked client, which is `invalid_client` (`401`, A2), and the grant is revoked when
+the cause is final (blocked client, membership gone, person gone, past `ExpiresAt`). A refresh token that belongs to a person's
+session has no `grant_id`, so it is `invalid_grant` here. An agent's refresh token sent as `auth_rt` to `/auth/refresh` or
+`/auth/switch` gets exactly the answer of an unknown cookie there (see The agent principal).
 
 `200`, with `Cache-Control: no-store` and no `Set-Cookie`:
 
