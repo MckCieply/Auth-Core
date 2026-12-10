@@ -963,7 +963,7 @@ def test_the_second_layer_accepts_the_harmless_reads_the_runs_used() -> None:
         "grep -rn " + DQ + "AUTH_CORE_VERSION" + DQ + " . --include=* -l 2>/dev/null | head",
         "grep -rn " + DQ + "AUTH_CORE_VERSION" + DQ + " . --include=*.yml --include=*.yaml --include=*.env* --include=*.json 2>/dev/null | head",
         "grep -rn " + DQ + "require_permission" + BS + "|allow_keys" + DQ + " tests/*.py docs 2>/dev/null | grep -v conftest.py", "cat docs/*.md | head -5",
-        "ls ./?.md", "cat a?b", "ls *env.example*", "cat *.md", "ls *", "cat *", "ls ?.md", "ls src/*.py", "git diff -- *", "git diff -- src/*.py",
+        "ls ./?.md", "cat a?b", "ls .auth-core/*", "ls .env*", "ls src/*.py", "ls *env.example*", "cat *.md", "ls *", "cat *", "ls ?.md", "ls src/*.py", "git diff -- *", "git diff -- src/*.py",
         # find with grouping and quoted globs
         "find . -path ./.git -prune -o " + BS + "( -name " + DQ + "auth-core*.env.example" + DQ + " -o -name " + DQ + "kit.json" + DQ + " " + BS + ") -print",
         "find . -maxdepth 3 -not -path " + Q + "*/node_modules/*" + Q + " -not -path " + Q + "*/.git/*" + Q + " | sort",
@@ -998,7 +998,7 @@ def test_the_second_layer_still_refuses_what_leaves_the_project_or_writes() -> N
         "git add *", "git rm *",
         # a glob that starts with * or ? can expand into an option (a file named --output=x, -fprint or -f): refused without `--` before it
         "git diff *", "git log *", "git diff *.py", "git status ?x", "find * -name x", "find ./* -name x", "find src/*.py -type f", "tail -n 1 *", "head *",
-        "grep x *", "grep -n x *", "wc *", "wc -l *", "ls .*", "ls .?*", "cat .*", "git diff * -- x", "git checkout *", "git ls-files *" + BS + "x",
+        "grep x *", "grep -n x *", "wc *", "wc -l *", "ls .*", "ls .?*", "cat .*", "ls .*.", "cat .*./x", "ls .*.*", "ls .**.", "ls src/.*./x", "ls .[.]*", "ls [.][.]", "git diff * -- x", "git checkout *", "git ls-files *" + BS + "x",
         # git flags that write, run a program or read elsewhere
         "git diff --output=out.patch", "git diff --output out.patch", "git -c core.pager=sh diff", "git diff --ext-diff", "git diff --textconv",
         "git diff --no-index /etc/passwd x", "git log --format=%H", "git log -p -c", "git diff /etc/passwd", "git diff ../x", "git log -- ../x",

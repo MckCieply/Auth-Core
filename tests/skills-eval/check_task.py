@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import ast
 import difflib
+import fnmatch
 import itertools
 import json
 import os
@@ -388,12 +389,14 @@ def _no_dotdot(path: str) -> bool:
 
 def _glob_ok(word: str) -> bool:
     """A bare glob word that stays in the current folder's tree: only `* ?` besides the plain characters, no leading `/`, `~`, `-` or drive
-    letter, no `..`, and no component that is a dot followed by globs only (`.*` and `.?` match `..`). `[` is not a glob here."""
+    letter, no `..`, and no component that starts with a dot and can match `..`. `[` is not a glob here."""
     if not re.fullmatch(r"[A-Za-z0-9._/:@+,%*?-]+", word) or not any(c in word for c in "*?"):
         return False
     if word[0] in "/~-" or re.match(r"[A-Za-z]:", word) or ".." in word:
         return False
-    return not any(re.fullmatch(r"\.[*?]+", component) for component in word.split("/"))
+    # A component that starts with a literal dot and can match `..` (`.*`, `.?*`, `.*.`, `.**.`, `.*.*`) reaches the parent folder on bash
+    # before 5.2; one that starts with a glob character never matches a leading dot, so `*env.example*` is safe.
+    return not any(component.startswith(".") and fnmatch.fnmatchcase("..", component) for component in word.split("/"))
 
 
 def _own_file(path: str, project: str, base: str) -> bool:
