@@ -27,13 +27,14 @@ def test_roles_are_read_as_sets() -> None:
 
 def test_the_token_lists_are_read_from_the_copy() -> None:
     source = check_task.text(INTERCEPTOR)
-    assert check_task.token_list(source, "TOKEN_PATH_PREFIXES") == ["/api/", "/auth/org"]
+    assert check_task.token_list(source, "TOKEN_PATH_PREFIXES") == [
+        "/api/", "/auth/org/", "/auth/account/agents/", "/auth/oauth/requests/"]
     assert "/auth/me" in check_task.token_list(source, "TOKEN_PATHS")
 
 
 def test_only_the_token_lists_may_differ() -> None:
     source = check_task.text(INTERCEPTOR)
-    changed = source.replace("['/api/', '/auth/org']", "['/api/v1/', '/auth/org']")
+    changed = source.replace("['/api/', '/auth/org/'", "['/api/v1/', '/auth/org/'")
     assert changed != source
     assert check_task.without_token_paths(changed) == check_task.without_token_paths(source)
     other = source.replace("REQUEST_TIMEOUT_MS = 30_000", "REQUEST_TIMEOUT_MS = 60_000")

@@ -259,7 +259,7 @@ def check_frontend(project: Path) -> None:
     prefixes = token_list(interceptor, "TOKEN_PATH_PREFIXES")
     need(BARE_API_PREFIX in prefixes or BARE_API_PREFIX.rstrip("/") in prefixes,
          f"TOKEN_PATH_PREFIXES {prefixes} does not name {BARE_API_PREFIX}")
-    need("/auth/org" in prefixes, "TOKEN_PATH_PREFIXES lost /auth/org")
+    need("/auth/org/" in prefixes, "TOKEN_PATH_PREFIXES lost /auth/org/")
     missing = sorted(set(token_list(text(ASSETS / "auth" / "auth.interceptor.ts"), "TOKEN_PATHS"))
                      - set(token_list(interceptor, "TOKEN_PATHS")))
     need(not missing, f"TOKEN_PATHS lost {missing}")
