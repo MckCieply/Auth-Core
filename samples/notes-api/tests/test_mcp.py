@@ -142,6 +142,26 @@ def test_a_request_that_sent_no_token_gets_no_error_attribute(mcp):
         assert response.headers["www-authenticate"] == CHALLENGE
 
 
+@pytest.mark.parametrize(
+    "authorization, expected",
+    [
+        (["bearer abc"], REFUSED),
+        (["Bearer abc", "Bearer def"], REFUSED),
+        (["Basic dXNlcjpwYXNz", "Bearer abc"], REFUSED),
+        (["Bearer"], CHALLENGE),
+        (["Basic dXNlcjpwYXNz", "Basic dXNlcjpwYXNz"], CHALLENGE),
+    ],
+)
+def test_the_error_attribute_follows_whether_a_bearer_credential_was_sent(mcp, authorization, expected):
+    sent = [("Content-Type", "application/json"), ("MCP-Protocol-Version", CURRENT), ("Mcp-Method", "tools/list")]
+    sent += [("Authorization", value) for value in authorization]
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {"_meta": {VERSION_KEY: CURRENT}}})
+    response = mcp.post("/mcp", content=body, headers=sent)
+
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == expected
+
+
 def test_the_metadata_is_the_document_of_the_spec(mcp):
     response = mcp.get("/.well-known/oauth-protected-resource/mcp")
 

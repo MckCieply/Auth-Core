@@ -84,6 +84,7 @@ def install_mcp(
 
     def refused(request: Request) -> Response:
         # RFC 6750 section 3.1: no error code when the request lacked authentication; section 3: a refused token gets invalid_token.
+        # "sent" means a Bearer credential was sent (any value, valid or not), not that the token was valid.
         sent = any(value.lstrip().lower().startswith("bearer ") for value in request.headers.getlist("authorization"))
         challenge = bearer_challenge(challenge_url, "notes:read", error="invalid_token" if sent else None)
         return Response(status_code=401, headers={"WWW-Authenticate": challenge, "Cache-Control": "no-store"})
