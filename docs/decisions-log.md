@@ -640,7 +640,6 @@ Rulings of the build of spec 0014 that a later reader of the hooks, the installe
 ### D87. The eval's money limits fail closed (orchestrator rulings P3-1 to P3-3, 2026-12-07; the owner's approval of the paid runs stands from D60)
 
 - **Chosen:** an empty cost total fails the run; a marker file stops a second paid run of the same eval; the ceiling is checked per run, and the standing ceiling is 3 USD a run and 60 USD an eval.
-- **Rejected:** none recorded.
 - **Why:** a paid run that cannot report its cost must not continue.
 - **Undo:** not applicable before the release.
 
@@ -668,7 +667,6 @@ Rulings of the build of spec 0014 that a later reader of the hooks, the installe
 ### D91. The kit's residual risks are threat-model items 96 to 102, and the three found in the build are 103 to 105 (orchestrator rulings M11, M20 and S12, 2026-12-07 and 2026-12-08)
 
 - **Chosen:** the section "AI-agent kit" goes after "Product backend" in `docs/security/threat-model.md` with the residual risks K1 to K7 as items 96 to 102; plan 0022 takes 86 to 88 and plan 0023 takes 89 to 95. The three residuals the ledger found while building (a password that starts with `$` passes as a reference, a URL password holding a raw `?` or `#`, a value holding a backslash never has secret shape) became items 103, 104 and 105.
-- **Rejected:** none recorded.
 - **Why:** the numbers were reserved while the plans were written, and the three late residuals are bound by the spec (a `$VAR` reference cannot be told from a password, and the path rule makes a backslash never secret-shaped).
 - **Undo:** not applicable before the release.
 
@@ -703,7 +701,6 @@ Rulings of the build of spec 0014 that a later reader of the hooks, the installe
 ### D96. The guard refuses more where it could be blinded (orchestrator ruling F-amend, S2, S4 to S7, 2026-12-08)
 
 - **Chosen:** a typed declaration (`password: str = "..."`), a string prefix, parentheses and a subscript name no longer hide a quoted value; the Claude Code matcher is `Write|Edit|MultiEdit|NotebookEdit` and the guard reads a notebook edit's new source; Copilot inputs with a list of edits, a code field or a patch are read, and an input with a path and text in a shape the guard cannot read is refused; on Windows a path whose last segment holds `:` is refused. The Copilot fixtures for these shapes are hand-written and `_verified: false`. Each change is a line of "Amendments after the build" of the spec.
-- **Rejected:** none recorded.
 - **Why:** each change only adds refusals, never removes one; the cost if wrong is a refusal with a reason for a harmless write.
 - **Undo:** not applicable before the release.
 
@@ -717,7 +714,6 @@ Rulings of the build of spec 0014 that a later reader of the hooks, the installe
 ### D98. The recording of the Claude Code fixtures and the live hook test wait for the owner's Claude token (orchestrator ruling T5-login, 2026-12-07; the owner gave the token on 2026-12-08)
 
 - **Chosen:** Task 5 Steps 4 and 5, Task 7 and Task 20 waited for the owner's Claude token. Until the recording landed, `fixtures.test.mjs` and `hook-io.test.mjs` were the only allowed red files of the kit suite, and Tasks 6 and 8 to 19 went on in order. After the token came, the recording ran with it and the fixtures were scrubbed and checked.
-- **Rejected:** none recorded.
 - **Why:** a login secret is the owner's decision, and the later tasks consume the isolation and fixture code, not the recordings.
 - **Undo:** not applicable before the release.
 
