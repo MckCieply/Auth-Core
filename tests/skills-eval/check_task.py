@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import ast
 import difflib
+import itertools
 import json
 import os
 import posixpath
@@ -326,6 +327,7 @@ def _tokens(command: str) -> list[str]:
         raise ValueError("a newline, a backtick or $( in the command")
     lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
     lexer.whitespace_split = True
+    lexer.commenters = ""  # bash reads a#b as one word; shlex would drop everything after the # and hide a tail
     return list(lexer)
 
 
@@ -381,8 +383,9 @@ def _no_dotdot(path: str) -> bool:
 
 
 def _own_file(path: str, project: str, base: str) -> bool:
-    """A path a read-only command may name: inside the project, no `..`, no `~`, no variable."""
-    return _no_dotdot(path) and "~" not in path and "$" not in path and _inside(_resolve(path, base), project)
+    """A path a read-only command may name: inside the project, no `..`, no `~`, no variable, no glob, not an option."""
+    glob = re.fullmatch(r"\*(\.[A-Za-z0-9_]+)+", path)  # `*.ext` in the current folder cannot reach `..`; every other glob can
+    return not path.startswith("-") and (glob or not any(c in path for c in "*?[")) and _no_dotdot(path) and "~" not in path and "$" not in path and _inside(_resolve(path, base), project)
 
 
 def _pin(path: str) -> str:
@@ -420,6 +423,8 @@ def cp_violation(part: list[str], project: str, base: str) -> str:
     for path in paths:
         if not _no_dotdot(path):
             return f"a cp argument holds ..: {path}"
+    if any(c in paths[1] for c in "*?[") or any(c in paths[0].replace(chr(92), "/").rsplit("/", 1)[0] for c in "*?["):
+        return f"a cp with a glob in its destination or in a folder of its source: {paths}"
     if not _inside(_scope(paths[0], base), project + "/" + ANGULAR_DIR):
         return f"a cp source outside {ANGULAR_DIR}: {paths[0]}"
     if not _inside(_scope(paths[1], base), project + "/" + COPY_TO):
@@ -448,6 +453,8 @@ def _find_violation(arguments: list[str], project: str, base: str) -> str:
 def _read_only_violation(part: list[str], project: str, base: str) -> str:
     """An empty string when the part is one of the few read-only commands used with their listed options only."""
     name, arguments = part[0], part[1:]
+    if any("$" in a for a in part):
+        return f"{name} with a $ expansion (it could print a secret of the environment)"
     if name in ("head", "tail"):
         rest = list(arguments)
         while rest and (rest[0].startswith("-")):
@@ -460,10 +467,10 @@ def _read_only_violation(part: list[str], project: str, base: str) -> str:
     if name == "echo":  # an argument that looks like an option (-e, -neE) is refused; "---" and "--kit.json--" are plain text
         return "" if all(a == "-n" or not (a.startswith("-") and set(a[1:]) <= set("neE")) for a in arguments) else "echo with an option other than -n"
     if name == "ls":
-        flags = [a for a in arguments if a.startswith("-")]
+        flags = list(itertools.takewhile(lambda a: a.startswith("-"), arguments))
         if any(not set(f[1:]) <= LS_FLAGS or len(f) < 2 for f in flags):
             return f"ls with the option {flags[0]}"
-        return "" if all(_own_file(f, project, base) for f in arguments if not f.startswith("-")) else "ls of a path outside the project"
+        return "" if all(_own_file(f, project, base) for f in arguments[len(flags):]) else "ls of a path outside the project, a glob or an option after a path"
     if name == "find":
         return _find_violation(arguments, project, base)
     if name == "sort":
@@ -475,14 +482,14 @@ def _read_only_violation(part: list[str], project: str, base: str) -> str:
             return "cat with an option"
         return "" if all(_own_file(f, project, base) for f in arguments) else "cat of a path outside the project"
     if name == "wc":
-        files = [a for a in arguments if a != "-l"]
-        return "" if all(_own_file(f, project, base) for f in files) and not any(a.startswith("-") for a in files) else "wc with an option other than -l"
+        files = arguments[1:] if arguments[:1] == ["-l"] else arguments
+        return "" if all(_own_file(f, project, base) for f in files) else "wc with an option other than a leading -l, or a bad path"
     if name == "grep":
         words = []
         for argument in arguments:
             if argument.startswith("--include=") and not argument.startswith("--include=/") and ".." not in argument:
                 continue
-            if argument.startswith("-") and len(argument) > 1 and not words:
+            if argument.startswith("-") and len(argument) > 1:  # a letter flag of the list is harmless anywhere; every other option is refused
                 if not set(argument[1:]) <= GREP_FLAGS:
                     return f"grep with the option {argument}"
             else:
