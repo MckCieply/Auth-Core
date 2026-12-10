@@ -308,6 +308,39 @@ public sealed class ClientMetadataDocumentTests(PostgresFixture postgres, KeyMat
     }
 
     [Fact]
+    public async Task A_fetch_that_finds_no_slot_within_five_seconds_is_refused_and_not_remembered()
+    {
+        var gate = new TaskCompletionSource();
+        var held = Enumerable.Range(1, ClientMetadataFetcher.MaxConcurrent).Select(i => FakeMetadataServer.Url($"held{i}.json")).ToArray();
+        foreach (var url in held)
+        {
+            Metadata.HoldIgnoringCancellation(url, gate.Task, () => new HttpResponseMessage(HttpStatusCode.InternalServerError));
+        }
+
+        var late = FakeMetadataServer.Url("late.json");
+        Metadata.Serve(late);
+        var fetcher = Factory.Services.GetRequiredService<ClientMetadataFetcher>();
+        var holding = held.Select(u => fetcher.FetchAsync(u, TestContext.Current.CancellationToken)).ToArray();
+        await Metadata.WaitForEnteredAsync(ClientMetadataFetcher.MaxConcurrent);
+
+        // The 9th finds all 8 slots taken: it is refused when its own 5 seconds are over, not queued without a limit.
+        var ninth = fetcher.FetchAsync(late, TestContext.Current.CancellationToken);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        Assert.False(ninth.IsCompleted);
+        Clock.Advance(TimeSpan.FromSeconds(6));
+
+        Assert.Null(await ninth.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        Assert.Equal(ClientMetadataFetcher.MaxConcurrent, Metadata.Entered);
+        Assert.Equal(ClientMetadataFetcher.MaxConcurrent, Metadata.Calls);
+
+        // Not a failed URL: once the slots are free, the same URL is fetched.
+        gate.SetResult();
+        await Task.WhenAll(holding);
+        Assert.NotNull(await fetcher.FetchAsync(late, TestContext.Current.CancellationToken));
+        Assert.Equal(ClientMetadataFetcher.MaxConcurrent + 1, Metadata.Calls);
+    }
+
+    [Fact]
     public async Task A_waiter_that_leaves_does_not_cancel_the_fetch_the_other_waiter_needs()
     {
         var gate = new TaskCompletionSource();

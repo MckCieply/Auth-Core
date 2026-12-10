@@ -9,7 +9,7 @@ public sealed record FetchedDocument(JsonElement Body, TimeSpan Lifetime);
 
 /// <summary>
 /// Spec 0023 → Client ID Metadata Documents, steps 1 and 5: one GET through the guarded client, 5 seconds, 5 KiB, 200 and application/json,
-/// no content encoding; at most 8 at once in the process and one per URL; a failure remembered 5 minutes per URL. A singleton.
+/// no content encoding; at most 8 at once in the process (the wait for a slot counts in the 5 seconds) and one per URL; a failure remembered 5 minutes per URL. A singleton.
 /// </summary>
 public sealed partial class ClientMetadataFetcher(IHttpClientFactory clients, TimeProvider clock, ILogger<ClientMetadataFetcher> logger) : IDisposable
 {
@@ -102,16 +102,18 @@ public sealed partial class ClientMetadataFetcher(IHttpClientFactory clients, Ti
     {
         try
         {
-            var fetched = await FetchGuardedAsync(url);
-            if (fetched is null)
-            {
-                _failedUntil[url] = clock.GetUtcNow() + FailureMemory;
-            }
-            else
+            var (fetched, busy) = await FetchGuardedAsync(url);
+            if (fetched is not null)
             {
                 _failedUntil.TryRemove(url, out _);
             }
+            else if (!busy)
+            {
+                _failedUntil[url] = clock.GetUtcNow() + FailureMemory;
+            }
 
+            // A fetch that found no slot is not remembered as a failed URL: the host did not fail, the server was busy, and the
+            // next caller may try again. It is refused like a timeout (null).
             return fetched;
         }
         finally
@@ -120,13 +122,24 @@ public sealed partial class ClientMetadataFetcher(IHttpClientFactory clients, Ti
         }
     }
 
-    private async Task<FetchedDocument?> FetchGuardedAsync(string url)
+    /// <summary>The document or null, and whether the null is only "no fetch slot in time" (not the host's failure).</summary>
+    private async Task<(FetchedDocument? Document, bool Busy)> FetchGuardedAsync(string url)
     {
-        await _slots.WaitAsync();
+        // The clock's own timer: the 5 seconds are the host's TimeProvider, so a test moves them with the fake clock.
+        // One budget for the whole fetch: the wait for a slot counts in it, and the network gets what is left.
+        using var timeout = new CancellationTokenSource(Timeout, clock);
         try
         {
-            // The clock's own timer: the 5 seconds are the host's TimeProvider, so a test moves them with the fake clock.
-            using var timeout = new CancellationTokenSource(Timeout, clock);
+            await _slots.WaitAsync(timeout.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            LogBusy(logger);
+            return (null, true);   // nothing acquired, so nothing to release
+        }
+
+        try
+        {
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             using var response = await clients.CreateClient(MetadataHttpClient.Name)
@@ -139,26 +152,26 @@ public sealed partial class ClientMetadataFetcher(IHttpClientFactory clients, Ti
                 || content.ContentLength is > MaxBytes)
             {
                 LogRefused(logger, (int)response.StatusCode);
-                return null;
+                return (null, false);
             }
 
             var body = await ReadAtMostAsync(await response.Content.ReadAsStreamAsync(timeout.Token), timeout.Token);
             if (body is null)
             {
                 LogRefused(logger, (int)response.StatusCode);
-                return null;
+                return (null, false);
             }
 
             using var document = JsonDocument.Parse(body, new JsonDocumentOptions { MaxDepth = 8 });
-            return document.RootElement.ValueKind == JsonValueKind.Object
+            return (document.RootElement.ValueKind == JsonValueKind.Object
                 ? new FetchedDocument(document.RootElement.Clone(), LifetimeOf(response.Headers.CacheControl))
-                : null;
+                : null, false);
         }
         catch (Exception exception) when (exception is HttpRequestException or IOException or OperationCanceledException or JsonException)
         {
             var reason = exception.GetType().Name;
             LogFailed(logger, reason);
-            return null;
+            return (null, false);
         }
         finally
         {
@@ -193,6 +206,9 @@ public sealed partial class ClientMetadataFetcher(IHttpClientFactory clients, Ti
     // The URL is not logged: it was named by an anonymous caller.
     [LoggerMessage(Level = LogLevel.Information, Message = "A client metadata document was refused (HTTP {Status}).")]
     private static partial void LogRefused(ILogger logger, int status);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "A client metadata fetch found no free slot within its 5 seconds.")]
+    private static partial void LogBusy(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "A client metadata document could not be fetched ({Reason}).")]
     private static partial void LogFailed(ILogger logger, string reason);
