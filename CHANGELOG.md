@@ -3,13 +3,16 @@
 All notable changes to Auth-Core. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are those of the tags
 (`v0.6.0` for the service and its image; `python-v0.2.0` for the Python package in `clients/python/`).
 
-## Unreleased
+## 0.7.0 - 2026-12-10
 
 Docs an agent can read, errors that link the fix, and a development stack in one command
 ([spec 0022](docs/superpowers/specs/0022-ai-readable-docs-and-dev-stack.md)).
 
 An AI-agent kit for products built on Auth-Core, and the server command `validate-manifest`
 ([spec 0014](docs/superpowers/specs/0014-ai-agent-kit.md)).
+
+MCP authorization: an AI agent acts for a person in the consumer app once the person approves it on the app's own screen, with a
+token for one MCP server and one company ([spec 0023](docs/superpowers/specs/0023-mcp-authorization.md)).
 
 ### Added
 

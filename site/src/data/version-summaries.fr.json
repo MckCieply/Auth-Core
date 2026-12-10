@@ -1,4 +1,5 @@
 {
+  "0.7.0": "Un agent IA agit pour une personne dans une application via MCP après son approbation à l'écran de l'application, avec un jeton pour une entreprise et un serveur MCP. Côté développeurs : doc lisible par un agent, erreurs liées à leur correctif, environnement en une commande, kit d'agents de code.",
   "0.6.0": "Si l'application active les clés API, les administrateurs émettent, consultent et révoquent eux-mêmes les clés de leur entreprise via un écran, sans opérateur. Aucune clé n'a plus d'autorisations que son créateur ; la créer exige une connexion ou une confirmation récentes (moins de cinq minutes).",
   "0.5.0": "Clés API pour les programmes : un opérateur émet une clé pour une seule entreprise en ligne de commande d'administration, et le backend de l'application l'accepte sur les routes choisies, à côté des connexions des utilisateurs. Désactivée tant que l'application ne l'active pas dans son manifeste.",
   "0.4.0": "Connexion avec GitHub. Un utilisateur peut aussi ajouter des méthodes de connexion à son compte, les dissocier et changer son mot de passe.",
