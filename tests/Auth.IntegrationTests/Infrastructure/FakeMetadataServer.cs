@@ -59,6 +59,15 @@ public sealed class FakeMetadataServer : HttpMessageHandler
             return answer();
         };
 
+    /// <summary>Like <see cref="Hold"/>, but the held request ignores cancellation, so it keeps its fetch slot until <paramref name="gate"/> completes.
+    /// The caller must complete the gate in a <c>finally</c>: the held request ignores the test's own token too.</summary>
+    public void HoldIgnoringCancellation(string url, Task gate, Func<HttpResponseMessage> answer) =>
+        _answers[url] = async _ =>
+        {
+            await gate;
+            return answer();
+        };
+
     public static HttpResponseMessage Json(string body, string mediaType = "application/json") =>
         new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, mediaType) };
 
