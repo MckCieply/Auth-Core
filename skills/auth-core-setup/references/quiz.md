@@ -2,6 +2,9 @@
 
 Ask one question at a time, in these words. Describe each choice by what the product's users will see. Skip a question the
 developer already answered, in the request or in a file they named. After each answer, say in one line what it writes.
+When the developer said not to ask questions and has no answer for a yes/no question about a feature (1b, 1c, 4b, 4c), take the answer
+that turns the feature off (4c: no), go on, and name that choice in your final message so they can change it. For any other
+question with no answer, do what the quiz does now (ask it, or use the default or proposal it names) and name that choice too.
 
 ## 1. Who can get an account?
 
