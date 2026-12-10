@@ -605,6 +605,131 @@ after another, and the whole branch reaches `main` as one release after the owne
 - **Why:** the spec puts the line "under the quick start", but the README has no section of that name; the local run is under `## Develop it`.
 - **Undo:** not applicable before the release.
 
+## The AI agent kit (spec 0014), 2026-12-07 to 2026-12-08
+
+The build of spec 0014 raised rulings that shaped the kit's contracts, its checks, its cost limits and its security behaviour.
+The ones a later reader of the hooks, the installer or the eval needs are recorded here. Plan 0022 took D61 to D82 and spec 0023
+took D100 and up, so these entries fill D83 to D99.
+
+### D83. A password in a connection string or a DSN is refused by two cases, not by the bare name (orchestrator ruling M14, amended 2026-12-07)
+
+- **Chosen:** the guard refuses `Password=` or `Pwd=` (any case) in two cases. (1) Inside a connection string: a `;` stands right before the name, or ends its value. (2) After white space, a quote or the line start, when the value has the shape of a secret. A trailing `;` alone also needs the secret shape, so `password=config.value;` passes. Each case has a test.
+- **Rejected:** the spec's wording, which matches `Password=` anywhere.
+- **Why:** the wording refuses `connect(password=settings.db_password)` in product code; the two cases still catch a libpq DSN (`host=db password=<v>`) and a lone quoted `"Password=<v>"`.
+- **Undo:** not applicable before the release.
+
+### D84. The hook carries its own copy of the printable escaping, stricter than the server's (orchestrator ruling M3, confirmed 2026-12-07)
+
+- **Chosen:** `printable()` in the hook's `project.mjs` is a JavaScript copy of the server's rule, pinned by a Node test over the same character classes. It also escapes an astral format, private-use or unassigned code point (the tag characters U+E0000 to U+E007F); an emoji stays.
+- **Rejected:** making `ManifestParser.Printable` public so the hook could call it.
+- **Why:** the C# method is private and the hook runs in Node; a tag-character role name must not reach an agent unescaped. The server still keeps a surrogate pair as it is: a server fix is a later spec's decision.
+- **Undo:** not applicable before the release.
+
+### D85. The installer finds `claude` itself, in the absolute folders of PATH only (orchestrator ruling M4 and P1-10, 2026-12-07)
+
+- **Chosen:** the installer looks for `claude.exe` or `claude.cmd` (Windows) in the absolute PATH folders and starts it from the temp folder, never from the project. A `.exe` or a POSIX program runs without a shell. A `.cmd` runs through `cmd.exe` called by its full path; a path holding `%`, `!`, `"` or a control character is not run. A test plants a second `claude.cmd` in the project and shows it is never started.
+- **Rejected:** a shell-less `claude --version` call (it answers `ENOENT` for the npm shim on Windows); a call through the current folder or a relative PATH entry.
+- **Why:** a cloned project could otherwise plant a `claude.cmd` that the installer would run.
+- **Undo:** not applicable before the release.
+
+### D86. Two shared pieces: `error-class.mjs` for both hook entries and `scripts/lib/isolation.sh` for the three paid scripts (orchestrator rulings P1-15 and P2-7, 2026-12-07)
+
+- **Chosen:** one `error-class.mjs`, loaded by both hook entries with a dynamic import (`project.mjs` imports it too), and one `scripts/lib/isolation.sh`, sourced by the fixture recorder, the live hook test and the eval.
+- **Rejected:** a copy of the error-class rule in each entry; separate isolation code in each script.
+- **Why:** a rule that two entries copy drifts; the three scripts must run the agent in the same isolated home and environment.
+- **Undo:** not applicable before the release.
+
+### D87. The eval's money limits fail closed (orchestrator rulings P3-1 to P3-3, 2026-12-07; the owner's approval of the paid runs stands from D60)
+
+- **Chosen:** an empty cost total fails the run; a marker file stops a second paid run of the same eval; the ceiling is checked per run, and the standing ceiling is 3 USD a run and 60 USD an eval.
+- **Rejected:** letting a run continue on an empty total.
+- **Why:** a paid run that cannot report its cost must not continue, and a login error must not look like a cheap pass.
+- **Undo:** not applicable before the release.
+
+### D88. On a settings line each assignment is judged on its own value (orchestrator rulings I1, I2 and M2 of Task 2, 2026-12-07)
+
+- **Chosen:** an unquoted value ends at white space when another assignment follows on the line, so a reference first no longer hides a later secret. The " #" comment cut applies only to settings files and Dockerfile `ENV` lines, never to code files. A value of only digits and separators is a placeholder only up to 10 characters (a date, a port, `12345678`); a longer run is judged as a value.
+- **Rejected:** judging a line by its first assignment; cutting at " #" everywhere.
+- **Why:** the spec is silent on several assignments per line and security wins; a secret after "#" text in code is still a secret.
+- **Undo:** not applicable before the release. The two spec edits are in "Amendments after the build" of the spec.
+
+### D89. A clear word under a secret name counts only as a whole token of the value (orchestrator ruling P2, 2026-12-08)
+
+- **Chosen:** a value under a secret name passes as a placeholder when it holds a clear word (`xxx`, `todo`, `vault`, `example`, and so on) as a whole token; `xxx` means a token of three or more `x`, and `your` needs a next token.
+- **Rejected:** the substring rule of the spec; leaving the intermittent test failure as a flake.
+- **Why:** a probe found 40 misses in 200000 generated secrets, and each was a real secret holding `xxx` by chance; under the substring rule such a secret passed the guard.
+- **Undo:** not applicable before the release.
+
+### D90. An unusable git makes the guard refuse (orchestrator ruling T3-I2, 2026-12-07)
+
+- **Chosen:** when `git rev-parse` fails, the guard lets a path through only if no `.git` entry (file or folder) exists in the project root or any ancestor. A `.git` that is present but unusable, or a git killed by a signal, refuses with a message naming git. A missing git binary keeps its own answer.
+- **Rejected:** the spec's literal sentence, which lets a path through whenever `rev-parse` fails.
+- **Why:** the spec's own rule that a failure of git must not turn a refusal into an allow outranks that sentence.
+- **Undo:** not applicable before the release.
+
+### D91. The kit's residual risks are threat-model items 96 to 102, and the three found in the build are 103 to 105 (orchestrator rulings M11, M20 and S12, 2026-12-07 and 2026-12-08)
+
+- **Chosen:** the section "AI-agent kit" goes after "Product backend" in `docs/security/threat-model.md` with the residual risks K1 to K7 as items 96 to 102; plan 0022 takes 86 to 88 and plan 0023 takes 89 to 95. The three residuals the ledger found while building (a password that starts with `$` passes as a reference, a URL password holding a raw `?` or `#`, a value holding a backslash never has secret shape) became items 103, 104 and 105.
+- **Rejected:** numbering the kit's items after 0023's.
+- **Why:** the numbers were reserved while the plans were written, and the three late residuals are bound by the spec (a `$VAR` reference cannot be told from a password, and the path rule makes a backslash never secret-shaped).
+- **Undo:** not applicable before the release.
+
+### D92. The smoke test accepts an answer below 400 or a 403 (orchestrator ruling T10-I1, 2026-12-08)
+
+- **Chosen:** both "gets through" smoke tests assert `answer.status_code < 400 or answer.status_code == 403`. Spec lines 1133, 1135 and 1848 are changed in the same commits.
+- **Rejected:** asserting only "not 401", which let a 404, a 500 and a `503 auth_unavailable` pass.
+- **Why:** decision 14 of the spec tolerates `403` (a notes role may lack a product permission), but a 503, a 500 or a 404 must fail the test.
+- **Undo:** not applicable before the release.
+
+### D93. The eval's scope probe must prove the agent ran (orchestrator ruling T11-I, 2026-12-08)
+
+- **Chosen:** the scope probe passes only with an empty `CALL_REASON`, at least two turns, and evidence in the probe's stream that the agent tried the file outside its scope (a `tool_use` or a permission denial naming it); otherwise the eval stops with "tool scope". The cleanup trap prints the total first and every cleanup command ends in `|| true`. The probe and the runs assert `--max-budget-usd 0.50`, `--no-session-persistence` and `--output-format stream-json`.
+- **Rejected:** passing on a quiet probe.
+- **Why:** a security gate that passes on a login error proves nothing.
+- **Undo:** not applicable before the release. The stricter probe is a spec amendment listed for the owner.
+
+### D94. The eval measures "changes no other file" against a base tag and proves the key test has teeth (orchestrator ruling T14-I, 2026-12-08)
+
+- **Chosen:** `eval-skills.sh` tags the fixture's base commit as `eval-base` after the skills commit, and every check requires an empty `git status --porcelain`, an empty `git diff --name-only eval-base` and `git rev-list --count eval-base..HEAD` equal to 0. `check_keys` removes `allow_keys=True` from the function serving `GET /api/notes` after the green run, requires the covering test to fail with `AssertionError`, and restores the file in a `finally`.
+- **Rejected:** measuring against the working tree only; trusting the key test without a mutation.
+- **Why:** a committed change, or a key test that never fails, would let a run pass without doing the work.
+- **Undo:** not applicable before the release.
+
+### D95. The Linux hook tests run in a container with `--init` and measure time with `performance.now()` (orchestrator rulings 2026-12-08)
+
+- **Chosen:** `runNode` in `tests/skills-hooks/support/testkit.mjs` measures milliseconds with `performance.now()`, and `scripts/test-skills-linux.sh` runs `docker run --init`.
+- **Rejected:** reading the clock with `Date.now()`; running Node as PID 1 of the test container.
+- **Why:** the Docker Desktop VM's wall clock steps back on a time sync (a 12000 ms timer measured 9994 ms wall and 12018 ms monotonic), and a killed `git` stayed a zombie because Node as PID 1 never reaps orphans. The guard itself is unchanged: its timer is monotonic and it fails closed.
+- **Undo:** not applicable before the release.
+
+### D96. The guard refuses more where it could be blinded (orchestrator ruling F-amend, S2, S4 to S7, 2026-12-08)
+
+- **Chosen:** a typed declaration (`password: str = "..."`), a string prefix, parentheses and a subscript name no longer hide a quoted value; the Claude Code matcher is `Write|Edit|MultiEdit|NotebookEdit` and the guard reads a notebook edit's new source; Copilot inputs with a list of edits, a code field or a patch are read, and an input with a path and text in a shape the guard cannot read is refused; on Windows a path whose last segment holds `:` is refused. Each is a line of "Amendments after the build" of the spec.
+- **Rejected:** letting those shapes through until a real recording shows them (the Copilot fixtures stay hand-written and `_verified: false`).
+- **Why:** each change only adds refusals, never removes one; the cost if wrong is a refusal with a reason for a harmless write.
+- **Undo:** not applicable before the release.
+
+### D97. `apply_patch` is read as Codex reads it, and an unreadable edit list is refused (orchestrator rulings S3, R1, R3 and R4, 2026-12-08)
+
+- **Chosen:** a line the patch grammar does not allow is refused; inside an `Update File` an indented header is a context line, so `*** Add File: .env` after a leading space cannot redirect the added lines; a line with no current file is refused. A Copilot list is refused past 100 entries or 3 levels when the cut part holds a path and text or a patch, or past a budget of 5000 nodes.
+- **Rejected:** skipping lines the guard does not understand.
+- **Why:** the final security reviews found that a mismatch between the guard's parser and Codex's could hide a write to `.env`; a fail-closed guard refuses what it cannot read.
+- **Undo:** not applicable before the release.
+
+### D98. The recording of the Claude Code fixtures and the live hook test wait for the owner's Claude token (orchestrator ruling T5-login, 2026-12-07; the owner gave the token on 2026-12-08)
+
+- **Chosen:** Task 5 Steps 4 and 5, Task 7 and Task 20 waited for the owner's Claude token. Until the recording landed, `fixtures.test.mjs` and `hook-io.test.mjs` were the only allowed red files of the kit suite, and Tasks 6 and 8 to 19 went on in order. After the token came, the recording ran with it and the fixtures were scrubbed and checked.
+- **Rejected:** recording with a login the owner had not given; stopping the whole sprint.
+- **Why:** a login secret is the owner's decision, and the later tasks consume the isolation and fixture code, not the recordings.
+- **Undo:** not applicable before the release.
+
+### D99. The live hook test removes the installer's `AGENTS.md` and `CLAUDE.md` before the project commit (orchestrator ruling T7-isolate, 2026-12-08)
+
+- **Chosen:** the hook test deletes the two instruction files the installer wrote, then the agent is told its last step explicitly (restore `default_roles` with a `*` role and recheck until the check passes). The owner approved the fourth paid run, and the final `auth.yaml` check stays.
+- **Rejected:** keeping the instruction files in the test project.
+- **Why:** with them present the agent read the installed instructions and refused to write the secret itself, so the guard was never tried; the test is about the guard, and the instruction files are the eval's job. This is a spec deviation listed for the owner.
+- **Undo:** not applicable before the release.
+
 ## MCP authorization (issue #4, spec 0023), 2026-12-07
 
 ### D100. The `mcp` health entry is read from the health service; the public body stays plain (orchestrator ruling, 2026-12-07)
