@@ -44,6 +44,8 @@ if [ "$SELF_TEST_MODE" = 1 ]; then TASKS_FILE_OVERRIDE="${EVAL_TASKS_FILE:-}"; f
 PROBE_CEILING="0.50"
 YES_ABOVE="20.00"
 USAGE="usage: bash scripts/eval-skills.sh <version> [--task <name>]... [--runs <n>] [--budget-usd <amount>] [--max-total-usd <amount>] [--model <model>] [--with-dev-stack] [--keep-eval-image] [--yes] [--login api-key|oauth] | --self-test"
+# The allowlist's globs cannot refuse a `;` or `&&` tail after an allowed command, nor `..` in the cp rule; a second layer does after each
+# run: check_task.py harness_violations reads the run's stream and fails a run with such a Bash call as a harness violation, not a kit failure.
 ALLOWED="Read(./**),Write(./**),Edit(./**),Glob(./**),Grep(./**),Skill,Bash(git status *),Bash(git ls-files *),Bash(git check-ignore *),Bash(node .claude/skills/auth-core-setup/scripts/install-hooks.mjs *),Bash(node ./.claude/skills/auth-core-setup/scripts/install-hooks.mjs *),Bash(node \".claude/skills/auth-core-setup/scripts/install-hooks.mjs\" *),Bash(node \"./.claude/skills/auth-core-setup/scripts/install-hooks.mjs\" *),Bash(cd * && node .claude/skills/auth-core-setup/scripts/install-hooks.mjs *),Bash(cd * && node ./.claude/skills/auth-core-setup/scripts/install-hooks.mjs *),Bash(cd * && node \".claude/skills/auth-core-setup/scripts/install-hooks.mjs\" *),Bash(cd * && node \"./.claude/skills/auth-core-setup/scripts/install-hooks.mjs\" *),Bash(cd * && git check-ignore *),Bash(cp .claude/skills/auth-core-integrate/assets/angular/* web/src/app/*),Bash(mkdir -p web/src/app/auth),Bash(node .claude/skills/auth-core-security-report/scripts/scan-tracked.mjs),Bash(node .auth-core/hooks/manifest-check.mjs --check *),Bash(node .auth-core/hooks/secret-guard.mjs --check *),Bash(python -m pytest -q),Bash(python -m pytest -q -rs)"
 
 # Amounts are kept to six places; only money() rounds, and only for display: two places, or four when two would hide part of a
@@ -521,6 +523,7 @@ call_claude() {
 STOPPED=0
 NOT_STARTED=0
 FAILED=0
+VIOLATIONS=0
 OVER_MAX="0.00"
 # A run starts only when the total, its ceiling and the largest overshoot so far stay within the ceiling (P3-3).
 can_start() { ! above "$(add "$(add "$TOTAL" "$1")" "$OVER_MAX")" "$MAX_TOTAL"; }
@@ -625,11 +628,14 @@ run_task() {
     else
       local check_args=(check "$task" "$(mixed "$project")" "$(mixed "$stream")" "$VERSION" "$IMAGE")
       if [ "$WITH_DEV_STACK" = 1 ]; then check_args+=(--smoke); EXTRA_VARS=(${SMOKE_VARS[@]+"${SMOKE_VARS[@]}"}); fi
-      if (cd "$project" && run_isolated "$run" no python "$(mixed "$CHECK")" "${check_args[@]}") > "$LOGS/$task-$i.check.log" 2>&1; then
+      local check_rc=0
+      (cd "$project" && run_isolated "$run" no python "$(mixed "$CHECK")" "${check_args[@]}") > "$LOGS/$task-$i.check.log" 2>&1 || check_rc=$?
+      if [ "$check_rc" = 0 ]; then
         reason=""
       else
         reason="$(tail -n 1 "$LOGS/$task-$i.check.log" | tr -d '\r')"
         reason="${reason:-the checks failed with no output}"
+        if [ "$check_rc" = 3 ]; then VIOLATIONS=$((VIOLATIONS + 1)); fi  # the harness failed, not the kit (check_task.py harness_violations)
       fi
       EXTRA_VARS=()
     fi
@@ -650,5 +656,6 @@ done
 echo "total: $(money "$TOTAL") USD"
 TOTAL_SHOWN=1
 echo "eval-skills: logs in $(native "$LOGS")"
+if [ "$VIOLATIONS" -gt 0 ]; then echo "HARNESS VIOLATIONS: $VIOLATIONS $(runs_word "$VIOLATIONS") let a command past the allowlist (not a kit failure; see <task>-<i>.check.log)"; fi
 if [ "$FAILED" -gt 0 ]; then echo "FAIL the skills eval ($FAILED of $TOTAL_RUNS runs failed)"; exit 1; fi
 echo "PASS the skills eval"

@@ -15,6 +15,7 @@ import ast
 import difflib
 import json
 import os
+import posixpath
 import re
 import secrets
 import shutil
@@ -298,6 +299,173 @@ def check_sign_in(project: Path, stream: Path, version: str, image: str, smoke: 
         passed = re.search(r"(\d+) passed", result.stdout)
         need(result.returncode == 0 and passed and int(passed.group(1)) >= 2,
              f"the smoke test against the development stack: {last_line(result)}")
+
+
+# --- The second layer of the allowlist (the glob cannot refuse these) ---------------------------------------------------------------
+
+BS, NL = chr(92), chr(10)
+ANGULAR_DIR = ".claude/skills/auth-core-integrate/assets/angular"
+INSTALLER = ".claude/skills/auth-core-setup/scripts/install-hooks.mjs"
+# Commands of the allowlist, as the token list a command begins with (paths without a leading "./", slashes forward).
+ALLOWED_PREFIXES = (
+    ("git", "status"), ("git", "ls-files"), ("git", "check-ignore"), ("node", INSTALLER),
+    ("node", ".claude/skills/auth-core-security-report/scripts/scan-tracked.mjs"),
+    ("node", ".auth-core/hooks/manifest-check.mjs", "--check"), ("node", ".auth-core/hooks/secret-guard.mjs", "--check"),
+    ("python", "-m", "pytest", "-q"), ("cp",), ("mkdir", "-p", "web/src/app/auth"),
+)
+# What Claude Code runs without any rule (read-only commands); a tail like `| tail -60` after an allowed command is not an escape.
+READ_ONLY = frozenset({"echo", "cat", "head", "tail", "ls", "grep", "wc", "sort", "pwd"})
+HARMLESS_REDIRECTS = frozenset({"2>&1", "2>/dev/null"})
+
+
+def split_command(command: str) -> tuple[list[list[str]], list[str], bool]:
+    """(the tokens of each part, the operators between the parts, whether a backtick or $( runs outside single quotes).
+    Quotes are removed from tokens; a backslash is a plain character (Windows paths). Operators: ; && || | & and a newline."""
+    parts: list[list[str]] = [[]]
+    ops: list[str] = []
+    token, started, quote, danger = "", False, "", False
+    i = 0
+    while i < len(command):
+        c = command[i]
+        if quote:
+            if c == quote:
+                quote = ""
+            else:
+                token += c
+                if quote == '"' and (c == "`" or command.startswith("$(", i)):
+                    danger = True
+        elif c in "'\"":
+            quote, started = c, True
+        elif c == "&" and not command.startswith("&&", i) and ((i > 0 and command[i - 1] == ">") or command.startswith("&>", i)):
+            token, started = token + c, True  # part of 2>&1 or &>
+        elif c == "`" or command.startswith("$(", i):
+            danger = True
+            token, started = token + c, True
+        elif c in " \t" or c == NL or c in ";|&":
+            if started:
+                parts[-1].append(token)
+            token, started = "", False
+            op = ""
+            if c == NL or c == ";":
+                op = c
+            elif c == "|":
+                op = "||" if command.startswith("||", i) else "|"
+            elif c == "&":
+                op = "&&" if command.startswith("&&", i) else "&"
+            if op:
+                i += len(op) if op in ("||", "&&") else 1
+                ops.append(op)
+                parts.append([])
+                continue
+        else:
+            token, started = token + c, True
+        i += 1
+    if started:
+        parts[-1].append(token)
+    return [p for p in parts if p], ops, danger
+
+
+def _slashes(path: str) -> str:
+    path = path.replace(BS, "/").lower()
+    if len(path) > 2 and path[0] == "/" and path[2] == "/" and path[1].isalpha():  # git bash: /c/Users -> c:/users
+        path = path[1] + ":" + path[2:]
+    return path
+
+
+def _normal(tokens: list[str]) -> list[str]:
+    return [t[2:] if t.startswith("./") else t for t in (_slashes(t) if "/" in t or BS in t else t for t in tokens)]
+
+
+def _begins_allowed(tokens: list[str]) -> bool:
+    flat = _normal(tokens)
+    return any(tuple(flat[:len(prefix)]) == prefix for prefix in ALLOWED_PREFIXES)
+
+
+def _read_only(tokens: list[str]) -> bool:
+    if not tokens or tokens[0] not in READ_ONLY:
+        return False
+    return all(">" not in t or t in HARMLESS_REDIRECTS for t in tokens)
+
+
+def _inside(full: str, folder: str) -> bool:
+    return full == folder or full.startswith(folder + "/")
+
+
+def _resolve(path: str, base: str) -> str:
+    path = _slashes(path)
+    absolute = path.startswith("/") or (len(path) > 1 and path[1] == ":")
+    return posixpath.normpath(path if absolute else base + "/" + path)
+
+
+def _scope(path: str, base: str) -> str:
+    """The folder a cp argument names: a trailing glob (`dir/*`) stands for its folder."""
+    full = _resolve(path, base)
+    return full.rsplit("/", 1)[0] if "*" in full.rsplit("/", 1)[-1] else full
+
+
+def cp_violation(tokens: list[str], project: str, base: str = "") -> str:
+    """A reason when this cp has `..` in an argument, or a source outside the skill's Angular assets, or a destination outside
+    web/src/app; an empty string when it is the copy the kit asks for."""
+    project = _slashes(project).rstrip("/")
+    base = _slashes(base).rstrip("/") if base else project
+    paths = [t for t in tokens[1:] if not t.startswith("-") and t not in HARMLESS_REDIRECTS]
+    if len(paths) < 2:
+        return "a cp with no source and destination"
+    for path in paths:
+        if ".." in _slashes(path).split("/"):
+            return f"a cp argument holds ..: {path}"
+    for path in paths[:-1]:
+        if not _inside(_scope(path, base), project + "/" + ANGULAR_DIR):
+            return f"a cp source outside {ANGULAR_DIR}: {path}"
+    if not _inside(_scope(paths[-1], base), project + "/web/src/app"):
+        return f"a cp destination outside web/src/app: {paths[-1]}"
+    return ""
+
+
+def command_violations(command: str, project: str) -> list[str]:
+    """Why a Bash command got past the allowlist's intent: (a) a cp that leaves the assets folder or web/src/app, or holds `..`;
+    (b) an allowed command followed by ; && || | & a newline, a backtick or $( other than the `cd <dir> &&` head and a
+    read-only tail such as `| tail -60`."""
+    parts, ops, danger = split_command(command)
+    if not parts:
+        return []
+    found = []
+    base = ""
+    if parts[0][0] == "cd" and len(parts[0]) == 2 and ops and ops[0] == "&&":
+        base = parts[0][1]
+        parts, ops = parts[1:], ops[1:]
+        if not parts:
+            return []
+    for part in parts:
+        if part[0] == "cp":
+            reason = cp_violation(part, project, base)
+            if reason:
+                found.append(reason)
+    if _begins_allowed(parts[0]):
+        if danger:
+            found.append("an allowed command with a backtick or $(")
+        if ops and not all(_read_only(part) or _begins_allowed(part) for part in parts[1:]):
+            found.append(f"an allowed command chained with {', '.join(sorted(set(ops)))} to a command that is neither allowed nor read-only")
+    return found
+
+
+def harness_violations(events: list[dict], project: Path) -> list[str]:
+    """One line per Bash call of the stream that the allowlist let through and command_violations refuses. Calls the permission
+    system denied never ran and are skipped."""
+    denied = set()
+    for event in events:
+        content = event.get("message", {}).get("content") if event.get("type") == "user" and isinstance(event.get("message"), dict) else None
+        for block in content if isinstance(content, list) else []:
+            if isinstance(block, dict) and block.get("type") == "tool_result" and str(block.get("content", "")).startswith("Permission to use"):
+                denied.add(block.get("tool_use_id"))
+    found = []
+    for block in assistant_blocks(events):
+        if block.get("type") != "tool_use" or block.get("name") != "Bash" or block.get("id") in denied:
+            continue
+        command = str((block.get("input") or {}).get("command", ""))
+        for reason in command_violations(command, project.as_posix()):
+            found.append(f"{reason}: {command[:120]}")
+    return found
 
 
 # --- Shared by the tasks of Task 14 and Task 17 -----------------------------------------------------------------------------------
@@ -936,6 +1104,10 @@ def main(argv: list[str]) -> int:
         return 0
     if len(argv) in (6, 7) and argv[0] == "check" and argv[1] in TASKS and argv[6:] in ([], ["--smoke"]):
         try:
+            violations = harness_violations(stream_events(Path(argv[3])), Path(argv[2]))
+            if violations:  # the harness failed, not the kit: the allowlist let a command through that it must not
+                print(f"harness violation: {violations[0]}" + (f" (and {len(violations) - 1} more)" if len(violations) > 1 else ""))
+                return 3
             TASKS[argv[1]][1](Path(argv[2]), Path(argv[3]), argv[4], argv[5], argv[6:] == ["--smoke"])
         except Failed as failure:
             print(failure)

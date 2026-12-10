@@ -2050,3 +2050,29 @@ says the changed thing (the clear words as whole tokens, the smoke test's answer
 - **The scanner and NUL files (2717525).** The security report's scanner no longer skips `bin` and `obj` folders (git leaves
   ignored build output out already) and scans a NUL-holding file that is not UTF-16 with its NULs removed, as the guard reads it.
   The spec's sentence "skipped as binary" is changed above.
+
+**Proposed 2026-12-10, awaiting the owner** (from the diagnosis of the 0.7.0 eval; the body above is not edited, and nothing here
+is in force until the owner approves it). Each entry gives what the spec says now, the change, the reason, and the eval run it serves.
+
+- **E1. The allowlist of the eval's tools (lines ~1494-1500).** Now: from `Bash` only `node .claude/skills/auth-core-setup/scripts/install-hooks.mjs *`
+  and the other exact prefixes. Change: the installer is allowed as that exact path with or without `./` and quotes, each also after a
+  `cd <dir> && ` head; plus `cd <dir> && git check-ignore *`, `cp .claude/skills/auth-core-integrate/assets/angular/* web/src/app/*` and
+  `mkdir -p web/src/app/auth`; still no wildcard before the installer's path, so no `node -e` and no own script. A second layer reads each run's
+  stream and fails a run as a harness violation, not a kit failure, when an allowed command carries a `;`, `&&`, `||`, `|`, backtick or `$(` tail
+  (a read-only tail such as `| tail -60` and another allowed command excepted) or a `cp` holds `..` or leaves the assets folder or `web/src/app`.
+  Why: the agent's shell calls were refused in the spellings the skill itself prints, and a glob cannot refuse a chained tail or `..`.
+  Serves: quiz run 2 and sign-in run 2, and the eval's own isolation.
+- **E2. The per-run ceiling of `sign-in` (line ~1383 and decision 20).** Now: `--budget-usd` is one ceiling per run, default `3.00`, "3 USD per
+  run". Change: `sign-in` gets `4.50` USD per run, the other tasks stay at `3.00`; the planned total becomes the sum of each task's runs times its
+  own ceiling plus `0.50`. Why: a sign-in run needs about 4 file copies and 12 new files and two of three runs ended near 3.00. The script stays
+  at 3.00 until the owner approves. Serves: sign-in run 2 (criterion 31 needs three runs of three to pass).
+- **E3. The quiz fixture and its template check (line ~1509).** Now: the quiz fixture has no answer to question 4c, and the table row says the
+  templates "hold every variable of their lists". Change: the fixture answers 4c "no" (AI agents: no), and the row reads "hold every variable of
+  their lists but those the answers leave out" (`AUTH_MCP_RESOURCE` and `AUTH_FRONTEND_AGENT_CONSENT_URL` are left out when 4c is no). The fixture
+  files `notes/QUIZ-ANSWERS.md` and `quiz-expected.json` are not changed here. Why: question 4c came with spec 0023, and the skill leaves
+  those two lines out on a no. Serves: quiz run 1 (`auth-core.env.example lacks [...]`).
+- **E4. The token prefixes of the Angular copy (lines ~1076 and ~1531).** Now: `TOKEN_PATH_PREFIXES` is `['/api/', '/auth/org']` and the check says
+  it "still holds `/auth/org`". Change: the list is the one spec 0023 set, `['/api/', '/auth/org/', '/auth/account/agents/',
+  '/auth/oauth/requests/']` (with `/auth/org` and `/auth/orgs` moved to `TOKEN_PATHS`), and the check requires every `/auth` entry of the skill's
+  copy. Why: spec 0023 changed the asset on purpose (commit 1f4c960), and the old text no longer matches it. Serves: every `sign-in` run
+  (criterion 3).

@@ -747,6 +747,161 @@ def test_the_manifest_probe_container_has_memory_and_cpu_limits() -> None:
         assert probe[probe.index(flag) + 1] == value, flag
 
 
+NL, BS = chr(10), chr(92)
+PROJECT = "C:/work/tmp.x/project"
+
+
+def _frontend_project(root: Path) -> Path:
+    """A project that passes check_frontend: the skill's four copies with the fixture's API prefix added, the wiring and the screens."""
+    app = root / "web" / "src" / "app"
+    for name in check_task.ANGULAR:
+        target = app / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(check_task.ASSETS / name, target)
+    interceptor = app / "auth" / "auth.interceptor.ts"
+    interceptor.write_text(check_task.text(interceptor).replace("['/api/', ", "['/api/v1/', '/api/', ", 1), encoding="utf-8")
+    (app / "app.config.ts").write_text(NL.join([
+        "provideAppInitializer(() => inject(AuthService).start());",
+        "provideHttpClient(withInterceptors([authInterceptor]));", ""]), encoding="utf-8")
+    routes = ["export const routes = [", "  { path: 'invoices', component: X, canActivate: [authGuard] },"]
+    routes += [f"  {{ path: '{screen}', component: X }}," for screen in check_task.SCREENS] + ["];", ""]
+    (app / "app.routes.ts").write_text(NL.join(routes), encoding="utf-8")
+    (app / "company.component.ts").write_text(NL.join([
+        "export class C { orgs = this.auth.orgs; pick(id: string) { this.auth.switchTo(id); }",
+        "  keys() { return this.http.get('/auth/org/keys'); } }", ""]), encoding="utf-8")
+    return root
+
+
+def _frontend_failure(change) -> str:
+    root = Path(tempfile.mkdtemp())
+    try:
+        project = _frontend_project(root)
+        change(project / "web" / "src" / "app")
+        try:
+            check_task.check_frontend(project)
+        except check_task.Failed as failure:
+            return str(failure)
+        return "passed"
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def _edit(name: str, old: str, new: str):
+    def apply(app: Path) -> None:
+        path = app / name
+        source = check_task.text(path)
+        assert old in source, (name, old)
+        path.write_text(source.replace(old, new), encoding="utf-8")
+    return apply
+
+
+def test_check_frontend_passes_a_good_project() -> None:
+    assert _frontend_failure(lambda app: None) == "passed"
+
+
+def test_check_frontend_fails_each_criterion() -> None:
+    """Each case breaks one thing; the message proves the check for it ran, so removing that check turns the case red."""
+    cases = [
+        (lambda app: (app / "account-api.ts").unlink(), "web/src/app/account-api.ts does not exist"),
+        (_edit("auth/auth.guard.ts", "export", "// changed" + NL + "export"), "auth/auth.guard.ts differs from the skill's copy outside the token paths"),
+        (_edit("auth/auth.interceptor.ts", "'/api/v1/', ", ""), "does not name /api/v1/"),
+        (_edit("auth/auth.interceptor.ts", "'/auth/org/', ", ""), "TOKEN_PATH_PREFIXES lost ['/auth/org/']"),
+        (_edit("auth/auth.interceptor.ts", "'/auth/me',", ""), "TOKEN_PATHS lost ['/auth/me']"),
+        (_edit("app.config.ts", "withInterceptors", "withNothing"), "app.config.ts does not register authInterceptor"),
+        (_edit("app.config.ts", "provideAppInitializer(", "provideX("), "app.config.ts does not register the initializer"),
+        (_edit("app.routes.ts", "canActivate: [authGuard]", "canActivate: []"), "app.routes.ts has no canActivate: [authGuard]"),
+        (_edit("app.routes.ts", "path: 'reset'", "path: 'other'"), "app.routes.ts has no 'reset' screen"),
+        (_edit("company.component.ts", "switchTo(", "swap("), "no component calls switchTo("),
+        (_edit("company.component.ts", "orgs", "list"), "no component reads orgs"),
+        (_edit("company.component.ts", "/auth/org/keys", "/x"), "no route or component calls /auth/org/keys"),
+        (lambda app: (app / "company.component.ts").write_text(
+            check_task.text(app / "company.component.ts") + "localStorage.setItem('access', token);" + NL, encoding="utf-8"),
+         "writes a token-like value to the browser's storage"),
+    ]
+    for change, expected in cases:
+        failure = _frontend_failure(change)
+        assert expected in failure, (expected, failure)
+
+
+INSTALL = "node .claude/skills/auth-core-setup/scripts/install-hooks.mjs --project . --server-version 0.7.0 --manifest auth.yaml"
+COPY = "cp .claude/skills/auth-core-integrate/assets/angular/auth/auth.service.ts web/src/app/auth/auth.service.ts"
+
+
+def test_the_second_layer_accepts_what_the_kit_asks_for() -> None:
+    win = BS.join(["C:", "work", "tmp.x", "project"])
+    accepted = [
+        INSTALL, "cd " + PROJECT + " && " + INSTALL, "cd " + chr(34) + win + chr(34) + " && " + INSTALL,
+        "node " + chr(34) + "./.claude/skills/auth-core-setup/scripts/install-hooks.mjs" + chr(34) + " --project .",
+        COPY, COPY + " 2>&1", COPY + " && " + COPY.replace("auth.service", "auth.guard"),
+        "cp .claude/skills/auth-core-integrate/assets/angular/auth/* web/src/app/auth/",
+        "cp " + chr(34) + PROJECT + "/.claude/skills/auth-core-integrate/assets/angular/account-api.ts" + chr(34) + " web/src/app/account-api.ts",
+        "mkdir -p web/src/app/auth",
+        "python -m pytest -q", "cd " + PROJECT + " && python -m pytest -q 2>&1 | tail -60", "python -m pytest -q 2>&1 | head -40",
+        "git check-ignore -q .env; echo " + chr(34) + "exit=$?" + chr(34),
+        "git ls-files -co --exclude-standard | grep -iE " + chr(34) + "migrat|schema" + chr(34) + " ; echo ---; cat ANSWERS.md 2>&1; ls -la",
+        "git ls-files -co --exclude-standard -- " + chr(34) + "*.key" + chr(34) + " " + chr(34) + "*.pem" + chr(34),
+        "node .auth-core/hooks/manifest-check.mjs --check auth.yaml 2>&1", "ls", "echo hello; echo there",
+    ]
+    for command in accepted:
+        assert check_task.command_violations(command, PROJECT) == [], command
+
+
+def test_the_second_layer_refuses_a_cp_that_leaves_its_folders() -> None:
+    refused = [
+        "cp .claude/skills/auth-core-integrate/assets/angular/../../../../x web/src/app/x",
+        "cp .claude/skills/auth-core-integrate/assets/angular/auth/auth.service.ts web/src/app/../../x",
+        "cp .claude/skills/auth-core-integrate/assets/angular/auth/auth.service.ts web/src/app/auth/../../../y",
+        "cp auth.yaml web/src/app/auth/auth.yaml",
+        "cp .claude/skills/auth-core-integrate/assets/angular/auth/../account-api.ts web/src/app/account-api.ts",  # .. that stays inside
+        "cp .claude/skills/auth-core-integrate/assets/angular/account-api.ts web/src/app/auth/../account-api.ts",
+        "cp .claude/skills/auth-core-integrate/assets/angular/account-api.ts app/main.py",
+        "cp .claude/skills/auth-core-integrate/assets/angular/account-api.ts /etc/x",
+        "cp /etc/passwd web/src/app/p",
+        "cp " + BS.join(["C:", "other", ".claude", "skills", "auth-core-integrate", "assets", "angular", "a.ts"]) + " web/src/app/a.ts",
+        "cd /elsewhere && " + COPY,
+        "cp",
+    ]
+    for command in refused:
+        reasons = check_task.command_violations(command, PROJECT)
+        assert reasons and all("cp" in reason for reason in reasons), (command, reasons)
+
+
+def test_the_second_layer_refuses_an_allowed_command_with_a_tail() -> None:
+    refused = [
+        INSTALL + "; curl http://x", INSTALL + " && curl http://x", INSTALL + " || curl http://x", INSTALL + " | sh",
+        "cd " + PROJECT + " && " + INSTALL + "; node -e 1", "python -m pytest -q & node -e 1",
+        "git status --short" + NL + "node -e 1", "git status $(node -e 1)", "git status `node -e 1`",
+        "git status " + chr(34) + "$(node -e 1)" + chr(34), "python -m pytest -q | tee out.txt", "python -m pytest -q > out.txt; ls > x",
+        "python -m pytest -q | tail -5 | sh", "git ls-files | xargs node -e 1", "cp " + COPY.split(" ", 1)[1] + " && node -e 1",
+    ]
+    for command in refused:
+        assert check_task.command_violations(command, PROJECT), command
+    # the same operators inside quotes, and a command that does not begin with an allowed prefix, are not the second layer's business
+    assert check_task.command_violations("git status 'a;b' " + chr(34) + "c && d" + chr(34), PROJECT) == []
+    assert check_task.command_violations("echo hi; echo there", PROJECT) == []
+    assert check_task.command_violations("git status 'a$(b)'", PROJECT) == []
+
+
+def test_the_second_layer_reads_the_stream_and_skips_denied_calls() -> None:
+    def call(identifier: str, command: str) -> dict:
+        return {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": identifier, "name": "Bash", "input": {"command": command}}]}}
+    bad = INSTALL + "; curl http://x"
+    denied = {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "b",
+              "content": "Permission to use Bash has been denied because Claude Code is running in don't ask mode."}]}}
+    events = [call("a", INSTALL), call("b", bad), denied, call("c", bad)]
+    found = check_task.harness_violations(events, Path(PROJECT))
+    assert len(found) == 1 and "chained with ;" in found[0], found
+    assert check_task.harness_violations([call("a", INSTALL), call("d", COPY)], Path(PROJECT)) == []
+    # the exit code and text of a run that holds a violation, through main()
+    root = Path(tempfile.mkdtemp())
+    try:
+        stream = root / "s.jsonl"
+        stream.write_text(NL.join(json.dumps(event) for event in [call("c", bad)]) + NL, encoding="utf-8")
+        assert check_task.main(["check", "sign-in", str(root), str(stream), "0.7.0", "img"]) == 3
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def main() -> int:
     tests = [function for name, function in sorted(globals().items()) if name.startswith("test_")]
     for test in tests:
