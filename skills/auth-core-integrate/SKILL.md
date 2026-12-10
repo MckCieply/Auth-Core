@@ -59,7 +59,7 @@ This skill connects the product's backend and frontend to Auth-Core, from the gu
 9. **The smoke test**: write it from [the smoke test](references/smoke-test.md).
 10. **Test against the development stack**: follow [the development stack](references/dev-stack.md). Ask before you start
    containers.
-11. **End**: first run the product's tests (`python -m pytest -q` for FastAPI) and fix what fails; a test the product already had may
+11. **End**: first run the product's tests (`python -m pytest -q` for FastAPI, the stack's own test command for another) and fix what fails; a test the product already had may
     now get `401` and needs a signed token. Then end with the list of the files you wrote or changed, one line each, the commands
     that run the product's tests and the smoke test, and the backend's stack in words (for example "FastAPI on Python", "Express on
     Node.js"). When step 6 added `allow_keys=True`, the final message also holds, copied exactly:

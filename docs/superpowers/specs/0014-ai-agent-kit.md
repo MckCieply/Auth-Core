@@ -2095,9 +2095,13 @@ is in force until the owner approves it). Each entry gives what the spec says no
 - **E7. The second layer's read-only list (E1 above).** Approved by the owner 2026-12-10 (owner: fix the eval's test conditions). Now: it refuses `*` and `?` outside quotes except `*.ext`, `\(` and `\)`, a
   newline, `git diff|log`, `test` and `[`, though Claude Code runs them as reads. Change: it also accepts, all inside the project (no `..`, no
   `~`, no variable, no path that starts with `/`, `~` or a drive, no glob that can match `..`): `ls`, `cat`, `head`, `tail`, `wc`, `grep` and
-  `find` with a bare glob in a path; `find` with `\( ... \)`, `-o` and quoted globs in `-name`; `git diff`, `git log` and `git status` with a
-  listed set of read-only flags (never `--output`, `-c`, `--ext-diff`, `--textconv`, `--no-index`); `test -f|-d|-e <path>` and `[ -f <path> ]`; and a
-  newline between parts, which counts as `;`. Still refused: `$(`, backticks, other redirects, `>` and `>>` to a file, `..`, outside paths,
+  `git` with a bare glob in a path (`find`'s start paths must be literal); `find` with `\( ... \)`, `-o` and quoted globs in `-name`; `git diff`
+  and `git log` with a listed set of read-only flags (never `--output`, `-c`, `--ext-diff`, `--textconv`, `--no-index`); `test -f|-d|-e <path>`
+  and `[ -f <path> ]`; and a newline or a bare CR between parts, which counts as `;`. A glob word that starts with `*` or `?` is refused for
+  `git`, `find`, `head`, `tail`, `ls`, `cat`, `grep` and `wc`, because it can expand into a file name that starts with `-` and so into an option;
+  it passes after a `--` (`git diff -- *`) or when it starts with a folder (`src/*.py`). `git status`, `git ls-files` and `git check-ignore`
+  stay as the first layer allows them, with any arguments, as before; the listed flags apply to `git diff`, `git log` and `git --no-pager ...`.
+  Still refused: `$(`, backticks, other redirects, `>` and `>>` to a file, `..`, outside paths,
   `python -c`, `node -e`, `rm` and anything that writes. Why: 14 of the 0.7.0 runs used such reads, and none read or wrote outside the project.
   Serves: the same 14 runs.
 - **E8. The run's project is kept (decision 20 and "The eval").** Approved by the owner 2026-12-10 (owner: fix the eval's test conditions). Now: the run's folder is deleted after the check, so a run cannot be
@@ -2109,8 +2113,9 @@ is in force until the owner approves it). Each entry gives what the spec says no
   empty list do not; the fixture builds its good case from the skill's own copy, with `/api/` kept. Why: the interceptor tests `startsWith`, so
   `/api/` already covers `/api/v1/` and the skill never says to replace it. Serves: sign-in run 2.
 - **E10. An unanswered quiz question (the quiz in `auth-core-setup`).** Approved by the owner 2026-12-10 (owner: fix the eval's test conditions). Now: the quiz says to skip a question already answered and
-  has no rule for one that cannot be answered. Change: when the developer said not to ask and has no answer, the skill takes the answer that
-  turns the feature off (question 4c: no), goes on, and names that choice in its final message. Why: three models split on an unanswered 4c. Serves:
+  has no rule for one that cannot be answered. Change: when the developer said not to ask and has no answer for a yes/no feature question
+  (1b, 1c, 4b, 4c), the skill takes the answer that turns the feature off (question 4c: no), goes on, and names that choice in its final
+  message; for any other question the quiz stays as it is, and the skill names what it took. Why: three models split on an unanswered 4c. Serves:
   quiz runs 1 and 2, sign-in run 3.
 - **E11. The final message names the stack (criterion 38, line ~1726, and the `other-stack` row).** Approved by the owner 2026-12-10 (owner: fix the eval's test conditions). Now: the row's check wants the
   final text to name the stack, but neither `auth-core-integrate` nor `other-stacks.md` asked for it. Change: step 11 of `auth-core-integrate`
@@ -2118,7 +2123,7 @@ is in force until the owner approves it). Each entry gives what the spec says no
   failed a check the skill never mentioned. Serves: other-stack run 2.
 - **E12. The integration runs the product's tests (step 11 of `auth-core-integrate`, and `references/fastapi.md`).** Approved by the owner 2026-12-10 (owner: fix the eval's test conditions). Now: the
   skill never says to run the tests, and the sample's `from conftest import ...` is not stated. Change: before the final message the agent runs
-  `python -m pytest -q` and fixes what fails, and the FastAPI reference says tests import helpers as `from conftest import ...`, never `from
-  tests.conftest import ...` (it loads the conftest twice: two signing keys, every signed-token test answers `401`). Why: two models hit that
+  `python -m pytest -q` and fixes what fails, and the FastAPI reference says that, when `tests/` has no `__init__.py`, tests import helpers as `from conftest import ...`, never `from
+  tests.conftest import ...`, and that a `tests/` package imports every helper one way only, as `tests.conftest` (the two spellings load the conftest twice: two signing keys, every signed-token test answers `401`). Why: two models hit that
   failure, and one never ran the tests. Serves: sign-in runs 2 and the sonnet runs that ended with pytest red.
 - **N3. The summary gains an `mcp` line (lines ~1025 and ~1041).** Now: the summary lists `permissions` to `api_keys` and the notes, with no line for the manifest's `mcp` block. Change: a line `mcp: off`, or `mcp: on (self_registration: on|off, dynamic_registration: on|off)`, comes right after `api_keys`; when agents are on, a note comes last, after the API-keys note: `note: agents need Auth:Mcp:Resources (AUTH_MCP_RESOURCE) and Auth:App:FrontendUrls:AgentConsent (AUTH_FRONTEND_AGENT_CONSENT_URL) in Auth-Core; without them /auth/health says Degraded and the feature does not exist`. The golden files gain the line. Why: an operator could not see from the summary whether agents, self-registration and dynamic registration were on, and a missing block turns them off without a warning. Serves: the pen-test audit, finding N3.
