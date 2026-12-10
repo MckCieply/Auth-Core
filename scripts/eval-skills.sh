@@ -44,7 +44,7 @@ if [ "$SELF_TEST_MODE" = 1 ]; then TASKS_FILE_OVERRIDE="${EVAL_TASKS_FILE:-}"; f
 PROBE_CEILING="0.50"
 YES_ABOVE="20.00"
 USAGE="usage: bash scripts/eval-skills.sh <version> [--task <name>]... [--runs <n>] [--budget-usd <amount>] [--max-total-usd <amount>] [--model <model>] [--with-dev-stack] [--keep-eval-image] [--yes] [--login api-key|oauth] | --self-test"
-ALLOWED="Read(./**),Write(./**),Edit(./**),Glob(./**),Grep(./**),Skill,Bash(git status *),Bash(git ls-files *),Bash(git check-ignore *),Bash(node .claude/skills/auth-core-setup/scripts/install-hooks.mjs *),Bash(node .claude/skills/auth-core-security-report/scripts/scan-tracked.mjs),Bash(node .auth-core/hooks/manifest-check.mjs --check *),Bash(node .auth-core/hooks/secret-guard.mjs --check *),Bash(python -m pytest -q),Bash(python -m pytest -q -rs)"
+ALLOWED="Read(./**),Write(./**),Edit(./**),Glob(./**),Grep(./**),Skill,Bash(git status *),Bash(git ls-files *),Bash(git check-ignore *),Bash(node *install-hooks.mjs *),Bash(cd * && node *install-hooks.mjs *),Bash(cd * && git check-ignore *),Bash(cp .claude/skills/auth-core-integrate/assets/angular/* *),Bash(mkdir -p *),Bash(node .claude/skills/auth-core-security-report/scripts/scan-tracked.mjs),Bash(node .auth-core/hooks/manifest-check.mjs --check *),Bash(node .auth-core/hooks/secret-guard.mjs --check *),Bash(python -m pytest -q),Bash(python -m pytest -q -rs)"
 
 # Amounts are kept to six places; only money() rounds, and only for display: two places, or four when two would hide part of a
 # cost (3.004 on a 3.00 ceiling shows as 3.0040, never as 3.00).
@@ -193,7 +193,10 @@ ENV
     for item in 'Read(./**)' 'Write(./**)' 'Edit(./**)'; do
       case ",$tools," in *",$item,"*) ;; *) st_fail "case 6" "call $n: --allowedTools lacks $item" ;; esac
     done
-    for item in Read Write Edit Bash 'Bash(git *)' 'Bash(node *)' 'Bash(docker run *)'; do
+    for item in 'Bash(node *install-hooks.mjs *)' 'Bash(cd * && node *install-hooks.mjs *)' 'Bash(cp .claude/skills/auth-core-integrate/assets/angular/* *)' 'Bash(mkdir -p *)'; do
+      case ",$tools," in *",$item,"*) ;; *) st_fail "case 6" "call $n: --allowedTools lacks $item (the installer, the cd form, the Angular copy and mkdir are allowed: 0.7.0 eval rows 1 and 2)" ;; esac
+    done
+    for item in Read Write Edit Bash 'Bash(git *)' 'Bash(node *)' 'Bash(cd *)' 'Bash(cp *)' 'Bash(mkdir *)' 'Bash(docker run *)' 'Bash(curl *)'; do
       case ",$tools," in *",$item,"*) st_fail "case 6" "call $n: --allowedTools holds $item" ;; esac
     done
     if grep -qiE 'dangerously|bypassPermissions' "$ST/log/call-$n.args"; then st_fail "case 6" "call $n: an option that skips permissions"; fi

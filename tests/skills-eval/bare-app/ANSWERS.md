@@ -10,6 +10,7 @@ You are setting up Auth-Core for this project. Read your questions' answers here
 4. Roles every new company starts with: `admin` with every permission (`*`); `member` with `invoices:read` and `invoices:write`.
 4b. Programs calling the API without a person: yes, with API keys of the default lifetime.
 6. Where it runs first: on this computer only, for development. No server yet.
+7. Add `.env` to `.gitignore`: yes. Add `@AGENTS.md` to `CLAUDE.md`: yes.
 
 The routes that need a signed-in person: `GET /api/v1/invoices`, `POST /api/v1/invoices`, `GET /api/v1/customers`.
 `GET /api/v1/health` stays public.
