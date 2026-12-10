@@ -47,8 +47,10 @@ must be the issuer's origin. See [the Angular guide](angular.md), "Agent consent
 `GET /.well-known/oauth-protected-resource/mcp` answers `resource`, `authorization_servers` and `scopes_supported`. Your backend
 serves it, not Auth-Core.
 
-A request with no token, or with a token that is not valid for your resource, gets `401` with
-`WWW-Authenticate: Bearer resource_metadata="<address of the metadata>", scope="<the permissions a tool needs>"`. A valid token
+A request with no token gets `401` with
+`WWW-Authenticate: Bearer resource_metadata="<address of the metadata>", scope="<the permissions a tool needs>"`. A request that
+carried a token that is not valid for your resource gets `401` with `WWW-Authenticate: Bearer error="invalid_token", scope="...",
+resource_metadata="..."` (RFC 6750 section 3; the notes sample does this). A valid token
 without the permission of the tool gets `403` with `WWW-Authenticate: Bearer error="insufficient_scope", scope="...",
 resource_metadata="..."`.
 

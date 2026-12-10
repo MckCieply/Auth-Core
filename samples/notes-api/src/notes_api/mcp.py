@@ -82,11 +82,11 @@ def install_mcp(
     challenge_url = metadata_url(resource)
     document = protected_resource_metadata(resource, issuer, SCOPES)
 
-    def refused() -> Response:
-        return Response(
-            status_code=401,
-            headers={"WWW-Authenticate": bearer_challenge(challenge_url, "notes:read"), "Cache-Control": "no-store"},
-        )
+    def refused(request: Request) -> Response:
+        # RFC 6750 section 3.1: no error code when the request lacked authentication; section 3: a refused token gets invalid_token.
+        sent = any(value.lstrip().lower().startswith("bearer ") for value in request.headers.getlist("authorization"))
+        challenge = bearer_challenge(challenge_url, "notes:read", error="invalid_token" if sent else None)
+        return Response(status_code=401, headers={"WWW-Authenticate": challenge, "Cache-Control": "no-store"})
 
     def not_permitted(permission: str) -> Response:
         return JSONResponse(
@@ -108,12 +108,12 @@ def install_mcp(
             agent = await run_in_threadpool(auth.current_agent, request)
         except AuthError as error:
             if error.status_code == 401:
-                return refused()
+                return refused(request)
             raise  # 503 auth_unavailable: the app's handler answers it
         try:
             org_id = uuid.UUID(agent.org_id)
         except ValueError:
-            return refused()
+            return refused(request)
         message = await _message(request)
         if isinstance(message, Response):
             return message

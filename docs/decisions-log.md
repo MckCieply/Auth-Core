@@ -841,3 +841,21 @@ Rulings of the build of spec 0014 that a later reader of the hooks, the installe
   other target.
 - **Rejected:** losing the consent request when the person signs in with a provider.
 - **Undo:** easy.
+
+### D117. Amendments A1 to A4, A6 and A7 of spec 0023 are approved (owner decision, 2026-12-10)
+
+- **Chosen:** the six amendments stand as written: a second code redemption keeps its `agent.grant_revoked` row (A1); a refresh after
+  `block-client` is `invalid_client` (A2); the query cap counts the `?` (A3); the name rule also refuses U+200E, U+200F and U+061C (A4); a
+  deleted account at ticket use is `invalid_request` (A6); a session end denies the person's unused approved tickets (A7). The spec's body
+  now says the same.
+- **Rejected:** none; the owner approved them as the orchestrator had recorded them.
+- **Undo:** easy before the release, a contract change after it.
+
+### D118. The sample's `/mcp` sends `error="invalid_token"` for a refused token, and only there (owner decision, 2026-12-10)
+
+- **Chosen:** option B (amendment A5): a request that carried a bearer token which was refused gets
+  `Bearer error="invalid_token", scope="notes:read", resource_metadata="…"`; a request with no token keeps the challenge without `error`
+  (RFC 6750 section 3.1). The package `clients/python` is unchanged.
+- **Rejected:** option A, the bare challenge for both, which departs from the SHOULD of RFC 6750 section 3. Option C, `invalid_token` in the
+  whole package, a contract change of spec 0006 for every consumer with no benefit to a client (MCP clients ignore `error` on a `401`).
+- **Undo:** easy; it is sample code.

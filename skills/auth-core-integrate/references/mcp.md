@@ -33,7 +33,8 @@ mcp_auth = AuthCore(issuer=os.environ["AUTH_ISSUER"], audience=os.environ["AUTH_
 - Filter by `caller.org_id` exactly as for a person. The agent's permissions are the ones the person approved, never more than
   the person holds in that company.
 - Serve `GET /.well-known/oauth-protected-resource/mcp` with `protected_resource_metadata(resource, issuer, scopes)`.
-- Answer a request with no valid token for this audience with `401` and `WWW-Authenticate` from `bearer_challenge(...)`; a valid
+- Answer a request with no token with `401` and `WWW-Authenticate` from `bearer_challenge(url, scope)`, and a request whose token is
+  refused (invalid, expired, wrong audience, a person's token) with `bearer_challenge(url, scope, error="invalid_token")`; a valid
   token without the tool's permission is `403` with the `insufficient_scope` form. A person's token is refused at `/mcp`.
 - Check the `Origin` header: a request with an `Origin` that the product does not list is `403`, before the token is read.
   A request with no `Origin` (a desktop or command-line agent) goes on to the token check.

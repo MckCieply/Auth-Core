@@ -48,6 +48,7 @@ An AI-agent kit for products built on Auth-Core, and the server command `validat
   `require_permission(..., allow_agents=True)`, `protected_resource_metadata` and `bearer_challenge`.
 - The notes sample: `/mcp` with `list_notes` and `create_note`, the consent screen `/connect-agent` and the agents screen;
   `scripts/e2e-mcp.sh` and `16-agents.spec.ts`.
+  Its `/mcp` answers a request with a refused token with `error="invalid_token"` in `WWW-Authenticate`, and one with no token without it.
 
 ### Changed
 

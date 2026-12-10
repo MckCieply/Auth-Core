@@ -302,7 +302,7 @@ that applies this rule. Other applications keep OpenIddict's check. At the token
 one of the authorization request exactly, port included.
 
 **Name rule.** The `client_name` is 1 to 100 characters after Unicode NFC normalization. It has no control character,
-no bidirectional control (U+202A to U+202E, U+2066 to U+2069) and no line break. It is shown as plain text, never as
+no bidirectional control (U+202A to U+202E, U+2066 to U+2069, and the marks U+200E, U+200F and U+061C; A4) and no line break. It is shown as plain text, never as
 HTML.
 
 #### Client ID Metadata Documents (preferred by MCP 2026-07-28)
@@ -436,7 +436,7 @@ The request is handled in three steps.
 **1. Checks before any decision.**
 
 - the switch;
-- sizes: the query string at most 8,192 bytes, `client_id` at most 512 characters, `state` at most 512 characters,
+- sizes: the query string at most 8,192 bytes (counted with its leading `?`, so 8,191 after it; A3), `client_id` at most 512 characters, `state` at most 512 characters,
   `scope` at most 512 characters; `redirect_uri` follows the redirect rule (2,000 characters);
 - the client: it exists or resolves from its metadata document, and it is not blocked;
 - `redirect_uri`: registered for this client, under the matching rule above;
@@ -514,8 +514,9 @@ The ticket is consumed by one conditional update, so a second use finds nothing.
 - **Approved.** Inside one transaction:
   - The company lock is taken (`CompanyLock.AcquireAsync`). Under it, the person, the client (not blocked) and the
     membership (`MembershipReader.ReadInCompanyAsync`, same `JoinedAt`) are read again. `CompanyGuard.EnterAsync` is not
-    used, because consent checks a set of permissions, not one. A person, client or membership that is gone, or a
-    different `JoinedAt`, is the `access_denied` of a denial.
+    used, because consent checks a set of permissions, not one. A client or membership that is gone, or a
+    different `JoinedAt`, is the `access_denied` of a denial. A person whose account is deleted has taken the pending request with
+    it (the row cascades), so the second arrival finds no request and answers `invalid_request` to the consent URL (A6).
   - The granted permissions become the approved ones that the person still holds (Decision 10). If none remain, the
     answer is the `access_denied` of a denial.
   - A permanent OpenIddict authorization and an `AgentGrants` row are created. A live grant of the same person, company,
@@ -809,10 +810,10 @@ What ends grants, and the recorded reason:
 | A member removed (`MemberService`), a company deleted (`CompanyDeletionService`) | that member's, or all, in that company, in the removal's transaction | `membership_ended` |
 | Found at a refresh: membership gone, person gone, past `ExpiresAt` | that one | `membership_ended`, `expired` |
 | Found by `AgentGrantPruner`: past `ExpiresAt`, or past `RefreshExpiresAt` | that one | `expired`, `idle` |
-| Password change or reset (`AccountSessions`, `SessionRenewal`), refresh reuse, a second code redemption | all of the person's, or the authorization's, inside OpenIddict as today; the grant stops being live at once | `ended`, set later by `AgentGrantPruner` without an audit row; the password row or `refresh.reuse_detected` is the record (Decision 17) |
+| Password change or reset (`AccountSessions`, `SessionRenewal`), refresh reuse, a second code redemption | all of the person's, or the authorization's, inside OpenIddict as today; the grant stops being live at once | `ended`, set later by `AgentGrantPruner` without an audit row; the password row or `refresh.reuse_detected` is the record (Decision 17). A second code redemption is the exception: it revokes at once through `AgentGrantRevoker` with `ended` and writes `agent.grant_revoked` (A1) |
 | Account deletion (`AccountDeletion`) | all, rows deleted with the authorizations | none; `account.deleted` is the record |
 
-Signing out (`/auth/logout`) and ending a device session do not end agent grants. A role change ends nothing; the next
+Signing out (`/auth/logout`) and ending a device session do not end agent grants, but they deny the person's unused approved tickets (A7). A role change ends nothing; the next
 refresh narrows the permissions. Turning the feature off leaves the grants in place. Refresh is impossible while the
 switch is off, and the grants work again when it is turned back on. `TokenPruner` keeps valid permanent authorizations
 and prunes revoked ones after 14 days, and the `AgentGrants` row goes with them (cascade).
@@ -977,9 +978,10 @@ The notes backend mounts a Streamable HTTP MCP endpoint at `/mcp`, beside `/api`
 - **Discovery.** `GET /.well-known/oauth-protected-resource/mcp` answers
   `{"resource":"http://localhost:8088/mcp","authorization_servers":["http://localhost:8088/auth"],"scopes_supported":["notes:read","notes:write"],"bearer_methods_supported":["header"]}`.
   There is no `offline_access` in it.
-- **The challenge.** A request without a valid token for this audience is `401` with
-  `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/mcp", scope="notes:read"`. A person's
-  token is refused this way too.
+- **The challenge.** A request with no token is `401` with
+  `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/mcp", scope="notes:read"`. A request that
+  carried a token this audience refuses (invalid, expired, revoked, wrong audience, a person's token) is `401` with
+  `WWW-Authenticate: Bearer error="invalid_token", scope="notes:read", resource_metadata="…"` (A5).
 - **Tools.** `list_notes` needs `notes:read`. `create_note` needs `notes:write`. A call without the permission is `403`
   with `WWW-Authenticate: Bearer error="insufficient_scope", scope="notes:write", resource_metadata="…"`.
 - **No passthrough.** The tools use the backend's own data layer and the caller's `sub` and `org_id`. They never send
@@ -1198,8 +1200,9 @@ Tokens
     - after a demotion, the next token lacks the permission;
     - after a promotion, the next token does not gain a permission the grant lacks;
     - after member removal, after the person's password change, after a password reset, after refresh-token reuse,
-      after a second redemption of the code, past `ExpiresAt` (90 days, clock moved), or after the client is blocked,
-      a refresh is `invalid_grant` and the grant is no longer listed, at once, before the pruner runs;
+      after a second redemption of the code, or past `ExpiresAt` (90 days, clock moved), a refresh is `invalid_grant`; after the
+      client is blocked it is `invalid_client` (`401`), because the blocked check runs first (A2). In every case the grant is no
+      longer listed, at once, before the pruner runs;
     - a grant idle for more than 14 days (clock moved) is no longer listed, and the pruner records `idle`.
     Guard: integration (`AgentGrantCheckTests`).
 
@@ -1243,7 +1246,7 @@ Samples, package, script, documents
     `current_user` refuses them; `current_agent` and `allow_agents=True` accept them; the two helpers return the
     documented values. Guard: pytest (`test_agent_tokens.py`, `test_metadata.py`).
 30. The notes backend's `/mcp` answers the challenge, the protected resource metadata, `insufficient_scope`,
-    `server/discover` and both tools for an agent token, and refuses a person's token. A foreign `Origin` is `403`; an
+    `server/discover` and both tools for an agent token, and refuses a person's token (with `error="invalid_token"` when a token was sent, without it when none was). A foreign `Origin` is `403`; an
     allowed one gets CORS with `WWW-Authenticate` exposed; no `Origin` passes. `/api` refuses an agent token. Guard: the
     backend's pytest suite (`test_mcp.py`).
 31. `scripts/e2e-mcp.sh` passes against the notes stack. `samples/notes-web/e2e/16-agents.spec.ts` passes. Guard: the
@@ -1431,8 +1434,7 @@ Samples, package, script, documents
 
 ## Amendments
 
-Lines the implementation needs the spec to say. Each waits for the owner's review before the release (orchestrator ruling,
-review in the morning).
+Lines the implementation needs the spec to say. The owner approved them on 2026-12-10 (A5 with a change, see there); each is folded into the body above where the body said otherwise, and stays here as the record.
 
 - **A1. A second redemption of a code keeps an audit row.** The table of revocation says a second code redemption ends the
   grant with `ended`, set later by `AgentGrantPruner` "without an audit row". The code revokes at once through
@@ -1450,15 +1452,16 @@ review in the morning).
   and U+2066 to U+2069. The code also refuses U+200E (left-to-right mark), U+200F (right-to-left mark) and U+061C (Arabic
   letter mark), which reorder text the same way and let a name read as another one on the consent screen (batch A, row 20).
   The rule refuses more than the spec, never less.
-- **A5. "401 invalid_token" at `current_user` names the case, not the header.** The package answers every refused token, an
-  agent's token at `current_user` included, with an empty `401` and `WWW-Authenticate: Bearer`, as spec 0006 (its criterion 3
-  and the table "Responses the package produces") fixes for all its routes; the code stays. The MCP endpoint of the sample
-  answers the challenge of the section "The MCP endpoint of the sample backend": with no token, and with a token refused,
-  `Bearer resource_metadata="…", scope="notes:read"`. A refused token gets no `error` attribute. For a request that carried a
-  token, RFC 6750 section 3 says the server SHOULD send `error="invalid_token"`; this departs from that SHOULD, because the
-  spec's one challenge lets a client start its flow on the `401` and `resource_metadata` (the TypeScript SDK 1.26.0, which the
-  MCP Inspector uses, reads no `error` on a `401`). Only `insufficient_scope` carries an `error`. Cost if wrong: a client that
-  wants the error code sees none. The owner rules on it in the morning.
+- **A5. A refused token at the sample's `/mcp` gets `error="invalid_token"` (owner ruling 2026-12-10, option B).** The package answers
+  every refused token, an agent's token at `current_user` included, with an empty `401` and `WWW-Authenticate: Bearer`, as spec 0006
+  (its criterion 3 and the table "Responses the package produces") fixes for all its routes; the package is unchanged. The MCP
+  endpoint of the sample answers a request with no token as the section "The MCP endpoint of the sample backend" says, without
+  `error`, as RFC 6750 section 3.1 asks when the request lacked authentication. A request that carried a bearer token which was
+  refused (invalid, expired, revoked, wrong audience, a person's token) gets `Bearer error="invalid_token", scope="notes:read",
+  resource_metadata="…"`, as RFC 6750 section 3 says the server SHOULD; `bearer_challenge(url, "notes:read", error="invalid_token")`
+  builds it. Clients lose nothing: the TypeScript SDK 1.26.0, which the MCP Inspector uses, reads no `error` on a `401`. Rejected:
+  option A, to keep the bare challenge for both; option C, to change the whole package, a contract change of spec 0006 for every
+  consumer with no benefit to a client. `insufficient_scope` is unchanged.
 - **A6. A deleted account at ticket use is `invalid_request`.** The spec makes a person who is gone the `access_denied` of a
   denial. Deleting the account cascades the pending request away, so the second arrival finds no request and answers
   `invalid_request` to the consent URL (ruling T14-deleted). Cost if wrong: one error code.

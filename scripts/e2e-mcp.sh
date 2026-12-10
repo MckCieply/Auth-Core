@@ -50,7 +50,8 @@ CONSENT_URL="$BASE_URL/connect-agent"
 METADATA_URL="$BASE_URL/.well-known/oauth-protected-resource/mcp"
 REDIRECT="http://127.0.0.1:33418/callback"
 VERSION="2026-07-28"
-CHALLENGE="Bearer resource_metadata=\"$METADATA_URL\", scope=\"notes:read\""
+CHALLENGE="Bearer resource_metadata=\"$METADATA_URL\", scope=\"notes:read\""   # no token
+REFUSED="Bearer error=\"invalid_token\", scope=\"notes:read\", resource_metadata=\"$METADATA_URL\""   # a token that was refused
 PY="${E2E_PYTHON:-python3}"
 export E2E_ISSUER="$ISSUER" E2E_RESOURCE="$RESOURCE" E2E_REDIRECT="$REDIRECT"
 # deploy/docker-compose.yml names the project "auth-core", which every other stack of the clone uses; run apart from them
@@ -416,7 +417,7 @@ call GET /api/notes "" "$tmp/g1.agent"
 expect_unauthorized "the agent's token at /api/notes"
 mcp tools/list "" "{}" "$tmp/seed.auth"
 expect_status "SEED's token at /mcp" 401
-expect_eq "the challenge for SEED's token" "$(header www-authenticate)" "$CHALLENGE"
+expect_eq "the challenge for SEED's token" "$(header www-authenticate)" "$REFUSED"
 pass "9 audiences: the agent's token is refused at /api, the person's at /mcp"
 
 # --- 10 --------------------------------------------------------------------------------------------------------------

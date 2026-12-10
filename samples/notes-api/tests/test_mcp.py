@@ -20,6 +20,7 @@ METADATA = "http://localhost:8088/.well-known/oauth-protected-resource/mcp"
 ALLOWED = "http://localhost:8088"
 VERSION_KEY = "io.modelcontextprotocol/protocolVersion"
 CHALLENGE = f'Bearer resource_metadata="{METADATA}", scope="notes:read"'
+REFUSED = f'Bearer error="invalid_token", scope="notes:read", resource_metadata="{METADATA}"'
 
 
 def agent_token(signer, org_id=COMPANY_A, permissions=("notes:read", "notes:write"), audience=RESOURCE, drop=(), **extra) -> str:
@@ -95,26 +96,50 @@ def test_no_token_is_a_401_with_the_challenge(mcp):
     assert response.headers["cache-control"] == "no-store"
 
 
-def test_a_persons_token_is_refused_with_the_challenge(mcp, signer):
+def test_a_persons_token_is_refused_with_invalid_token(mcp, signer):
     response = call(mcp, "tools/list", extra=headers(signer))
 
     assert response.status_code == 401
-    assert response.headers["www-authenticate"] == CHALLENGE
+    assert response.headers["www-authenticate"] == REFUSED
 
 
-def test_a_persons_token_for_the_mcp_audience_is_refused_with_the_challenge(mcp, signer):
+def test_a_persons_token_for_the_mcp_audience_is_refused_with_invalid_token(mcp, signer):
     # The audience is right; only the missing client_id makes it a person's token, so this test fails if the agent check is gone.
     response = call(mcp, "tools/list", token=agent_token(signer, drop=("client_id", "grant_id")))
 
     assert response.status_code == 401
-    assert response.headers["www-authenticate"] == CHALLENGE
+    assert response.headers["www-authenticate"] == REFUSED
 
 
-def test_a_token_for_another_resource_is_refused(mcp, signer):
+def test_a_token_for_another_resource_is_refused_with_invalid_token(mcp, signer):
     response = call(mcp, "tools/list", token=agent_token(signer, audience="http://localhost:8088/mcp-b"))
 
     assert response.status_code == 401
-    assert response.headers["www-authenticate"] == CHALLENGE
+    assert response.headers["www-authenticate"] == REFUSED
+
+
+def test_an_expired_token_is_refused_with_invalid_token(mcp, signer):
+    now = int(time.time())
+    response = call(mcp, "tools/list", token=agent_token(signer, iat=now - 1200, exp=now - 600))
+
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == REFUSED
+
+
+def test_a_garbage_token_is_refused_with_invalid_token(mcp):
+    response = call(mcp, "tools/list", token="not-a-jwt")
+
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == REFUSED
+
+
+def test_a_request_that_sent_no_token_gets_no_error_attribute(mcp):
+    for extra in (None, {"Authorization": "Basic dXNlcjpwYXNz"}):
+        response = call(mcp, "tools/list", extra=extra)
+
+        assert response.status_code == 401
+        assert "error" not in response.headers["www-authenticate"]
+        assert response.headers["www-authenticate"] == CHALLENGE
 
 
 def test_the_metadata_is_the_document_of_the_spec(mcp):

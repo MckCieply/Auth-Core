@@ -434,7 +434,7 @@ def metadata():
 
 challenge = bearer_challenge(
     "https://notes.example.com/.well-known/oauth-protected-resource/mcp", "notes:read"
-)   # Bearer resource_metadata="...", scope="notes:read"; add error="insufficient_scope" as a third argument for a 403
+)   # Bearer resource_metadata="...", scope="notes:read"; add error="insufficient_scope" for a 403, or error="invalid_token" for a 401 that answers a refused token
 ```
 
 Send `challenge` as `WWW-Authenticate` on the `401` of `/mcp`, and the `insufficient_scope` form on a `403`. Auth-Core's own API
