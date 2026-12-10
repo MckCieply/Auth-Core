@@ -497,7 +497,7 @@ def _git_violation(arguments: list[str], project: str, base: str) -> str:
     return ""
 
 
-OPTION_GLOB_COMMANDS = frozenset({"git", "head", "tail", "ls", "cat", "grep", "wc"})
+OPTION_GLOB_COMMANDS = frozenset({"git", "head", "tail", "grep", "wc"})  # not ls and cat: no option of theirs writes or reads other files
 
 
 def _glob_option_violation(part: list[str]) -> str:
@@ -509,7 +509,7 @@ def _glob_option_violation(part: list[str]) -> str:
         if word == "--":
             return ""
         if word[:1] in ("*", "?"):
-            return f"{part[0]} with the glob {word}, which can expand into an option (put `--` before it, or start it with a folder: src/*)"
+            return f"{part[0]} with the glob {word}, which can expand into an option (put `--` before it where the command takes one, or start it with a folder: src/*)"
     return ""
 
 

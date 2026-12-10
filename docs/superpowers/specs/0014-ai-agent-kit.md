@@ -2098,8 +2098,10 @@ is in force until the owner approves it). Each entry gives what the spec says no
   `git` with a bare glob in a path (`find`'s start paths must be literal); `find` with `\( ... \)`, `-o` and quoted globs in `-name`; `git diff`
   and `git log` with a listed set of read-only flags (never `--output`, `-c`, `--ext-diff`, `--textconv`, `--no-index`); `test -f|-d|-e <path>`
   and `[ -f <path> ]`; and a newline or a bare CR between parts, which counts as `;`. A glob word that starts with `*` or `?` is refused for
-  `git`, `find`, `head`, `tail`, `ls`, `cat`, `grep` and `wc`, because it can expand into a file name that starts with `-` and so into an option;
-  it passes after a `--` (`git diff -- *`) or when it starts with a folder (`src/*.py`). `git status`, `git ls-files` and `git check-ignore`
+  `git`, `find`, `head`, `tail`, `grep` and `wc`, because it can expand into a file name that starts with `-` and so into an option (`git diff`
+  writes with `--output`, `tail` hangs with `-f`, `grep -f` and `wc --files0-from` read other files); it passes after a `--` (`git diff -- *`) or
+  when it starts with a folder (`src/*.py`). `ls` and `cat` keep `*env.example*` and `*.md`: no option of theirs writes or reads outside the
+  project. A word that starts with `.` and a glob (`.*`, `.?*`) is refused for every command, because it can match `..`. `git status`, `git ls-files` and `git check-ignore`
   stay as the first layer allows them, with any arguments, as before; the listed flags apply to `git diff`, `git log` and `git --no-pager ...`.
   Still refused: `$(`, backticks, other redirects, `>` and `>>` to a file, `..`, outside paths,
   `python -c`, `node -e`, `rm` and anything that writes. Why: 14 of the 0.7.0 runs used such reads, and none read or wrote outside the project.
