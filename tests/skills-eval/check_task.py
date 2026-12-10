@@ -485,6 +485,8 @@ def _read_only_violation(part: list[str], project: str, base: str) -> str:
         files = arguments[1:] if arguments[:1] == ["-l"] else arguments
         return "" if all(_own_file(f, project, base) for f in files) else "wc with an option other than a leading -l, or a bad path"
     if name == "grep":
+        # A file named -x.py that the glob *.py expands to is read as options. Safe: GNU grep has no option that writes a file or runs a
+        # command (output goes to stdout only; -f/--file and --exclude-from only read), and the project folder holds only the agent's files.
         words = []
         for argument in arguments:
             if argument.startswith("--include=") and not argument.startswith("--include=/") and ".." not in argument:
@@ -500,14 +502,49 @@ def _read_only_violation(part: list[str], project: str, base: str) -> str:
     return f"the command {name} is neither allowed nor read-only"
 
 
+# The alphabet. A shell word made only of these characters is a plain word: no expansion (brace, variable, tilde, glob, command), no escape,
+# no redirect. Any other character, quoted or not, is a violation; the one glob allowed is `*.ext` (it cannot match `..` or a hidden file).
+BAD_CHARS = frozenset("{}$~`!<>" + chr(92))
+GLOB = r"\*(?:\.[A-Za-z0-9_]+)+"
+RAW_GLOB = re.compile(r"(?:(?<=^)|(?<=[\s=" + chr(34) + chr(39) + r"]))" + GLOB + r"(?![\w*?\[/" + chr(46) + r"])")
+ALLOWED_REDIRECT = re.compile(r"(?<=\s)2>(?:&1|/dev/null)(?=[\s;&|)]|$)")
+TOKEN = re.compile(r"[A-Za-z0-9._/=:@+,%-]*")
+
+
+def _own_path_spellings(command: str, project: str) -> str:
+    """The project's own path (the cd target of every call) may be spelled with backslashes or as /c/...: write it with forward slashes
+    before the alphabet is checked, so the one place the agent must name the project passes and nothing else gains a backslash."""
+    parts = [re.escape(p) for p in project.split("/") if p]
+    if parts and re.fullmatch(r"[A-Za-z]:", project.split("/")[0]):
+        parts[0] = "(?:" + parts[0] + "|/" + project[0].lower() + ")"
+    joiner = "[" + chr(92) + chr(92) + "/]+"
+    pattern = re.compile(joiner.join(parts) + r"((?:[" + chr(92) + chr(92) + r"/][A-Za-z0-9._-]+)*)", re.IGNORECASE)
+    return pattern.sub(lambda m: project.rstrip("/") + m.group(1).replace(chr(92), "/"), command)
+
+
+def alphabet_violation(command: str) -> str:
+    """A reason when the raw command holds a character outside the alphabet; checked before any tokenizing."""
+    text = RAW_GLOB.sub("", ALLOWED_REDIRECT.sub("", command))
+    bad = sorted(c for c in set(text) if c in BAD_CHARS or c in "*?")
+    return f"the character {bad[0]!r} (an expansion, an escape or a redirect the second layer will not judge)" if bad else ""
+
+
 def command_violations(command: str, project: str) -> list[str]:
     """Why a Bash call is not what the allowlist meant to allow: it fails closed (see above). The first part may be `cd <dir>` when
     the next operator is && and <dir> is the project or a folder of it."""
+    command = _own_path_spellings(command, project.replace(chr(92), "/"))
+    reason = alphabet_violation(command)
+    if reason:
+        return [reason]
     project = _slashes(project).rstrip("/")
     try:
         parts, ops = split_parts(command)
     except ValueError as error:
         return [f"a command the second layer cannot judge ({error})"]
+    for part in parts:
+        for token in part:
+            if not TOKEN.fullmatch(re.sub(GLOB, "x", token)) or ".." in token:
+                return [f"a word outside the alphabet [A-Za-z0-9._/=:@+,%-] or holding ..: {token[:40]}"]
     base = project
     first = parts[0]
     if first[0] == "cd":
