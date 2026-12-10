@@ -12,7 +12,7 @@ https://github.com/MckCieply/Auth-Core/blob/v0.7.0/samples/notes-web/proxy.conf.
 
 ## Copy the four files
 
-Copy them from this skill's `assets/angular/` (do not fetch them):
+Do this before you write the product's own tests. Copy them from this skill's `assets/angular/` (do not fetch them):
 
 - `assets/angular/auth/auth.service.ts`, `auth.interceptor.ts` and `auth.guard.ts` to the product's `src/app/auth/`;
 - `assets/angular/account-api.ts` to the product's `src/app/account-api.ts`.

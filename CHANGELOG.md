@@ -32,6 +32,9 @@ An AI-agent kit for products built on Auth-Core, and the server command `validat
   manifest check that runs `validate-manifest` from the Auth-Core image with no network. They are configured for four tools, Claude
   Code, Codex, Copilot and Cursor, from their documentation, and none is verified against the real tool yet. The hook scripts are
   tested with hand-written payloads for each tool's edit tools; recorded payloads come with a later check. They need Node 20.
+- The kit's skills, after the first eval: the installer is never replaced by hand-written files, a re-run asks before it touches
+  `.gitignore` or `CLAUDE.md`, the warning about existing companies and the sentence on when a key's permissions are chosen are
+  repeated in the final message, and the FastAPI guide says how a test swaps the key cache.
 - `validate-manifest <path>`, a command of the server image. It checks a manifest with the server's own parser, with no database and
   no settings, and prints the summary (exit 0), the reason (exit 1) or why the file could not be read (exit 3).
 - AGENTS.md at the root of the repository, for coding agents that work on Auth-Core itself.

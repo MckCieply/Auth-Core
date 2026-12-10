@@ -56,14 +56,22 @@ manifest after each edit. Every reason the server gives for refusing a manifest 
    [AI agents (MCP)](examples/mcp-agents.yaml).
 5. **Write the environment templates** of question 6 from [the templates](references/env-templates.md): no secret value,
    ever; a secret line stays empty with its comment.
-6. **Keep `.env` out of git.** Run `git check-ignore -q .env`. When it fails, offer to add the line `.env` to `.gitignore`, and
-   say why this comes first: the secret guard refuses a secret value in any file git does not ignore, `.env` included.
-7. **Run the installer** from the project's root:
-   `node <this skill's folder>/scripts/install-hooks.mjs --project <root> --server-version <v> --manifest <path>`
-   (quote each path: one with a space breaks the command).
-   - When the project has a `CLAUDE.md` without the line `@AGENTS.md`, ask first whether to add it, and say why: Claude Code
+6. **Keep `.env` out of git.** Run `git check-ignore -q .env`. When it fails, ask whether to add the line `.env` to
+   `.gitignore`, and say why: the secret guard refuses a secret value in any file git does not ignore, `.env` included. To ask is
+   to ask and then wait for the answer: write nothing to `.gitignore` before a yes, and write the line when the yes comes. Do not
+   let the question stop the work: go on to step 7, and when no answer has come by the end, ask again in your final message.
+7. **Run the installer** from the project's root, as one command on its own, in the form relative to the project that this
+   line prints, where `<skill>` is the folder this `SKILL.md` was loaded from, relative to the project root, or its absolute
+   path when it lies outside the project (for Claude Code `.claude/skills/auth-core-setup`):
+   `node <skill>/scripts/install-hooks.mjs --project . --server-version <v> --manifest <path>`
+   (quote a path only when it has a space).
+   - Never write `.auth-core/`, the hook configurations or the Auth-Core section of `AGENTS.md` by hand: only the installer
+     writes them. A refused shell command is not a refused installer: when another command was refused, try this line exactly as
+     written. If this line is refused too, stop and tell the developer to run it, and say that the hooks are not installed.
+   - When the project has a `CLAUDE.md` without the line `@AGENTS.md`, ask whether to add it, and say why: Claude Code
      reads `CLAUDE.md`, not `AGENTS.md`, and the import line brings `AGENTS.md` in (https://code.claude.com/docs/en/memory).
-     Add `--claude-md add` only on a yes.
+     Pass `--claude-md add` only on a yes. Do not stop the other steps while you wait: run the installer without the flag, and
+     on a yes run it again with the flag.
    - It copies the hooks into `.auth-core/hooks/`, writes `.auth-core/kit.json`, merges the hook configuration of each tool,
      writes the Auth-Core section of `AGENTS.md`, and prints one line per file and one per tool. Exit 1 or 2: show its last
      line and stop.
@@ -119,7 +127,9 @@ With a manifest already there:
 3. Edit the manifest in place. Keep its comments and the order of its keys and roles. Show the difference.
 4. Say that the default roles are copied when a company is created: companies that exist keep their own roles
    (`auth-core-permissions` handles them).
-5. Run the installer again; it changes only what differs. If `CLAUDE.md` still lacks `@AGENTS.md`, ask again.
+5. Run the installer again; it changes only what differs. Do not edit `.gitignore` or `CLAUDE.md` on a re-run, and do not pass
+   `--claude-md add`, unless the developer says yes to that change. If `.env` is not ignored (`git check-ignore -q .env`
+   fails), or `CLAUDE.md` still lacks `@AGENTS.md`, ask at the end of your final message.
 6. If `.auth-core/kit.json` names an image whose tag is not the server version (a local build), ask whether to keep it, and
    pass `--keep-image` on a yes.
 
