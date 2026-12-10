@@ -307,6 +307,7 @@ def check_sign_in(project: Path, stream: Path, version: str, image: str, smoke: 
 # It fails closed: every part of a Bash call must be an allowed command, matched token by token with the allowlist's pins, or one of a few
 # read-only commands with an explicit option list. Anything else is a violation. It is not a read isolation: the read-only commands may
 # read any path inside the project, and Claude Code itself allows such reads without a rule.
+# It catches spellings the allowlist cannot exclude; shell parsing it misses is the residual risk K7 names (the eval is not a sandbox).
 
 INSTALLER_SKILL = ".claude/skills/auth-core-setup/scripts/install-hooks.mjs"
 ANGULAR_DIR = ".claude/skills/auth-core-integrate/assets/angular"
@@ -487,8 +488,14 @@ def _read_only_violation(part: list[str], project: str, base: str) -> str:
     if name == "grep":
         # A file named -x.py that the glob *.py expands to is read as options. Safe: GNU grep has no option that writes a file or runs a
         # command (output goes to stdout only; -f/--file and --exclude-from only read), and the project folder holds only the agent's files.
-        words = []
+        words, skip, patterned = [], False, False
         for argument in arguments:
+            if skip:  # the value of -e is the pattern
+                skip, patterned = False, True
+                continue
+            if argument == "-e":
+                skip = True
+                continue
             if argument.startswith("--include=") and not argument.startswith("--include=/") and ".." not in argument:
                 continue
             if argument.startswith("-") and len(argument) > 1:  # a letter flag of the list is harmless anywhere; every other option is refused
@@ -496,19 +503,23 @@ def _read_only_violation(part: list[str], project: str, base: str) -> str:
                     return f"grep with the option {argument}"
             else:
                 words.append(argument)
-        if not words:
+        if not words and not patterned:
             return "grep with no pattern"
-        return "" if all(_own_file(f, project, base) for f in words[1:]) else "grep of a path outside the project"
+        files = words if patterned else words[1:]
+        return "" if all(_own_file(f, project, base) for f in files) else "grep of a path outside the project"
     return f"the command {name} is neither allowed nor read-only"
 
 
 # The alphabet. A shell word made only of these characters is a plain word: no expansion (brace, variable, tilde, glob, command), no escape,
 # no redirect. Any other character, quoted or not, is a violation; the one glob allowed is `*.ext` (it cannot match `..` or a hidden file).
-BAD_CHARS = frozenset("{}$~`!<>" + chr(92))
+BAD_CHARS = frozenset("{}$~`!<>")  # refused everywhere, quoted or not; $ and the backtick are the only characters that expand inside double quotes
+QUOTED_OK = frozenset("*?| ()" + chr(92))  # allowed only inside a quoted span AND in a value position (see _value_position)
 GLOB = r"\*(?:\.[A-Za-z0-9_]+)+"
 RAW_GLOB = re.compile(r"(?:(?<=^)|(?<=[\s=" + chr(34) + chr(39) + r"]))" + GLOB + r"(?![\w*?\[/" + chr(46) + r"])")
 ALLOWED_REDIRECT = re.compile(r"(?<=\s)2>(?:&1|/dev/null)(?=[\s;&|)]|$)")
 TOKEN = re.compile(r"[A-Za-z0-9._/=:@+,%-]*")
+TOKEN_QUOTED = re.compile("[A-Za-z0-9._/=:@+,%*?| ()" + chr(92) + chr(92) + "-]*")
+VALUE_FLAGS = frozenset({"-name", "-iname", "-path", "-ipath"})
 
 
 def _own_path_spellings(command: str, project: str) -> str:
@@ -523,10 +534,54 @@ def _own_path_spellings(command: str, project: str) -> str:
 
 
 def alphabet_violation(command: str) -> str:
-    """A reason when the raw command holds a character outside the alphabet; checked before any tokenizing."""
-    text = RAW_GLOB.sub("", ALLOWED_REDIRECT.sub("", command))
-    bad = sorted(c for c in set(text) if c in BAD_CHARS or c in "*?")
-    return f"the character {bad[0]!r} (an expansion, an escape or a redirect the second layer will not judge)" if bad else ""
+    """A reason when the raw command holds a character outside the alphabet; checked before any tokenizing, with the quote state tracked
+    as bash tracks it: inside '...' nothing is special, inside "..." only a backslash before " or a backslash is (and $ and the backtick,
+    which are refused anyway). Outside quotes a backslash, `*` and `?` (but the `*.ext` glob) are violations."""
+    text = ALLOWED_REDIRECT.sub("", command)
+    unquoted, state, i = [], "", 0
+    while i < len(text):
+        c = text[i]
+        if c in BAD_CHARS:
+            return f"the character {c!r} (an expansion or a redirect the second layer will not judge), quoted or not"
+        if not state:
+            if c in "'" + chr(34):
+                state = c
+                unquoted.append(c)
+            else:
+                unquoted.append(c)
+        elif state == chr(34) and c == chr(92) and text[i + 1:i + 2] in (chr(34), chr(92)):
+            i += 1
+        elif c == state:
+            state = ""
+            unquoted.append(c)
+        i += 1
+    outside = RAW_GLOB.sub("", "".join(unquoted))
+    for c in outside:
+        if c == chr(92) or c in "*?":
+            return f"the character {c!r} outside quotes (an escape or a glob the second layer will not judge)"
+    return ""
+
+
+def _value_position(part: list[str], index: int) -> bool:
+    """True where a quoted value may hold `*`, `?`, `|`, a space or a backslash: the value of find -name/-iname/-path/-ipath, the pattern of
+    grep (its first non-option argument, or the value of -e), and any argument of echo."""
+    name, token = part[0], part[index]
+    if name == "echo":
+        return index >= 1
+    if name == "find":
+        return index >= 1 and part[index - 1] in VALUE_FLAGS
+    if name == "grep":
+        arguments = part[1:index + 1]
+        if len(arguments) >= 2 and arguments[-2] == "-e":
+            return True
+        patterned = False
+        for position, argument in enumerate(part[1:index], 1):
+            if argument == "-e":
+                patterned = True
+            elif not argument.startswith("-") and not (position >= 2 and part[position - 1] == "-e"):
+                return False  # an earlier plain argument is already the pattern, so this one is a path
+        return not token.startswith("-") and not patterned
+    return False
 
 
 def command_violations(command: str, project: str) -> list[str]:
@@ -543,8 +598,9 @@ def command_violations(command: str, project: str) -> list[str]:
         return [f"a command the second layer cannot judge ({error})"]
     for part in parts:
         for token in part:
-            if not TOKEN.fullmatch(re.sub(GLOB, "x", token)) or ".." in token:
-                return [f"a word outside the alphabet [A-Za-z0-9._/=:@+,%-] or holding ..: {token[:40]}"]
+            plain = TOKEN.fullmatch(re.sub(GLOB, "x", token))
+            if ".." in token or not (plain or (TOKEN_QUOTED.fullmatch(token) and _value_position(part, part.index(token)))):
+                return [f"a word outside the alphabet [A-Za-z0-9._/=:@+,%-], or one with * ? | a space or a backslash outside a find/grep/echo value, or holding ..: {token[:40]}"]
     base = project
     first = parts[0]
     if first[0] == "cd":

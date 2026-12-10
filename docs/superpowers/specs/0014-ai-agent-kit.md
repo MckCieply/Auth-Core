@@ -2076,3 +2076,9 @@ is in force until the owner approves it). Each entry gives what the spec says no
   '/auth/oauth/requests/']` (with `/auth/org` and `/auth/orgs` moved to `TOKEN_PATHS`), and the check requires every `/auth` entry of the skill's
   copy. Why: spec 0023 changed the asset on purpose (commit 1f4c960), and the old text no longer matches it. Serves: every `sign-in` run
   (criterion 3).
+- **E5. Where the eval agent runs (decision 20 and K7).** Now: a run's commands reach the network and the user's files with the user's rights, as
+  K7 says, and the allowlist plus the transcript check after the run are the only limits; the check is strict but best-effort, and shell
+  parsing it misses is K7's residual risk. Change: each eval agent would run in a throwaway container with no network, so that a mis-spelled
+  command can do no harm to the person who runs the eval. Cost: decision 20's reason holds. The hooks' `docker` calls and Claude Code's
+  sign-in then need their own design (Docker-in-Docker or the socket, and the token inside the container). Choice for the owner: keep K7 as
+  it is, or plan E5 as a spec of its own. Proposed 2026-12-10, awaiting the owner.

@@ -935,8 +935,8 @@ def test_the_second_layer_refuses_every_character_outside_its_alphabet() -> None
     refused = [
         "cat {a,..}/x", "ls {.,..}", "ls {.,..}/", "grep x {a,..}/x", "cp " + src + " web/src/app/{b,..}/x", "cp " + src + " web/src/app/b/{,..}",
         "git status $KEY", "git ls-files ${HOME}", "cp " + src + " web/src/app/$X", "echo ../*", "echo /*", "echo ~", "echo a~", "git status !x",
-        "git status a<b", "git status a>b", "git status a" + BS + "b", "echo " + DQ + "a" + BS + "|b" + DQ, "git status " + DQ + "a;b" + DQ, "git status " + Q + "a b|c" + Q,
-        "ls ..x", "cat a..b", "cat x/a..", "echo a..b", "git status a...b", "find . -name " + DQ + "*note*" + DQ, "grep " + DQ + "a.*b" + DQ + " ANSWERS.md",
+        "git status a<b", "git status a>b", "git status a" + BS + "b", "git status " + DQ + "a;b" + DQ, "git status " + Q + "a b|c" + Q,
+        "ls ..x", "cat a..b", "cat x/a..", "echo a..b", "git status a...b", 
         "echo a?b", "ls [a]b", "git status " + Q + "a" + BS + "$" + Q, "echo " + DQ + "{x}" + DQ, "echo " + DQ + "`x`" + DQ,
     ]
     for command in refused:
@@ -945,6 +945,34 @@ def test_the_second_layer_refuses_every_character_outside_its_alphabet() -> None
           "grep -n x ANSWERS.md --include=*.py"]
     for command in ok:
         assert check_task.command_violations(command, PROJECT) == [], command
+
+
+def test_the_second_layer_allows_quoted_values_in_three_positions_only() -> None:
+    src = ".claude/skills/auth-core-integrate/assets/angular/auth/a.ts"
+    accepted = [
+        "find . -name " + DQ + "*note*" + DQ, "find . -iname " + Q + "*.y*ml" + Q + " -not -path " + DQ + "*/node_modules/*" + DQ,
+        "find src -ipath " + DQ + "*/Auth Core/*" + DQ, "find . -path " + DQ + "./.git/*" + DQ + " -prune -o -name " + DQ + "*.py" + DQ + " -print",
+        "grep -n " + DQ + "a" + BS + "|b" + DQ + " compose.yml", "grep -rn " + DQ + "x y" + DQ + " src", "grep -iE " + DQ + "migrat|schema" + DQ + " compose.yml",
+        "git ls-files | grep -iE " + DQ + "migrat|schema" + DQ, "grep -e " + DQ + "a b|c" + DQ + " compose.yml",
+        "echo " + DQ + "NOT FOUND" + DQ, "echo " + DQ + "--- kit ---" + DQ + " " + Q + "a*b" + Q, "cat ANSWERS.md 2>/dev/null || echo " + DQ + "NOT FOUND" + DQ,
+    ]
+    for command in accepted:
+        assert check_task.command_violations(command, PROJECT) == [], command
+    refused = [
+        "find . -name *x*", "find . -name a?b", "find . -iname *note*", "find . -path */node_modules/*",  # unquoted
+        "cat " + DQ + "a b" + DQ, "cat " + DQ + "*" + DQ + "x", "ls " + DQ + "a b" + DQ, "head " + DQ + "a|b" + DQ, "git status " + DQ + "a b" + DQ, "git status " + DQ + "*x*" + DQ,
+        "find " + DQ + "a b" + DQ + " -name x", "find . -type " + DQ + "f d" + DQ, "grep x " + DQ + "a b" + DQ, "grep x " + DQ + "src/*" + DQ,  # a quoted path or flag value
+        "cp " + DQ + ".claude/skills/auth-core-integrate/assets/angular/auth/*" + DQ + " web/src/app/auth/", "cp " + src + " " + DQ + "web/src/app/a b" + DQ,
+        "cp " + DQ + ".claude/skills/auth-core-integrate/assets/angular/a b" + DQ + " web/src/app/x",
+        "echo " + DQ + "$X" + DQ, "echo " + DQ + "`x`" + DQ, "echo " + DQ + "a" + BS + "$X" + DQ, "echo " + DQ + "{a,b}" + DQ, "echo " + DQ + "~" + DQ, "echo " + DQ + "!x" + DQ,
+        "echo " + DQ + ">x" + DQ, "echo " + DQ + "<x" + DQ, "echo " + DQ + "../x" + DQ, "echo " + DQ + "a..b" + DQ, "find . -name " + DQ + "../*" + DQ, "grep " + DQ + "a/../b" + DQ + " x",
+        "echo " + DQ + "a;b" + DQ, "echo " + BS + "*", "echo a" + BS + " b", "echo a b|c" + BS + "d",
+        # the backslash exemption is the project root only, and a cd to anything else stays refused
+        "cd " + DQ + BS.join(["C:", "other", "path"]) + DQ + " && " + INSTALL, "cd " + DQ + BS.join(["C:", "work", "tmp.x", "other"]) + DQ + " && ls",
+        "ls " + DQ + BS.join(["C:", "other"]) + DQ,
+    ]
+    for command in refused:
+        assert check_task.command_violations(command, PROJECT), command
 
 
 def test_the_second_layer_reads_the_stream_and_skips_denied_calls() -> None:
