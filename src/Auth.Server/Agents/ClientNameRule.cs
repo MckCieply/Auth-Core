@@ -34,10 +34,12 @@ public static class ClientNameRule
             return null;
         }
 
+        var runes = normalized.EnumerateRunes().ToList();
         var visible = false;
-        foreach (var rune in normalized.EnumerateRunes())
+        for (var i = 0; i < runes.Count; i++)
         {
-            if (IsRefused(rune))
+            var rune = runes[i];
+            if (IsRefused(rune) && !IsAllowedInContext(runes, i))
             {
                 return null;
             }
@@ -53,6 +55,41 @@ public static class ClientNameRule
 
         return normalized;
     }
+
+    /// <summary>
+    /// Two exemptions from <see cref="IsRefused"/>, by context. U+200C and U+200D (Persian, the Indic scripts, emoji sequences) only between
+    /// two non-ASCII letters, a letter or mark before and a letter after, or between two <c>OtherSymbol</c> characters; U+FE0E and U+FE0F
+    /// only directly after an <c>OtherSymbol</c> (the emoji case). A joiner may follow such a selector. Elsewhere they stay refused.
+    /// </summary>
+    private static bool IsAllowedInContext(List<Rune> runes, int i)
+    {
+        var value = runes[i].Value;
+        if (value is 0xFE0E or 0xFE0F)
+        {
+            return i > 0 && IsSymbol(runes[i - 1]);
+        }
+
+        if (value is not (0x200C or 0x200D) || i == 0 || i == runes.Count - 1)
+        {
+            return false;
+        }
+
+        var before = runes[i - 1];
+        if (before.Value is 0xFE0E or 0xFE0F && i > 1)
+        {
+            before = runes[i - 2];   // the symbol the selector belongs to
+        }
+
+        var after = runes[i + 1];
+        return (IsNonAsciiLetter(after) && (IsNonAsciiLetter(before) || IsMark(before))) || (IsSymbol(before) && IsSymbol(after));
+    }
+
+    private static bool IsNonAsciiLetter(Rune rune) => rune.Value > 0x7F && Rune.IsLetter(rune);
+
+    private static bool IsMark(Rune rune) =>
+        rune.Value > 0x7F && Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark;
+
+    private static bool IsSymbol(Rune rune) => Rune.GetUnicodeCategory(rune) == UnicodeCategory.OtherSymbol;
 
     /// <summary>
     /// Control, format (the bidi marks, the joiners, the byte order mark, the tag characters), surrogate, private-use and unassigned
