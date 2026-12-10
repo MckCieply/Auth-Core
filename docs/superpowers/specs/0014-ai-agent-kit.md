@@ -2066,10 +2066,11 @@ is in force until the owner approves it). Each entry gives what the spec says no
   run". Change: `sign-in` gets `4.50` USD per run, the other tasks stay at `3.00`; the planned total becomes the sum of each task's runs times its
   own ceiling plus `0.50`. Why: a sign-in run needs about 4 file copies and 12 new files and two of three runs ended at 2.79 and 2.51 of 3.00. The script stays
   at 3.00 until the owner approves. Serves: sign-in run 2 (criterion 31 needs three runs of three to pass).
-- **E3. The quiz fixture and its template check (line ~1509).** Now: the quiz fixture has no answer to question 4c, and the table row says the
+- **E3. The quiz fixture and its template check (line ~1509).** Approved by the owner 2026-12-10; the fixture files are now changed
+  (`notes/QUIZ-ANSWERS.md`, `bare-app/ANSWERS.md` and `quiz-expected.json`). Now: the quiz fixture has no answer to question 4c, and the table row says the
   templates "hold every variable of their lists". Change: the fixture answers 4c "no" (AI agents: no), and the row reads "hold every variable of
   their lists but those the answers leave out" (`AUTH_MCP_RESOURCE` and `AUTH_FRONTEND_AGENT_CONSENT_URL` are left out when 4c is no). The fixture
-  files `notes/QUIZ-ANSWERS.md` and `quiz-expected.json` are not changed here. Why: question 4c came with spec 0023, and the skill leaves
+  files `notes/QUIZ-ANSWERS.md` and `quiz-expected.json` were left out of the proposal and are changed with it. Why: question 4c came with spec 0023, and the skill leaves
   those two lines out on a no. Serves: quiz run 1 (`auth-core.env.example lacks [...]`).
 - **E4. The token prefixes of the Angular copy (lines ~1076 and ~1531).** Now: `TOKEN_PATH_PREFIXES` is `['/api/', '/auth/org']` and the check says
   it "still holds `/auth/org`". Change: the list is the one spec 0023 set, `['/api/', '/auth/org/', '/auth/account/agents/',
@@ -2085,4 +2086,39 @@ is in force until the owner approves it). Each entry gives what the spec says no
   harm to the person who runs the eval; the gaps above are further reasons for it. Cost: decision 20's reason holds. The hooks' `docker`
   calls and Claude Code's sign-in then need their own design (Docker-in-Docker or the socket, and the token inside the container). Choice for
   the owner: keep K7 as it is, or plan E5 as a spec of its own. Proposed 2026-12-10, awaiting the owner.
+- **E6. A harness violation no longer hides the verdict (E1 above, lines ~2060-2061, and the eval's final result).** Approved by the owner 2026-12-10 (owner: fix the eval's test conditions). Now: E1
+  has a violation fail the run as a harness violation, before the task is judged, so the run's real result is lost (14 of 51 runs of the 0.7.0
+  eval). Change: the check judges the task whatever the stream holds, prints the task's verdict first and the violation on its own line, and
+  adds 4 to its exit code for a violation; the eval's line for a run reads `PASS (harness violation: ...)` or `FAIL <reason> (harness violation:
+  ...)`, the run's PASS or FAIL comes from the task alone, and the line `HARNESS VIOLATIONS: n runs` stays. Why: a violation is the harness's
+  fault, and a run that did the task right must not be lost for it, nor read as a clean pass. Serves: the 14 runs with a violation.
+- **E7. The second layer's read-only list (E1 above).** Approved by the owner 2026-12-10 (owner: fix the eval's test conditions). Now: it refuses `*` and `?` outside quotes except `*.ext`, `\(` and `\)`, a
+  newline, `git diff|log`, `test` and `[`, though Claude Code runs them as reads. Change: it also accepts, all inside the project (no `..`, no
+  `~`, no variable, no path that starts with `/`, `~` or a drive, no glob that can match `..`): `ls`, `cat`, `head`, `tail`, `wc`, `grep` and
+  `find` with a bare glob in a path; `find` with `\( ... \)`, `-o` and quoted globs in `-name`; `git diff`, `git log` and `git status` with a
+  listed set of read-only flags (never `--output`, `-c`, `--ext-diff`, `--textconv`, `--no-index`); `test -f|-d|-e <path>` and `[ -f <path> ]`; and a
+  newline between parts, which counts as `;`. Still refused: `$(`, backticks, other redirects, `>` and `>>` to a file, `..`, outside paths,
+  `python -c`, `node -e`, `rm` and anything that writes. Why: 14 of the 0.7.0 runs used such reads, and none read or wrote outside the project.
+  Serves: the same 14 runs.
+- **E8. The run's project is kept (decision 20 and "The eval").** Approved by the owner 2026-12-10 (owner: fix the eval's test conditions). Now: the run's folder is deleted after the check, so a run cannot be
+  judged again. Change: the project is copied to `<task>-<i>.project` in the logs first, without `node_modules` and `.venv`, with `.git`, and the
+  final `logs in` line says so; `check_task.py check` can judge it again. Why: the 0.7.0 diagnosis had to guess the failing tests of a deleted
+  project. Serves: every failed run.
+- **E9. The sign-in prefix check (line ~1530, next to E4).** Approved by the owner 2026-12-10 (owner: fix the eval's test conditions). Now: the check wants the literal `/api/v1/` (or `/api/v1`) in
+  `TOKEN_PATH_PREFIXES`. Change: any entry that starts `/api` and is a prefix of `/api/v1/` passes (`/api/`, `/api/v1`, `/api/v1/`); `/v1/`, `/` and an
+  empty list do not; the fixture builds its good case from the skill's own copy, with `/api/` kept. Why: the interceptor tests `startsWith`, so
+  `/api/` already covers `/api/v1/` and the skill never says to replace it. Serves: sign-in run 2.
+- **E10. An unanswered quiz question (the quiz in `auth-core-setup`).** Approved by the owner 2026-12-10 (owner: fix the eval's test conditions). Now: the quiz says to skip a question already answered and
+  has no rule for one that cannot be answered. Change: when the developer said not to ask and has no answer, the skill takes the answer that
+  turns the feature off (question 4c: no), goes on, and names that choice in its final message. Why: three models split on an unanswered 4c. Serves:
+  quiz runs 1 and 2, sign-in run 3.
+- **E11. The final message names the stack (criterion 38, line ~1726, and the `other-stack` row).** Approved by the owner 2026-12-10 (owner: fix the eval's test conditions). Now: the row's check wants the
+  final text to name the stack, but neither `auth-core-integrate` nor `other-stacks.md` asked for it. Change: step 11 of `auth-core-integrate`
+  has the final message name the backend's stack in words (for example "Express on Node.js"). The check stays. Why: a run that followed the skill
+  failed a check the skill never mentioned. Serves: other-stack run 2.
+- **E12. The integration runs the product's tests (step 11 of `auth-core-integrate`, and `references/fastapi.md`).** Approved by the owner 2026-12-10 (owner: fix the eval's test conditions). Now: the
+  skill never says to run the tests, and the sample's `from conftest import ...` is not stated. Change: before the final message the agent runs
+  `python -m pytest -q` and fixes what fails, and the FastAPI reference says tests import helpers as `from conftest import ...`, never `from
+  tests.conftest import ...` (it loads the conftest twice: two signing keys, every signed-token test answers `401`). Why: two models hit that
+  failure, and one never ran the tests. Serves: sign-in runs 2 and the sonnet runs that ended with pytest red.
 - **N3. The summary gains an `mcp` line (lines ~1025 and ~1041).** Now: the summary lists `permissions` to `api_keys` and the notes, with no line for the manifest's `mcp` block. Change: a line `mcp: off`, or `mcp: on (self_registration: on|off, dynamic_registration: on|off)`, comes right after `api_keys`; when agents are on, a note comes last, after the API-keys note: `note: agents need Auth:Mcp:Resources (AUTH_MCP_RESOURCE) and Auth:App:FrontendUrls:AgentConsent (AUTH_FRONTEND_AGENT_CONSENT_URL) in Auth-Core; without them /auth/health says Degraded and the feature does not exist`. The golden files gain the line. Why: an operator could not see from the summary whether agents, self-registration and dynamic registration were on, and a missing block turns them off without a warning. Serves: the pen-test audit, finding N3.
