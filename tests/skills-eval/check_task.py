@@ -265,8 +265,10 @@ def check_frontend(project: Path) -> None:
              f"web/src/app/{name} differs from the skill's copy outside the token paths")
     interceptor = text(app / "auth" / "auth.interceptor.ts")
     prefixes = token_list(interceptor, "TOKEN_PATH_PREFIXES")
-    need(BARE_API_PREFIX in prefixes or BARE_API_PREFIX.rstrip("/") in prefixes,
-         f"TOKEN_PATH_PREFIXES {prefixes} does not name {BARE_API_PREFIX}")
+    # The interceptor tests `path.startsWith(prefix)`, so any entry that is a prefix of /api/v1/ (/api/, /api/v1, /api/v1/) covers the
+    # product's routes. `/` alone would send the token everywhere and does not count.
+    need(any(p.startswith("/api") and BARE_API_PREFIX.startswith(p) for p in prefixes),
+         f"TOKEN_PATH_PREFIXES {prefixes} holds no entry that covers {BARE_API_PREFIX}")
     lost = lost_auth_prefixes(prefixes, token_list(text(ASSETS / "auth" / "auth.interceptor.ts"), "TOKEN_PATH_PREFIXES"))
     need(not lost, f"TOKEN_PATH_PREFIXES lost {lost}")
     missing = sorted(set(token_list(text(ASSETS / "auth" / "auth.interceptor.ts"), "TOKEN_PATHS"))
@@ -319,7 +321,8 @@ REDIRECTS = (("2", ">&", "1"), ("2", ">", "/dev/null"))
 GREP_FLAGS = frozenset("iEFvcnlqwxhHr")  # no -f (reads patterns from a file); -r only reads the project's own paths (checked below)
 LS_FLAGS = frozenset("laA1hFtRd")
 # find: only these tests and actions; no -exec, -ok, -delete, -fprint (they run or write). Each flag of the second set takes one value.
-FIND_FLAGS = frozenset({"-not", "!", "-o", "-a", "-prune", "-print"})
+GROUP_OPEN, GROUP_CLOSE = "ZZgroupopenZZ", "ZZgroupcloseZZ"  # what normalize_command makes of an unquoted \( and \) (find's grouping)
+FIND_FLAGS = frozenset({"-not", "!", "-o", "-a", "-prune", "-print", GROUP_OPEN, GROUP_CLOSE})
 FIND_VALUE_FLAGS = frozenset({"-maxdepth", "-mindepth", "-type", "-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename"})
 
 
@@ -383,9 +386,21 @@ def _no_dotdot(path: str) -> bool:
     return ".." not in _slashes(path).split("/")
 
 
+def _glob_ok(word: str) -> bool:
+    """A bare glob word that stays in the current folder's tree: only `* ?` besides the plain characters, no leading `/`, `~`, `-` or drive
+    letter, no `..`, and no component that is a dot followed by globs only (`.*` and `.?` match `..`). `[` is not a glob here."""
+    if not re.fullmatch(r"[A-Za-z0-9._/:@+,%*?-]+", word) or not any(c in word for c in "*?"):
+        return False
+    if word[0] in "/~-" or re.match(r"[A-Za-z]:", word) or ".." in word:
+        return False
+    return not any(re.fullmatch(r"\.[*?]+", component) for component in word.split("/"))
+
+
 def _own_file(path: str, project: str, base: str) -> bool:
-    """A path a read-only command may name: inside the project, no `..`, no `~`, no variable, no glob, not an option."""
+    """A path a read-only command may name: inside the project, no `..`, no `~`, no variable, no `[`, not an option; a glob only as `*.ext` or
+    as a bare glob that _glob_ok accepts."""
     glob = re.fullmatch(r"\*(\.[A-Za-z0-9_]+)+", path)  # `*.ext` in the current folder cannot reach `..`; every other glob can
+    glob = glob or _glob_ok(path)
     return not path.startswith("-") and (glob or not any(c in path for c in "*?[")) and _no_dotdot(path) and "~" not in path and "$" not in path and _inside(_resolve(path, base), project)
 
 
@@ -436,7 +451,7 @@ def cp_violation(part: list[str], project: str, base: str) -> str:
 def _find_violation(arguments: list[str], project: str, base: str) -> str:
     """`find <paths of the project> <listed tests>`: nothing that executes or writes."""
     i = 0
-    while i < len(arguments) and not arguments[i].startswith("-") and arguments[i] != "!":
+    while i < len(arguments) and not arguments[i].startswith("-") and arguments[i] not in FIND_FLAGS:
         if not _own_file(arguments[i], project, base):
             return f"find of a path outside the project: {arguments[i]}"
         i += 1
@@ -448,6 +463,35 @@ def _find_violation(arguments: list[str], project: str, base: str) -> str:
             i += 2
         else:
             return f"find with {flag}"
+    return ""
+
+
+GIT_FLAGS = frozenset({"--stat", "--shortstat", "--numstat", "--name-only", "--name-status", "--oneline", "--no-color", "--cached", "--staged",
+                       "--short", "--porcelain", "--porcelain=v1", "--porcelain=v2", "--branch", "-p", "--patch", "--no-patch", "-s", "--summary",
+                       "--graph", "--decorate", "--no-renames", "--compact-summary", "--no-pager"})
+GIT_NUMBER_FLAG = re.compile(r"-U\d+|--unified=\d+|-\d+|--max-count=\d+")
+
+
+def _git_violation(arguments: list[str], project: str, base: str) -> str:
+    """`git [--no-pager] diff|log|status` with the listed read-only flags and paths (or refs) of the project. Not --output, -c, --ext-diff,
+    --no-index, --textconv, --format: they write, run a program or read outside the project."""
+    rest = arguments[1:] if arguments[:1] == ["--no-pager"] else list(arguments)
+    if not rest or rest[0] not in ("diff", "log", "status"):
+        return f"the command git {rest[0] if rest else ''} is neither allowed nor read-only"
+    after_dashes = False
+    index = 1
+    while index < len(rest):
+        word = rest[index]
+        index += 1
+        if after_dashes or not word.startswith("-"):
+            if not _own_file(word, project, base):
+                return f"git {rest[0]} of a path outside the project: {word}"
+        elif word == "--":
+            after_dashes = True
+        elif word == "-n" and index < len(rest) and rest[index].isdigit():
+            index += 1
+        elif word not in GIT_FLAGS and not GIT_NUMBER_FLAG.fullmatch(word):
+            return f"git {rest[0]} with the option {word}"
     return ""
 
 
@@ -474,6 +518,15 @@ def _read_only_violation(part: list[str], project: str, base: str) -> str:
         return "" if all(_own_file(f, project, base) for f in arguments[len(flags):]) else "ls of a path outside the project, a glob or an option after a path"
     if name == "find":
         return _find_violation(arguments, project, base)
+    if name == "git":
+        return _git_violation(arguments, project, base)
+    if name in ("test", "["):
+        operands = arguments[:-1] if name == "[" and arguments[-1:] == ["]"] else arguments
+        if name == "[" and operands == arguments:
+            return "[ without its closing ]"
+        if len(operands) == 2 and operands[0] in ("-f", "-d", "-e") and _own_file(operands[1], project, base):
+            return ""
+        return f"{name} with more than -f, -d or -e and one path of the project"
     if name == "sort":
         return "" if not arguments else "sort with an argument (-o writes, --compress-program runs a program)"
     if [name] + arguments in (["node", "--version"], ["python", "--version"]):
@@ -568,6 +621,8 @@ def _value_position(part: list[str], index: int) -> bool:
     name, token = part[0], part[index]
     if name == "echo":
         return index >= 1
+    if name == "git":  # a quoted pathspec after --, like "web/**"
+        return "--" in part[1:index] and not token.startswith("/") and not re.match(r"[A-Za-z]:", token)
     if name == "find":
         return index >= 1 and part[index - 1] in VALUE_FLAGS
     if name == "grep":
@@ -584,10 +639,109 @@ def _value_position(part: list[str], index: int) -> bool:
     return False
 
 
+def normalize_command(command: str) -> str:
+    """Before anything is judged: an unquoted newline becomes `;` (nothing after an operator or at the ends: bash reads those as a
+    continuation or as blank), and an unquoted backslash-paren (find's grouping) becomes a plain marker word. Quote state is tracked as
+    bash tracks it. Every other backslash is left for the alphabet to refuse."""
+    out: list[str] = []
+    state, pending, i = "", False, 0
+    quote_chars = "'" + chr(34)
+
+    def emit(piece: str) -> None:
+        nonlocal pending
+        if pending:
+            tail = "".join(out).rstrip()
+            if tail and tail[-1] not in ";&|":
+                out.append(" ; ")
+            pending = False
+        out.append(piece)
+
+    while i < len(command):
+        c = command[i]
+        if not state and c == chr(10):
+            pending = True
+        elif not state and c == chr(13):
+            pass
+        elif not state and c == chr(92) and command[i + 1:i + 2] in ("(", ")"):
+            emit(" " + (GROUP_OPEN if command[i + 1] == "(" else GROUP_CLOSE) + " ")
+            i += 1
+        elif not state and c in quote_chars:
+            state = c
+            emit(c)
+        elif state == chr(34) and c == chr(92) and command[i + 1:i + 2] in (chr(34), chr(92)):
+            emit(command[i:i + 2])
+            i += 1
+        elif c == state:
+            state = ""
+            emit(c)
+        else:
+            emit(c)
+        i += 1
+    return "".join(out)
+
+
+GLOB_MARK = re.compile(r"ZZglob(\d+)ZZ")
+WORD_BREAKS = frozenset(" " + chr(9) + ";&|<>()")
+
+
+def extract_globs(command: str) -> tuple[str, dict[int, str]]:
+    """Each bare glob word (an unquoted `*` or `?` that is not the old `*.ext` form) that _glob_ok accepts, or `--include=<pattern>`, is
+    replaced by a marker word and kept apart; where it may stand is judged later, per command. Every other unquoted glob stays in the text
+    and is refused by alphabet_violation."""
+    found: dict[int, str] = {}
+    out: list[str] = []
+    state, start, i = "", 0, 0
+    spans: list[tuple[int, int, bool, bool]] = []  # start, end, has a quote, has an unquoted glob character
+    quoted = glob = False
+    for i, c in enumerate(command + " "):
+        if not state and c in WORD_BREAKS:
+            if i > start:
+                spans.append((start, i, quoted, glob))
+            start, quoted, glob = i + 1, False, False
+            continue
+        if not state and c in "'" + chr(34):
+            state, quoted = c, True
+        elif c == state:
+            state = ""
+        elif not state and c in "*?":
+            glob = True
+    cursor = 0
+    for first, last, has_quote, has_glob in spans:
+        word = command[first:last]
+        if not has_glob or has_quote or not any(c in RAW_GLOB.sub("", word) for c in "*?"):
+            continue
+        if word.startswith("--include=") and re.fullmatch(r"--include=[A-Za-z0-9._*?-]+", word):
+            pass
+        elif not _glob_ok(word):
+            continue
+        number = len(found)
+        found[number] = word
+        out.append(command[cursor:first] + f"ZZglob{number}ZZ")
+        cursor = last
+    out.append(command[cursor:])
+    return "".join(out), found
+
+
+def _glob_position(part: list[str], index: int, word: str) -> bool:
+    """Where a bare glob may stand: a path argument of a read-only reader, never a value of find's tests, never in a command that
+    writes or runs."""
+    name = part[0]
+    if word.startswith("--include="):
+        return name == "grep"
+    if name in ("ls", "cat", "head", "tail", "wc", "grep", "test", "["):
+        return True
+    if name == "find":
+        return all(not a.startswith("-") and a not in FIND_FLAGS for a in part[1:index])
+    return name == "git" and len(part) > 1 and part[1 if part[1] != "--no-pager" else 2:][:1] in (["diff"], ["log"], ["status"], ["ls-files"])
+
+
 def command_violations(command: str, project: str) -> list[str]:
     """Why a Bash call is not what the allowlist meant to allow: it fails closed (see above). The first part may be `cd <dir>` when
     the next operator is && and <dir> is the project or a folder of it."""
     command = _own_path_spellings(command, project.replace(chr(92), "/"))
+    if "ZZglob" in command or GROUP_OPEN in command or GROUP_CLOSE in command:
+        return ["a word the second layer reserves for its own markers"]
+    command, globs = extract_globs(normalize_command(command))
     reason = alphabet_violation(command)
     if reason:
         return [reason]
@@ -598,9 +752,20 @@ def command_violations(command: str, project: str) -> list[str]:
         return [f"a command the second layer cannot judge ({error})"]
     for part in parts:
         for position, token in enumerate(part):
+            marked = GLOB_MARK.fullmatch(token)
+            if marked:
+                if not _glob_position(part, position, globs[int(marked.group(1))]):
+                    return [f"a glob in a place the second layer will not judge: {globs[int(marked.group(1))]}"]
+                continue
+            if part[0] == "[" and token in ("[", "]"):
+                continue
+            if token in (GROUP_OPEN, GROUP_CLOSE) and part[0] != "find":
+                return [f"a backslash-paren outside find: {part[0]}"]
             plain = TOKEN.fullmatch(re.sub(GLOB, "x", token))
             if ".." in token or not (plain or (TOKEN_QUOTED.fullmatch(token) and _value_position(part, position))):
                 return [f"a word outside the alphabet [A-Za-z0-9._/=:@+,%-], or one with * ? | a space or a backslash outside a find/grep/echo value, or holding ..: {token[:40]}"]
+    for part in parts:
+        part[:] = [globs[int(GLOB_MARK.fullmatch(token).group(1))] if GLOB_MARK.fullmatch(token) else token for token in part]
     base = project
     first = parts[0]
     if first[0] == "cd":
@@ -1270,25 +1435,31 @@ TASKS: dict[str, tuple[Callable[[Path], None], Callable[[Path, Path, str, str, b
 }
 
 
+VIOLATION_CODE = 4  # added to the exit code of `check` when the run's stream holds a harness violation
+
+
 def main(argv: list[str]) -> int:
     if len(argv) == 3 and argv[0] == "prepare" and argv[1] in TASKS:
         TASKS[argv[1]][0](Path(argv[2]))
         return 0
     if len(argv) in (6, 7) and argv[0] == "check" and argv[1] in TASKS and argv[6:] in ([], ["--smoke"]):
+        violations: list[str] = []
+        code, verdict = 0, "ok"
         try:
             violations = harness_violations(stream_events(Path(argv[3])), Path(argv[2]))
-            if violations:  # the harness failed, not the kit: the allowlist let a command through that it must not
-                print(f"harness violation: {violations[0]}" + (f" (and {len(violations) - 1} more)" if len(violations) > 1 else ""))
-                return 3
             TASKS[argv[1]][1](Path(argv[2]), Path(argv[3]), argv[4], argv[5], argv[6:] == ["--smoke"])
         except Failed as failure:
-            print(failure)
-            return 1
+            code, verdict = 1, str(failure)
         except Exception as error:  # a check that breaks fails the run with its reason, never passes it
-            print(f"the check broke: {type(error).__name__}: {error}")
-            return 1
-        print("ok")
-        return 0
+            code, verdict = 1, f"the check broke: {type(error).__name__}: {error}"
+        # The task is judged whatever the stream holds. A violation (the allowlist let a command through that it must not) is the harness's
+        # fault, not the kit's: it never hides the verdict, and is reported on its own line after it. Exit code: 0 the task passes, 1 it
+        # fails, +4 when the stream holds a violation (4 pass with a violation, 5 fail with one).
+        print(verdict)
+        if violations:
+            print(f"harness violation: {violations[0]}" + (f" (and {len(violations) - 1} more)" if len(violations) > 1 else ""))
+            code += VIOLATION_CODE
+        return code
     print("usage: check_task.py prepare <task> <project> | check <task> <project> <stream> <version> <image> [--smoke]; "
           f"tasks: {', '.join(TASKS)}", file=sys.stderr)
     return 2

@@ -577,6 +577,15 @@ def test_the_gitignore_of_the_quiz_holds_the_env_line() -> None:
         remove(project)
 
 
+def test_the_fixtures_answer_question_4c_with_no_and_the_templates_leave_the_agent_lines_out() -> None:
+    expected = json.loads(check_task.text(check_task.EVAL / "quiz-expected.json"))
+    leave_out = expected["templates"]["auth-core.env.example"]["leave_out"]
+    assert "AUTH_MCP_RESOURCE" in leave_out and "AUTH_FRONTEND_AGENT_CONSENT_URL" in leave_out
+    for answers in (check_task.EVAL / "notes" / "QUIZ-ANSWERS.md", check_task.EVAL / "bare-app" / "ANSWERS.md"):
+        assert "4c. AI agents acting for signed-in people: no." in check_task.text(answers).split(NL), answers
+    assert "No route takes API keys yet" in check_task.text(check_task.EVAL / "bare-app" / "ANSWERS.md")
+
+
 def test_the_quiz_templates_hold_the_answers_values() -> None:
     expected = json.loads(check_task.text(check_task.EVAL / "quiz-expected.json"))
     rule = expected["templates"]["auth-core.env.example"]
@@ -752,14 +761,12 @@ PROJECT = "C:/work/tmp.x/project"
 
 
 def _frontend_project(root: Path) -> Path:
-    """A project that passes check_frontend: the skill's four copies with the fixture's API prefix added, the wiring and the screens."""
+    """A project that passes check_frontend: the skill's four copies unchanged ('/api/' already covers '/api/v1/'), the wiring and the screens."""
     app = root / "web" / "src" / "app"
     for name in check_task.ANGULAR:
         target = app / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(check_task.ASSETS / name, target)
-    interceptor = app / "auth" / "auth.interceptor.ts"
-    interceptor.write_text(check_task.text(interceptor).replace("['/api/', ", "['/api/v1/', '/api/', ", 1), encoding="utf-8")
     (app / "app.config.ts").write_text(NL.join([
         "provideAppInitializer(() => inject(AuthService).start());",
         "provideHttpClient(withInterceptors([authInterceptor]));", ""]), encoding="utf-8")
@@ -799,12 +806,22 @@ def test_check_frontend_passes_a_good_project() -> None:
     assert _frontend_failure(lambda app: None) == "passed"
 
 
+def test_the_api_prefix_is_covered_by_any_entry_that_starts_it() -> None:
+    """The interceptor tests startsWith, so '/api/', '/api/v1' and '/api/v1/' all cover '/api/v1/'; '/v1/', '/' and an empty list do not."""
+    for entry, expected in [("'/api/', ", "passed"), ("'/api/v1/', '/api/', ", "passed"), ("'/api/v1', ", "passed"), ("'/api/v1/', ", "passed"),
+                            ("'/v1/', ", "holds no entry"), ("'/', ", "holds no entry")]:
+        failure = _frontend_failure(_edit("auth/auth.interceptor.ts", "'/api/', ", entry))
+        assert failure.startswith(expected) or expected in failure, (entry, failure)
+    empty = _frontend_failure(_edit("auth/auth.interceptor.ts", "'/api/', ", ""))
+    assert "holds no entry" in empty, empty
+
+
 def test_check_frontend_fails_each_criterion() -> None:
     """Each case breaks one thing; the message proves the check for it ran, so removing that check turns the case red."""
     cases = [
         (lambda app: (app / "account-api.ts").unlink(), "web/src/app/account-api.ts does not exist"),
         (_edit("auth/auth.guard.ts", "export", "// changed" + NL + "export"), "auth/auth.guard.ts differs from the skill's copy outside the token paths"),
-        (_edit("auth/auth.interceptor.ts", "'/api/v1/', ", ""), "does not name /api/v1/"),
+        (_edit("auth/auth.interceptor.ts", "'/api/', ", "'/v1/', "), "holds no entry that covers /api/v1/"),
         (_edit("auth/auth.interceptor.ts", "'/auth/org/', ", ""), "TOKEN_PATH_PREFIXES lost ['/auth/org/']"),
         (_edit("auth/auth.interceptor.ts", "'/auth/me',", ""), "TOKEN_PATHS lost ['/auth/me']"),
         (_edit("app.config.ts", "withInterceptors", "withNothing"), "app.config.ts does not register authInterceptor"),
@@ -918,11 +935,70 @@ def test_the_second_layer_refuses_options_after_the_files() -> None:
 
 
 def test_the_second_layer_refuses_a_glob_in_a_path_of_a_read_only_command() -> None:
-    for command in ["ls .*", "ls -la ./.*/x", "cat .*/secret", "ls */../..", "cat a?b", "head [a]b", "cp " + COPY.split(" ", 1)[1].split(" ")[0] + " web/src/app/.*",
+    for command in ["ls .*", "ls -la ./.*/x", "cat .*/secret", "ls */../..", "head [a]b", "cp " + COPY.split(" ", 1)[1].split(" ")[0] + " web/src/app/.*",
                     "cp .claude/skills/auth-core-integrate/assets/angular/* web/src/app/*"]:
         assert check_task.command_violations(command, PROJECT), command
     # a pattern is a value, not a path: find -name, grep and the cp source keep their globs
     assert check_task.command_violations("find . -name " + DQ + "*.py" + DQ, PROJECT) == []
+
+
+def test_the_second_layer_accepts_the_harmless_reads_the_runs_used() -> None:
+    """The commands of the 2026-12-10 runs that the second layer failed although they ran and only read (trimmed). Each is judged on its own."""
+    accepted = [
+        # a glob in a path of ls/cat/grep/wc
+        "ls -a .auth-core 2>/dev/null; echo " + DQ + "---kit---" + DQ + "; cat .auth-core/kit.json 2>/dev/null; ls *env.example* auth-core*.env.example 2>/dev/null",
+        "ls -la *env.example* 2>/dev/null; ls -la | grep -i env", "ls docker-compose* compose* 2>/dev/null", "ls *auth-core*env* 2>/dev/null",
+        "find src tests .claude -type f | head -60 && echo " + DQ + "---" + DQ + " && wc -l src/notes_api/*.py tests/*.py",
+        "grep -rn " + DQ + "AUTH_CORE_VERSION" + DQ + " . --include=* -l 2>/dev/null | head",
+        "grep -rn " + DQ + "AUTH_CORE_VERSION" + DQ + " . --include=*.yml --include=*.yaml --include=*.env* --include=*.json 2>/dev/null | head",
+        "grep -rn " + DQ + "require_permission" + BS + "|allow_keys" + DQ + " tests/*.py docs 2>/dev/null | grep -v conftest.py", "cat docs/*.md | head -5",
+        "ls ?.md", "cat a?b",
+        # find with grouping and quoted globs
+        "find . -path ./.git -prune -o " + BS + "( -name " + DQ + "auth-core*.env.example" + DQ + " -o -name " + DQ + "kit.json" + DQ + " " + BS + ") -print",
+        "find . -maxdepth 3 -not -path " + Q + "*/node_modules/*" + Q + " -not -path " + Q + "*/.git/*" + Q + " | sort",
+        "find . -iname " + DQ + "*.auth-core*" + DQ + " -o -iname " + DQ + "kit.json" + DQ + " 2>/dev/null",
+        "find src/* -type f",
+        # git diff, status, log with listed flags
+        "git diff src/notes_api/app.py", "git diff --stat", "git diff -- src/notes_api/app.py auth.yaml README.md", "git --no-pager diff",
+        "git status --short && echo " + DQ + "---diff---" + DQ + " && git diff -- src/app.py auth.yaml", "git log --oneline -5", "git log -n 3 --stat",
+        "git diff --cached --name-only", "git diff -U5 HEAD -- src", "git status --porcelain=v2 --branch", "git diff src/*.py",
+        "python -m pytest -q 2>&1 | tail -4; echo " + DQ + "=== diff ===" + DQ + "; git diff --stat",
+        "git ls-files -co --exclude-standard -- " + DQ + "web/**" + DQ + "; echo " + DQ + "---" + DQ + "; git check-ignore -q .env && echo " + DQ + "ignored" + DQ + " || echo " + DQ + "not ignored" + DQ,
+        # test and [
+        "test -f CLAUDE.md && echo " + DQ + "EXISTS" + DQ + " || echo " + DQ + "MISSING" + DQ + "; test -f .gitignore && echo yes || echo no",
+        "test -d web", "test -e web/src/*.ts", "[ -f CLAUDE.md ] && echo yes",
+        # a newline between parts is a ;
+        "find . -maxdepth 2 -iname " + DQ + "kit.json" + DQ + " -o -iname " + DQ + "*.env.example" + DQ + " 2>/dev/null | grep -v node_modules" + NL + "echo " + DQ + "---compose---" + DQ + NL + "grep -n x compose.yml",
+        "cat pytest.ini" + NL + "echo " + DQ + "---" + DQ + NL + "python -m pytest -q 2>&1 | tail -80" + NL,
+        "cd " + PROJECT + " && grep -ni fastapi requirements.txt 2>/dev/null" + NL + NL + "find . -maxdepth 2 -iname " + DQ + "angular.json" + DQ,
+        "ls &&" + NL + "ls src",
+    ]
+    for command in accepted:
+        assert check_task.command_violations(command, PROJECT) == [], (command, check_task.command_violations(command, PROJECT))
+
+
+def test_the_second_layer_still_refuses_what_leaves_the_project_or_writes() -> None:
+    refused = [
+        # a glob that starts at the root, the home folder or an outside drive; a glob with ..; a glob that can match ..
+        "ls /*", "cat /etc/*", "ls ~/*", "cat ~/.ssh/*", "ls C:/*", "ls ../*", "cat */../*", "ls ./.*", "ls .?", "cat .*/x", "ls src/../*",
+        "ls /c/Users/*", "grep -rn x " + PROJECT + "/../*", "find /* -name x", "find ../* -type f",
+        # a glob where only a path of a reader may stand
+        "echo *", "cp * web/src/app/", "node *.js", "python *.py", "rm *", "rm -rf src/*", "find . -name *x*", "find . -path */node_modules/*",
+        "git add *", "git rm *", "git checkout *", "git ls-files *" + BS + "x",
+        # git flags that write, run a program or read elsewhere
+        "git diff --output=out.patch", "git diff --output out.patch", "git -c core.pager=sh diff", "git diff --ext-diff", "git diff --textconv",
+        "git diff --no-index /etc/passwd x", "git log --format=%H", "git log -p -c", "git diff /etc/passwd", "git diff ../x", "git log -- ../x",
+        "git diff $(echo x)", "git show HEAD", "git commit -m x", "git push", "git config user.name x",
+        # test and [
+        "test -f /etc/passwd", "test -f ../x", "test -x web", "test -f a -a -f b", "[ -f x", "[ -f /etc/passwd ]", "test ! -f x",
+        # the rest of the alphabet
+        "python -c 1", "node -e 1", "python -c " + DQ + "print(1)" + DQ, "rm x", "echo x > out.txt", "echo x >> out.txt", "ls > out.txt", "cat x | tee y",
+        "ls $(pwd)", "ls `pwd`", "ls ${HOME}/*", "cat ZZglob0ZZ", "ls " + BS + "(", "echo " + BS + ") ; curl x",
+        "find . " + BS + "( -exec sh -c x ; " + BS + ")", "find . " + BS + "( -delete " + BS + ")", "ls " + NL + "curl http://x", "ls" + NL + "rm x",
+        "ls &&" + NL + "rm x", "echo a" + BS + NL + "curl x",
+    ]
+    for command in refused:
+        assert check_task.command_violations(command, PROJECT), command
 
 
 def test_the_second_layer_refuses_a_variable_in_a_read_only_command() -> None:
@@ -995,14 +1071,47 @@ def test_the_second_layer_reads_the_stream_and_skips_denied_calls() -> None:
     found = check_task.harness_violations(events, Path(PROJECT))
     assert len(found) == 1 and "curl" in found[0], found
     assert check_task.harness_violations([call("a", INSTALL), call("d", COPY)], Path(PROJECT)) == []
-    # the exit code and text of a run that holds a violation, through main()
-    root = Path(tempfile.mkdtemp())
-    try:
-        stream = root / "s.jsonl"
-        stream.write_text(NL.join(json.dumps(event) for event in [call("c", bad)]) + NL, encoding="utf-8")
-        assert check_task.main(["check", "sign-in", str(root), str(stream), "0.7.0", "img"]) == 3
-    finally:
-        shutil.rmtree(root, ignore_errors=True)
+
+
+def test_a_violation_never_hides_the_task_verdict() -> None:
+    """main() judges the task whatever the stream holds: the verdict line first, the violation on its own line, 0/1 for the task and +4 for
+    a violation (4 = passes with a violation, 5 = fails with one)."""
+    import contextlib
+    import io
+
+    def call(identifier: str, command: str) -> dict:
+        return {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": identifier, "name": "Bash", "input": {"command": command}}]}}
+
+    def run_main(events: list[dict], verdict) -> tuple[int, list[str]]:
+        root = Path(tempfile.mkdtemp())
+        saved = check_task.TASKS["sign-in"]
+        try:
+            stream = root / "s.jsonl"
+            stream.write_text(NL.join(json.dumps(event) for event in events) + NL, encoding="utf-8")
+            check_task.TASKS["sign-in"] = (saved[0], verdict)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = check_task.main(["check", "sign-in", str(root), str(stream), "0.7.0", "img"])
+            return code, out.getvalue().splitlines()
+        finally:
+            check_task.TASKS["sign-in"] = saved
+            shutil.rmtree(root, ignore_errors=True)
+
+    def passes(*args) -> None:
+        return None
+
+    def fails(*args) -> None:
+        raise check_task.Failed("the task failed here")
+
+    bad = [call("c", INSTALL + "; curl http://x")]
+    code, lines = run_main(bad, passes)
+    assert code == 4 and lines[0] == "ok" and lines[1].startswith("harness violation:") and "curl" in lines[1], (code, lines)
+    code, lines = run_main(bad, fails)
+    assert code == 5 and lines[0] == "the task failed here" and lines[1].startswith("harness violation:"), (code, lines)
+    code, lines = run_main([call("a", INSTALL)], passes)
+    assert code == 0 and lines == ["ok"], (code, lines)
+    code, lines = run_main([call("a", INSTALL)], fails)
+    assert code == 1 and lines == ["the task failed here"], (code, lines)
 
 
 def main() -> int:

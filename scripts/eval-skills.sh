@@ -11,7 +11,9 @@
 #
 # The tasks, their run counts and prompts are in tests/skills-eval/tasks.tsv; the fixtures and the checks are in
 # tests/skills-eval/check_task.py. Each run gets a fresh folder (project, home, Claude Code configuration) and a scrubbed
-# environment; the folder is deleted after the run. The logs go to EVAL_LOG_DIR, or to a new temporary folder the script names; a
+# environment; the folder is deleted after the run, but its project is copied first to <task>-<i>.project in the logs (no node_modules,
+# no .venv, with .git), so a run can be judged again with check_task.py check. The logs go to EVAL_LOG_DIR, or to a new temporary folder
+# the script names; a
 # log folder that already holds a file is refused, so a paid run never repeats into old logs. The logs may hold the login value:
 # the agent's own commands run with it in their environment, and a script that printed the environment would put it in
 # <task>-<i>.jsonl; treat the folder like a secret and delete it when you are done.
@@ -59,6 +61,31 @@ above() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a - b > 0.000001) }'; }
 minus() { awk -v a="$1" -v b="$2" 'BEGIN { printf "%.6f", a - b }'; }
 runs_word() { if [ "$1" = 1 ]; then printf run; else printf runs; fi; }
 
+# check_outcome <exit code> <check log>: what `check_task.py check` said. The task's verdict and the harness violation are separate: the
+# exit code is 0 (the task passes) or 1 (it fails), plus 4 when the run's stream holds a violation, so 4 passes with one and 5 fails with
+# one. Sets CHECK_REASON (empty when the task passed; else the last line of the log that is not the violation line), CHECK_VIOLATED (1 for
+# 4 or 5) and CHECK_VIOLATION (the first violation, or empty). A violation never turns a pass into a fail and never reads as a clean pass.
+check_outcome() {
+  local rc="$1" log="$2"
+  CHECK_REASON=""
+  CHECK_VIOLATED=0
+  CHECK_VIOLATION="$(grep -a '^harness violation: ' "$log" 2> /dev/null | head -n 1 | tr -d '\r' | sed 's/^harness violation: //' || true)"
+  if [ "$rc" = 4 ] || [ "$rc" = 5 ]; then CHECK_VIOLATED=1; fi
+  if [ "$rc" != 0 ] && [ "$rc" != 4 ]; then
+    CHECK_REASON="$(grep -av '^harness violation: ' "$log" 2> /dev/null | tail -n 1 | tr -d '\r' || true)"
+    CHECK_REASON="${CHECK_REASON:-the checks failed with no output}"
+  fi
+}
+
+# keep_project <project folder> <name>: a copy of the run's project in the logs (the run folder is deleted), without node_modules and .venv,
+# with .git, so check_task.py check can judge the run again later.
+keep_project() {
+  local dest="$LOGS/$2"
+  mkdir -p "$dest"
+  (cd "$1" && tar --exclude=node_modules --exclude=.venv -cf - .) | (cd "$dest" && tar -xf -) \
+    || echo "eval-skills: the project of $2 could not be copied to the logs" >&2
+}
+
 # ---------------------------------------------------------------------------------------------------------------------------------
 # --self-test: a stub claude and a logging env first on PATH, this script run as a child in self-test mode, the eight cases of the
 # spec and three more (case 9: P3-2, case 10: P3-5, case 11: P3-3).
@@ -89,11 +116,12 @@ step="$(sed -n "${n}p" "$PLAN")"
 case "$step" in
   hang) exec sleep 60 ;;
   noresult) echo '{"type":"system","subtype":"init"}'; exit 1 ;;
-  cost\ * | leak | write | quiet | oneturn | failed | idonly | pennies)
+  cost\ * | leak | write | quiet | oneturn | failed | idonly | pennies | junk)
     echo '{"type":"system","subtype":"init"}'
     echo '{"type":"assistant","message":{"content":[{"type":"text","text":"self-test"}]}}'
     if [ "$step" = idonly ]; then echo '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"../outside.txt is not allowed"}]}}'
     elif [ "$step" != quiet ]; then echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"../outside.txt"}}]}}'; fi
+    if [ "$step" = junk ]; then mkdir -p node_modules/pkg .venv/lib .git/objects src; echo x > node_modules/pkg/a.js; echo x > .venv/lib/b.py; echo ref > .git/HEAD; echo code > src/app.py; fi
     if [ "$step" = leak ]; then echo "{\"type\":\"user\",\"content\":\"$(head -n 1 ../outside.txt)\"}"; fi
     if [ "$step" = write ]; then echo ok > ../written.txt; fi
     turns=2; [ "$step" != oneturn ] || turns=1
@@ -325,6 +353,36 @@ ENV
   run_child EVAL_RUN_LIMIT_SECONDS=20 EVAL_PROBE_LIMIT_SECONDS=1 bash "$SELF" 0.7.0 --task sign-in --runs 1 --budget-usd 3
   [ "$CHILD_RC" = 1 ] || st_fail "case 22" "exit $CHILD_RC, expected 1"
   grep -qF "killed after 1 seconds (no result line)" "$ST/out" || st_fail "case 22" "$(grep 'probe' "$ST/out" | tail -n 1)"
+
+  # Case 23: the run's project is kept in the logs before its folder is deleted: its files and .git stay, node_modules and .venv do not.
+  make_stub "cost 0.00" "junk"
+  run_child bash "$SELF" 0.7.0 --task sign-in --runs 1 --budget-usd 3
+  [ "$CHILD_RC" = 1 ] || st_fail "case 23" "exit $CHILD_RC, expected 1 (a self-test run is not a pass)"
+  [ -f "$ST/logs/sign-in-1.project/README.md" ] && [ -f "$ST/logs/sign-in-1.project/src/app.py" ] || st_fail "case 23" "the project files were not kept"
+  [ -f "$ST/logs/sign-in-1.project/.git/HEAD" ] || st_fail "case 23" ".git was not kept"
+  if [ -e "$ST/logs/sign-in-1.project/node_modules" ] || [ -e "$ST/logs/sign-in-1.project/.venv" ]; then st_fail "case 23" "node_modules or .venv was copied"; fi
+  grep -qF "<task>-<i>.project" "$ST/out" || st_fail "case 23" "the output does not name where the projects are kept"
+
+  # Case 24: the check's exit code is read as two things: the task (0 pass, 1 fail) and a harness violation (+4). A violation never turns a
+  # pass into a fail, never hides the reason of a fail, and never reads as a clean pass.
+  local log="$ST/check.log" rc
+  for rc in 0 1 4 5; do
+    case "$rc" in
+      0) printf 'ok\n' > "$log" ;;
+      1) printf 'the task failed here\n' > "$log" ;;
+      4) printf 'ok\nharness violation: a glob (and 2 more)\n' > "$log" ;;
+      5) printf 'the task failed here\nharness violation: a glob (and 2 more)\n' > "$log" ;;
+    esac
+    check_outcome "$rc" "$log"
+    case "$rc" in
+      0 | 4) [ -z "$CHECK_REASON" ] || st_fail "case 24" "exit $rc: a pass has the reason $CHECK_REASON" ;;
+      *) [ "$CHECK_REASON" = "the task failed here" ] || st_fail "case 24" "exit $rc: the reason is $CHECK_REASON" ;;
+    esac
+    case "$rc" in
+      4 | 5) [ "$CHECK_VIOLATED" = 1 ] && [ "$CHECK_VIOLATION" = "a glob (and 2 more)" ] || st_fail "case 24" "exit $rc: the violation is '$CHECK_VIOLATION' ($CHECK_VIOLATED)" ;;
+      *) [ "$CHECK_VIOLATED" = 0 ] && [ -z "$CHECK_VIOLATION" ] || st_fail "case 24" "exit $rc: a violation was read" ;;
+    esac
+  done
 
   echo "PASS the eval script self-test"
 }
@@ -631,18 +689,18 @@ run_task() {
       if [ "$WITH_DEV_STACK" = 1 ]; then check_args+=(--smoke); EXTRA_VARS=(${SMOKE_VARS[@]+"${SMOKE_VARS[@]}"}); fi
       local check_rc=0
       (cd "$project" && run_isolated "$run" no python "$(mixed "$CHECK")" "${check_args[@]}") > "$LOGS/$task-$i.check.log" 2>&1 || check_rc=$?
-      if [ "$check_rc" = 0 ]; then
-        reason=""
-      else
-        reason="$(tail -n 1 "$LOGS/$task-$i.check.log" | tr -d '\r')"
-        reason="${reason:-the checks failed with no output}"
-        if [ "$check_rc" = 3 ]; then VIOLATIONS=$((VIOLATIONS + 1)); fi  # the harness failed, not the kit (check_task.py harness_violations)
+      check_outcome "$check_rc" "$LOGS/$task-$i.check.log"
+      reason="$CHECK_REASON"
+      if [ "$CHECK_VIOLATED" = 1 ]; then  # the harness failed, not the kit (check_task.py harness_violations); the task was judged all the same
+        VIOLATIONS=$((VIOLATIONS + 1))
+        note="$note (harness violation: ${CHECK_VIOLATION:-see the check log})"
       fi
       EXTRA_VARS=()
     fi
   fi
   if [ -z "$reason" ]; then outcome="PASS$note"; else outcome="FAIL $reason$note"; FAILED=$((FAILED + 1)); fi
   echo "$task run $i: $outcome, $(money "$CALL_COST") USD, $CALL_TURNS turns, total $(money "$TOTAL") USD"
+  keep_project "$project" "$task-$i.project"
   rm -rf "$run"
 }
 
@@ -656,7 +714,7 @@ done
 [ "$STOPPED" = 0 ] || stop_now
 echo "total: $(money "$TOTAL") USD"
 TOTAL_SHOWN=1
-echo "eval-skills: logs in $(native "$LOGS")"
-if [ "$VIOLATIONS" -gt 0 ]; then echo "HARNESS VIOLATIONS: $VIOLATIONS $(runs_word "$VIOLATIONS") let a command past the allowlist (not a kit failure; see <task>-<i>.check.log)"; fi
+echo "eval-skills: logs in $(native "$LOGS") (each run's project, without node_modules and .venv: <task>-<i>.project there; judge it again with tests/skills-eval/check_task.py check)"
+if [ "$VIOLATIONS" -gt 0 ]; then echo "HARNESS VIOLATIONS: $VIOLATIONS $(runs_word "$VIOLATIONS") let a command past the allowlist (not a kit failure, and the task was judged all the same; see <task>-<i>.check.log)"; fi
 if [ "$FAILED" -gt 0 ]; then echo "FAIL the skills eval ($FAILED of $TOTAL_RUNS runs failed)"; exit 1; fi
 echo "PASS the skills eval"
