@@ -5,7 +5,7 @@ using Auth.Infrastructure.Persistence;
 namespace Auth.Server.Agents;
 
 /// <summary>
-/// Spec 0023 → Name rule: 1 to 100 characters after NFC; no control character, no bidi control, no line break; also (Amendment A5) no
+/// Spec 0023 → Name rule: 1 to 100 characters after NFC; no control character, no bidi control, no line break; also (Amendment A8) no
 /// format, private-use or unassigned character, no default-ignorable code point, and at least one letter or digit. A character is a Unicode
 /// code point, which is what PostgreSQL's <c>character varying</c> counts, so every name this rule accepts fits the column.
 /// </summary>
@@ -57,8 +57,9 @@ public static class ClientNameRule
     }
 
     /// <summary>
-    /// Two exemptions from <see cref="IsRefused"/>, by context. U+200C and U+200D (Persian, the Indic scripts, emoji sequences) only between
-    /// two non-ASCII letters, a letter or mark before and a letter after, or between two <c>OtherSymbol</c> characters; U+FE0E and U+FE0F
+    /// Two exemptions from <see cref="IsRefused"/>, by context. U+200C and U+200D (Persian, the Indic scripts) only between two non-ASCII
+    /// letters, where a non-ASCII mark may stand directly before the joiner (the Indic virama); U+200D alone (emoji sequences) also between
+    /// two <c>OtherSymbol</c> characters; U+FE0E and U+FE0F
     /// only directly after an <c>OtherSymbol</c> (the emoji case). A joiner may follow such a selector. Elsewhere they stay refused.
     /// </summary>
     private static bool IsAllowedInContext(List<Rune> runes, int i)
@@ -81,7 +82,7 @@ public static class ClientNameRule
         }
 
         var after = runes[i + 1];
-        return (IsNonAsciiLetter(after) && (IsNonAsciiLetter(before) || IsMark(before))) || (IsSymbol(before) && IsSymbol(after));
+        return (IsNonAsciiLetter(after) && (IsNonAsciiLetter(before) || IsMark(before))) || (value == 0x200D && IsSymbol(before) && IsSymbol(after));
     }
 
     private static bool IsNonAsciiLetter(Rune rune) => rune.Value > 0x7F && Rune.IsLetter(rune);

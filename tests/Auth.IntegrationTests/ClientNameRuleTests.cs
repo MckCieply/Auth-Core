@@ -3,7 +3,7 @@ using Auth.Server.Agents;
 namespace Auth.IntegrationTests;
 
 /// <summary>
-/// Spec 0023 → Name rule (Amendment A5, proposed): no format, surrogate, private-use or unassigned character, no default-ignorable code
+/// Spec 0023 → Name rule (Amendment A8, proposed): no format, surrogate, private-use or unassigned character, no default-ignorable code
 /// point, and at least one letter or digit. Every invisible character is built from its code point, never typed into this file.
 /// </summary>
 public sealed class ClientNameRuleTests
@@ -24,6 +24,9 @@ public sealed class ClientNameRuleTests
         Cp(0x0928) + Cp(0x200D) + "Notes",  // ZWJ next to ASCII, the other side
         Cp(0x0928) + Cp(0x200C) + Cp(0x200C) + Cp(0x0928),  // doubled
         "Notes" + Cp(0xFE0F),             // variation selector 16 after a letter
+        "Notes " + Cp(0x1F468) + Cp(0x200C) + Cp(0x1F469),   // ZWNJ between two emoji
+        "a" + Cp(0x0301) + Cp(0x200D) + "b",                 // ASCII letter, mark, ZWJ, ASCII letter
+        "a" + Cp(0x0301) + Cp(0x200C) + "b",                 // the same with ZWNJ
         "Notes " + Cp(0x2764) + Cp(0xFE00),  // another variation selector after a symbol
         Cp(0x115F) + Cp(0x1160),          // choseong and jungseong fillers
         Cp(0xFFA0),                       // halfwidth Hangul filler

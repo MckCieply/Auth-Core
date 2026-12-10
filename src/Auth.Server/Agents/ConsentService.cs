@@ -14,15 +14,27 @@ public sealed class ConsentService(AuthDbContext db, McpFeature feature, TimePro
 {
     public static readonly TimeSpan TicketLifetime = TimeSpan.FromMinutes(2);
 
-    /// <summary>The undecided, unexpired request of this handle, untracked; or null (<c>404 not_found</c>).</summary>
-    public Task<PendingAgentRequest?> FindAsync(string handle, CancellationToken cancellationToken)
+    /// <summary>
+    /// The undecided, unexpired request of this handle, untracked; or null (<c>404 not_found</c>). Also null while <c>self_registration</c>
+    /// is off and the request's client registered itself: a request pending across the restart is not shown, approved or denied.
+    /// </summary>
+    public async Task<PendingAgentRequest?> FindAsync(string handle, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(handle);
 
         var hash = AgentSecrets.Hash(handle);
         var now = StorableTime.Now(clock);
-        return db.PendingAgentRequests.AsNoTracking()
+        var request = await db.PendingAgentRequests.AsNoTracking()
             .SingleOrDefaultAsync(r => r.HandleHash == hash && r.Decision == null && r.ExpiresAt > now, cancellationToken);
+        if (request is not null && !feature.Option.SelfRegistration
+            && await db.AgentClients.AsNoTracking().AnyAsync(
+                c => c.ApplicationId == request.ApplicationId && (c.Method == AgentClient.Dynamic || c.Method == AgentClient.MetadataDocument),
+                cancellationToken))
+        {
+            return null;
+        }
+
+        return request;
     }
 
     /// <summary>

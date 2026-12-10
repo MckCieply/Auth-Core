@@ -12,6 +12,7 @@ namespace Auth.IntegrationTests;
 public sealed class ClientRegistrationRestartTests(PostgresFixture postgres, KeyMaterialFixture keys) : AgentTestBase(postgres, keys)
 {
     private static readonly string Doc = FakeMetadataServer.Url();
+    private static readonly string[] ReadReports = ["reports:read"];
 
     private sealed record Seeded(string Dynamic, AgentTokens DynamicTokens, string Document, AgentTokens DocumentTokens, string Operator, AgentTokens OperatorTokens);
 
@@ -69,6 +70,40 @@ public sealed class ClientRegistrationRestartTests(PostgresFixture postgres, Key
         }
 
         Assert.Equal(fetches, Metadata.Calls);
+    }
+
+    [Fact]
+    public async Task A_pending_code_of_a_registered_client_is_refused_at_the_token_endpoint_after_the_restart()
+    {
+        var (company, _, session) = await PersonAsync();
+        var coded = await CodeAsync(session, company, Query(await RegisterAsync()));
+        await using var restarted = Restarted();
+        using var agent = AgentFlows.NoRedirectClient(restarted);
+
+        using var form = new FormUrlEncodedContent(CodeForm(coded));
+        using var response = await agent.PostAsync(McpPaths.Token, form, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("invalid_client", AgentFlows.ErrorOf(response));
+    }
+
+    [Fact]
+    public async Task A_request_pending_across_the_restart_can_be_neither_shown_nor_approved_nor_denied()
+    {
+        var (company, _, session) = await PersonAsync();
+        var started = await StartAsync(Query(await RegisterAsync()));
+        await using var restarted = Restarted();
+        using var host = restarted.CreateClient();
+
+        using var shown = await ConsentAsync(HttpMethod.Get, RequestPath(started.Handle), session, started, host: host);
+        using var approved = await ConsentAsync(HttpMethod.Post, RequestPath(started.Handle) + "/approve", session, started,
+            new { org_id = company.ToString(), permissions = ReadReports }, host: host);
+        using var denied = await ConsentAsync(HttpMethod.Post, RequestPath(started.Handle) + "/deny", session, started, host: host);
+
+        Assert.Equal(HttpStatusCode.NotFound, shown.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, approved.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
+        Assert.Null((await PendingRowAsync(started.Handle)).Decision);
     }
 
     [Fact]
