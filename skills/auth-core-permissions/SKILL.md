@@ -88,9 +88,8 @@ does), and steps 5 to 7 when it is in the manifest already.
      am working from the API description and the FastAPI and Angular samples. Review what I write and test it before you
      rely on it." Then guard the endpoint with that stack's check of the token's `permissions`.
 6. **Test the guard.** Add a test that the endpoint answers `403` with `{"error":"forbidden"}` to a valid token of the same
-   company without the permission, and does not answer `403` to one with it. The one exception: the product builds its `AuthCore` at import and the
-   developer said no to the factory that `auth-core-integrate` (its FastAPI reference) asks about. Then write no test, and say
-   so in your final message with the reason. The tests sign their own tokens. When the project's tests have a fixture that makes an RSA key and a helper that builds the `Authorization` header (the sample's
+   company without the permission, and does not answer `403` to one with it. The tests sign their own tokens. When the
+   project's tests have a fixture that makes an RSA key and a helper that builds the `Authorization` header (the sample's
    `signer` and `headers`), use them; otherwise add them as the sample does
    (https://github.com/MckCieply/Auth-Core/blob/v0.7.0/samples/notes-api/tests/conftest.py; the guide:
    https://mckcieply.github.io/Auth-Core/developers/python-fastapi.md). With the sample's helpers:
@@ -113,6 +112,8 @@ does), and steps 5 to 7 when it is in the manifest already.
 
    Run the project's tests (`python -m pytest -q`). A new route can change what other tests expect (a `405` answer lists the
    methods a path allows): fix such a test only when the change is the one you made, and say which test you changed and why.
+   Write no guard test in one case only: the product builds its `AuthCore` at import and the developer said no to the factory
+   that `auth-core-integrate` (its FastAPI reference) asks about. Then say so in your final message with the reason.
 7. **The frontend**, Angular: show the control only when `me().permissions` lists the permission, as the sample's pages do
    (https://github.com/MckCieply/Auth-Core/blob/v0.7.0/samples/notes-web/src/app/pages/notes.ts):
 
