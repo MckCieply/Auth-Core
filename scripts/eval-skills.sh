@@ -44,7 +44,10 @@ if [ "$SELF_TEST_MODE" = 1 ]; then TASKS_FILE_OVERRIDE="${EVAL_TASKS_FILE:-}"; f
 PROBE_CEILING="0.50"
 YES_ABOVE="20.00"
 USAGE="usage: bash scripts/eval-skills.sh <version> [--task <name>]... [--runs <n>] [--budget-usd <amount>] [--max-total-usd <amount>] [--model <model>] [--with-dev-stack] [--keep-eval-image] [--yes] [--login api-key|oauth] | --self-test"
-ALLOWED="Read(./**),Write(./**),Edit(./**),Glob(./**),Grep(./**),Skill,Bash(git status *),Bash(git ls-files *),Bash(git check-ignore *),Bash(node .claude/skills/auth-core-setup/scripts/install-hooks.mjs *),Bash(node .claude/skills/auth-core-security-report/scripts/scan-tracked.mjs),Bash(node .auth-core/hooks/manifest-check.mjs --check *),Bash(node .auth-core/hooks/secret-guard.mjs --check *),Bash(python -m pytest -q),Bash(python -m pytest -q -rs)"
+# The allowlist's globs cannot refuse a `;` or `&&` tail after an allowed command, nor `..` in the cp rule. A second layer checks each run
+# after it: check_task.py harness_violations reads the run's stream, splits every Bash call into its parts and fails a run with a part
+# that is not an allowed command or a listed read-only one, as a harness violation, not a kit failure. It is not a read isolation.
+ALLOWED="Read(./**),Write(./**),Edit(./**),Glob(./**),Grep(./**),Skill,Bash(git status *),Bash(git ls-files *),Bash(git check-ignore *),Bash(node .claude/skills/auth-core-setup/scripts/install-hooks.mjs *),Bash(node ./.claude/skills/auth-core-setup/scripts/install-hooks.mjs *),Bash(node \".claude/skills/auth-core-setup/scripts/install-hooks.mjs\" *),Bash(node \"./.claude/skills/auth-core-setup/scripts/install-hooks.mjs\" *),Bash(cd * && node .claude/skills/auth-core-setup/scripts/install-hooks.mjs *),Bash(cd * && node ./.claude/skills/auth-core-setup/scripts/install-hooks.mjs *),Bash(cd * && node \".claude/skills/auth-core-setup/scripts/install-hooks.mjs\" *),Bash(cd * && node \"./.claude/skills/auth-core-setup/scripts/install-hooks.mjs\" *),Bash(cd * && git check-ignore *),Bash(cp .claude/skills/auth-core-integrate/assets/angular/* web/src/app/*),Bash(mkdir -p web/src/app/auth),Bash(node .claude/skills/auth-core-security-report/scripts/scan-tracked.mjs),Bash(node .auth-core/hooks/manifest-check.mjs --check *),Bash(node .auth-core/hooks/secret-guard.mjs --check *),Bash(python -m pytest -q),Bash(python -m pytest -q -rs)"
 
 # Amounts are kept to six places; only money() rounds, and only for display: two places, or four when two would hide part of a
 # cost (3.004 on a 3.00 ceiling shows as 3.0040, never as 3.00).
@@ -193,7 +196,30 @@ ENV
     for item in 'Read(./**)' 'Write(./**)' 'Edit(./**)'; do
       case ",$tools," in *",$item,"*) ;; *) st_fail "case 6" "call $n: --allowedTools lacks $item" ;; esac
     done
-    for item in Read Write Edit Bash 'Bash(git *)' 'Bash(node *)' 'Bash(docker run *)'; do
+    inst=".claude/skills/auth-core-setup/scripts/install-hooks.mjs"
+    for item in "Bash(node $inst *)" "Bash(node \"$inst\" *)" "Bash(cd * && node $inst *)" 'Bash(cp .claude/skills/auth-core-integrate/assets/angular/* web/src/app/*)' 'Bash(mkdir -p web/src/app/auth)'; do
+      case ",$tools," in *",$item,"*) ;; *) st_fail "case 6" "call $n: --allowedTools lacks $item (the installer, the cd form, the Angular copy and mkdir are allowed: 0.7.0 eval rows 1 and 2)" ;; esac
+    done
+    # The pin (review finding 1): a rule that runs node names the one installer path with no wildcard before it. Test the rules
+    # as globs against commands that must be refused and commands that must pass.
+    IFS=',' read -r -a rules <<< "$tools"
+    for cmd in "node -e \"console.log(1)\" $inst y" "node -p 1 $inst y" "node x/$inst y" "node $inst.evil y" "node ./my/install-hooks.mjs y"         "cd x && node -e 1 $inst y" "cd x && node x/$inst y" "node --eval 1 $inst"; do
+      for rule in "${rules[@]}"; do
+        case "$rule" in "Bash("*")") body="${rule#Bash(}"; body="${body%)}" ;; *) continue ;; esac
+        # shellcheck disable=SC2254
+        case "$cmd" in $body) st_fail "case 6" "call $n: the rule $rule accepts the command: $cmd" ;; esac
+      done
+    done
+    for cmd in "node $inst --project . y" "node \"$inst\" --project \".\"" "node ./$inst --project ." "cd /p && node $inst --project ."; do
+      ok=no
+      for rule in "${rules[@]}"; do
+        case "$rule" in "Bash("*")") body="${rule#Bash(}"; body="${body%)}" ;; *) continue ;; esac
+        # shellcheck disable=SC2254
+        case "$cmd" in $body) ok=yes ;; esac
+      done
+      [ "$ok" = yes ] || st_fail "case 6" "call $n: no rule accepts the installer command: $cmd"
+    done
+    for item in Read Write Edit Bash 'Bash(git *)' 'Bash(node *)' 'Bash(cd *)' 'Bash(cp *)' 'Bash(mkdir *)' 'Bash(mkdir -p *)' 'Bash(docker run *)' 'Bash(curl *)'; do
       case ",$tools," in *",$item,"*) st_fail "case 6" "call $n: --allowedTools holds $item" ;; esac
     done
     if grep -qiE 'dangerously|bypassPermissions' "$ST/log/call-$n.args"; then st_fail "case 6" "call $n: an option that skips permissions"; fi
@@ -498,6 +524,7 @@ call_claude() {
 STOPPED=0
 NOT_STARTED=0
 FAILED=0
+VIOLATIONS=0
 OVER_MAX="0.00"
 # A run starts only when the total, its ceiling and the largest overshoot so far stay within the ceiling (P3-3).
 can_start() { ! above "$(add "$(add "$TOTAL" "$1")" "$OVER_MAX")" "$MAX_TOTAL"; }
@@ -602,11 +629,14 @@ run_task() {
     else
       local check_args=(check "$task" "$(mixed "$project")" "$(mixed "$stream")" "$VERSION" "$IMAGE")
       if [ "$WITH_DEV_STACK" = 1 ]; then check_args+=(--smoke); EXTRA_VARS=(${SMOKE_VARS[@]+"${SMOKE_VARS[@]}"}); fi
-      if (cd "$project" && run_isolated "$run" no python "$(mixed "$CHECK")" "${check_args[@]}") > "$LOGS/$task-$i.check.log" 2>&1; then
+      local check_rc=0
+      (cd "$project" && run_isolated "$run" no python "$(mixed "$CHECK")" "${check_args[@]}") > "$LOGS/$task-$i.check.log" 2>&1 || check_rc=$?
+      if [ "$check_rc" = 0 ]; then
         reason=""
       else
         reason="$(tail -n 1 "$LOGS/$task-$i.check.log" | tr -d '\r')"
         reason="${reason:-the checks failed with no output}"
+        if [ "$check_rc" = 3 ]; then VIOLATIONS=$((VIOLATIONS + 1)); fi  # the harness failed, not the kit (check_task.py harness_violations)
       fi
       EXTRA_VARS=()
     fi
@@ -627,5 +657,6 @@ done
 echo "total: $(money "$TOTAL") USD"
 TOTAL_SHOWN=1
 echo "eval-skills: logs in $(native "$LOGS")"
+if [ "$VIOLATIONS" -gt 0 ]; then echo "HARNESS VIOLATIONS: $VIOLATIONS $(runs_word "$VIOLATIONS") let a command past the allowlist (not a kit failure; see <task>-<i>.check.log)"; fi
 if [ "$FAILED" -gt 0 ]; then echo "FAIL the skills eval ($FAILED of $TOTAL_RUNS runs failed)"; exit 1; fi
 echo "PASS the skills eval"

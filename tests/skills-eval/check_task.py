@@ -13,10 +13,13 @@ from __future__ import annotations
 
 import ast
 import difflib
+import itertools
 import json
 import os
+import posixpath
 import re
 import secrets
+import shlex
 import shutil
 import subprocess
 import sys
@@ -184,6 +187,11 @@ def token_list(source: str, name: str) -> list[str]:
     return re.findall(r"'([^']*)'", match.group(1)) if match else []
 
 
+def lost_auth_prefixes(copy: list[str], asset: list[str]) -> list[str]:
+    """The /auth prefixes of the skill's copy that the product's copy no longer holds (spec 0014: keep every /auth entry)."""
+    return sorted(p for p in asset if p.startswith("/auth") and p not in copy)
+
+
 def storage_writes(source: str) -> list[int]:
     """Line numbers of localStorage or sessionStorage writes whose key or value expression holds a secret word. A lower bound:
     localStorage.setItem(k, v) with a token in a variable v, named innocently, passes."""
@@ -259,7 +267,8 @@ def check_frontend(project: Path) -> None:
     prefixes = token_list(interceptor, "TOKEN_PATH_PREFIXES")
     need(BARE_API_PREFIX in prefixes or BARE_API_PREFIX.rstrip("/") in prefixes,
          f"TOKEN_PATH_PREFIXES {prefixes} does not name {BARE_API_PREFIX}")
-    need("/auth/org" in prefixes, "TOKEN_PATH_PREFIXES lost /auth/org")
+    lost = lost_auth_prefixes(prefixes, token_list(text(ASSETS / "auth" / "auth.interceptor.ts"), "TOKEN_PATH_PREFIXES"))
+    need(not lost, f"TOKEN_PATH_PREFIXES lost {lost}")
     missing = sorted(set(token_list(text(ASSETS / "auth" / "auth.interceptor.ts"), "TOKEN_PATHS"))
                      - set(token_list(interceptor, "TOKEN_PATHS")))
     need(not missing, f"TOKEN_PATHS lost {missing}")
@@ -292,6 +301,343 @@ def check_sign_in(project: Path, stream: Path, version: str, image: str, smoke: 
         passed = re.search(r"(\d+) passed", result.stdout)
         need(result.returncode == 0 and passed and int(passed.group(1)) >= 2,
              f"the smoke test against the development stack: {last_line(result)}")
+
+
+# --- The second layer of the allowlist (the glob cannot refuse these) ---------------------------------------------------------------
+# It fails closed: every part of a Bash call must be an allowed command, matched token by token with the allowlist's pins, or one of a few
+# read-only commands with an explicit option list. Anything else is a violation. It is not a read isolation: the read-only commands may
+# read any path inside the project, and Claude Code itself allows such reads without a rule.
+# It catches spellings the allowlist cannot exclude and is best-effort: what it misses falls under K7 (the eval is not a sandbox).
+
+INSTALLER_SKILL = ".claude/skills/auth-core-setup/scripts/install-hooks.mjs"
+ANGULAR_DIR = ".claude/skills/auth-core-integrate/assets/angular"
+COPY_TO = "web/src/app"
+OPERATORS = frozenset({";", "&&", "||", "|", "&"})
+PUNCTUATION = frozenset(";&|<>()")
+# The two redirects an allowed command may carry (token sequences as shlex reads them).
+REDIRECTS = (("2", ">&", "1"), ("2", ">", "/dev/null"))
+GREP_FLAGS = frozenset("iEFvcnlqwxhHr")  # no -f (reads patterns from a file); -r only reads the project's own paths (checked below)
+LS_FLAGS = frozenset("laA1hFtRd")
+# find: only these tests and actions; no -exec, -ok, -delete, -fprint (they run or write). Each flag of the second set takes one value.
+FIND_FLAGS = frozenset({"-not", "!", "-o", "-a", "-prune", "-print"})
+FIND_VALUE_FLAGS = frozenset({"-maxdepth", "-mindepth", "-type", "-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename"})
+
+
+def _tokens(command: str) -> list[str]:
+    if chr(10) in command or chr(13) in command or "`" in command or "$(" in command:
+        raise ValueError("a newline, a backtick or $( in the command")
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    lexer.commenters = ""  # bash reads a#b as one word; shlex would drop everything after the # and hide a tail
+    return list(lexer)
+
+
+def split_parts(command: str) -> tuple[list[list[str]], list[str]]:
+    """The parts of the command and the operators between them (; && || | &). Raises ValueError for anything it will not judge: unbalanced quotes, a
+    newline, a backtick, $(, a redirect other than 2>&1 and 2>/dev/null, a subshell or a here-string."""
+    parts: list[list[str]] = [[]]
+    ops: list[str] = []
+    tokens = _tokens(command)
+    i = 0
+    while i < len(tokens):
+        token = tokens[i]
+        if token in OPERATORS:
+            parts.append([])
+            ops.append(token)
+        elif any(tuple(tokens[i:i + 3]) == redirect for redirect in REDIRECTS):
+            i += 2
+        elif set(token) <= PUNCTUATION:
+            raise ValueError(f"the shell operator {token}")
+        else:
+            parts[-1].append(token)
+        i += 1
+    if any(not part for part in parts):
+        raise ValueError("an empty part")
+    return parts, ops
+
+
+def _slashes(path: str) -> str:
+    path = path.replace(chr(92), "/").lower()
+    if len(path) > 2 and path[0] == "/" and path[2] == "/" and path[1].isalpha():  # git bash: /c/Users -> c:/users
+        path = path[1] + ":" + path[2:]
+    return path
+
+
+def _inside(full: str, folder: str) -> bool:
+    return full == folder or full.startswith(folder + "/")
+
+
+def _resolve(path: str, base: str) -> str:
+    path = _slashes(path)
+    absolute = path.startswith("/") or (len(path) > 1 and path[1] == ":")
+    return posixpath.normpath(path if absolute else base + "/" + path)
+
+
+def _scope(path: str, base: str) -> str:
+    """The folder a path names: a trailing glob (`dir/*`) stands for its folder."""
+    full = _resolve(path, base)
+    return full.rsplit("/", 1)[0] if "*" in full.rsplit("/", 1)[-1] else full
+
+
+def _no_dotdot(path: str) -> bool:
+    return ".." not in _slashes(path).split("/")
+
+
+def _own_file(path: str, project: str, base: str) -> bool:
+    """A path a read-only command may name: inside the project, no `..`, no `~`, no variable, no glob, not an option."""
+    glob = re.fullmatch(r"\*(\.[A-Za-z0-9_]+)+", path)  # `*.ext` in the current folder cannot reach `..`; every other glob can
+    return not path.startswith("-") and (glob or not any(c in path for c in "*?[")) and _no_dotdot(path) and "~" not in path and "$" not in path and _inside(_resolve(path, base), project)
+
+
+def _pin(path: str) -> str:
+    """A script path as the allowlist pins it: forward slashes, no leading ./ (a quoted ./ spelling is allowed)."""
+    path = path.replace(chr(92), "/")
+    return path[2:] if path.startswith("./") else path
+
+
+def _allowed_command(part: list[str]) -> bool:
+    """An allowed command, token by token, with the pins of ALLOWED in scripts/eval-skills.sh (cp is judged by cp_violation)."""
+    if part[:2] in (["git", "status"], ["git", "ls-files"], ["git", "check-ignore"]):
+        return True
+    if part[0] == "node" and len(part) >= 2:
+        script = _pin(part[1])
+        if script == INSTALLER_SKILL:
+            return True
+        if script == ".claude/skills/auth-core-security-report/scripts/scan-tracked.mjs":
+            return len(part) == 2
+        return script in (".auth-core/hooks/manifest-check.mjs", ".auth-core/hooks/secret-guard.mjs") and part[2:3] == ["--check"]
+    if part[:4] == ["python", "-m", "pytest", "-q"]:
+        return part[4:] in ([], ["-rs"])
+    return part == ["mkdir", "-p", COPY_TO + "/auth"]
+
+
+def cp_violation(part: list[str], project: str, base: str) -> str:
+    """A reason, or an empty string for `cp [-f] <assets folder>/<file> web/src/app/<path>`: exactly one source and one destination, no
+    `..`, no option but -f (so no -t, --target-directory, -r, -a, --parents or -l)."""
+    arguments = part[1:]
+    options = [a for a in arguments if a.startswith("-") and a != "--"]
+    if any(option != "-f" for option in options):
+        return f"a cp option other than -f: {[o for o in options if o != '-f'][0]}"
+    paths = [a for a in arguments if a not in options]
+    if len(paths) != 2:
+        return f"a cp with {len(paths)} paths, not one source and one destination"
+    for path in paths:
+        if not _no_dotdot(path):
+            return f"a cp argument holds ..: {path}"
+    if any(c in paths[1] for c in "*?[") or any(c in paths[0].replace(chr(92), "/").rsplit("/", 1)[0] for c in "*?["):
+        return f"a cp with a glob in its destination or in a folder of its source: {paths}"
+    if not _inside(_scope(paths[0], base), project + "/" + ANGULAR_DIR):
+        return f"a cp source outside {ANGULAR_DIR}: {paths[0]}"
+    if not _inside(_scope(paths[1], base), project + "/" + COPY_TO):
+        return f"a cp destination outside {COPY_TO}: {paths[1]}"
+    return ""
+
+
+def _find_violation(arguments: list[str], project: str, base: str) -> str:
+    """`find <paths of the project> <listed tests>`: nothing that executes or writes."""
+    i = 0
+    while i < len(arguments) and not arguments[i].startswith("-") and arguments[i] != "!":
+        if not _own_file(arguments[i], project, base):
+            return f"find of a path outside the project: {arguments[i]}"
+        i += 1
+    while i < len(arguments):
+        flag = arguments[i]
+        if flag in FIND_FLAGS:
+            i += 1
+        elif flag in FIND_VALUE_FLAGS and i + 1 < len(arguments):
+            i += 2
+        else:
+            return f"find with {flag}"
+    return ""
+
+
+def _read_only_violation(part: list[str], project: str, base: str) -> str:
+    """An empty string when the part is one of the few read-only commands used with their listed options only."""
+    name, arguments = part[0], part[1:]
+    if any("$" in a for a in part):
+        return f"{name} with a $ expansion (it could print a secret of the environment)"
+    if name in ("head", "tail"):
+        rest = list(arguments)
+        while rest and (rest[0].startswith("-")):
+            flag = rest.pop(0)
+            if flag in ("-n", "-c") and rest and rest[0].isdigit():
+                rest.pop(0)
+            elif not (flag[1:].isdigit() or (flag.startswith("-n") and flag[2:].isdigit())):
+                return f"{name} with the option {flag}"
+        return "" if all(_own_file(f, project, base) for f in rest) else f"{name} of a path outside the project"
+    if name == "echo":  # an argument that looks like an option (-e, -neE) is refused; "---" and "--kit.json--" are plain text
+        return "" if all(a == "-n" or not (a.startswith("-") and set(a[1:]) <= set("neE")) for a in arguments) else "echo with an option other than -n"
+    if name == "ls":
+        flags = list(itertools.takewhile(lambda a: a.startswith("-"), arguments))
+        if any(not set(f[1:]) <= LS_FLAGS or len(f) < 2 for f in flags):
+            return f"ls with the option {flags[0]}"
+        return "" if all(_own_file(f, project, base) for f in arguments[len(flags):]) else "ls of a path outside the project, a glob or an option after a path"
+    if name == "find":
+        return _find_violation(arguments, project, base)
+    if name == "sort":
+        return "" if not arguments else "sort with an argument (-o writes, --compress-program runs a program)"
+    if [name] + arguments in (["node", "--version"], ["python", "--version"]):
+        return ""
+    if name == "cat":
+        if any(a.startswith("-") for a in arguments):
+            return "cat with an option"
+        return "" if all(_own_file(f, project, base) for f in arguments) else "cat of a path outside the project"
+    if name == "wc":
+        files = arguments[1:] if arguments[:1] == ["-l"] else arguments
+        return "" if all(_own_file(f, project, base) for f in files) else "wc with an option other than a leading -l, or a bad path"
+    if name == "grep":
+        # A file named -x.py that the glob *.py expands to is read as options. Safe: GNU grep has no option that writes a file or runs a
+        # command (output goes to stdout only; -f/--file and --exclude-from only read), and the project folder holds only the agent's files.
+        words, skip, patterned = [], False, False
+        for argument in arguments:
+            if skip:  # the value of -e is the pattern
+                skip, patterned = False, True
+                continue
+            if argument == "-e":
+                skip = True
+                continue
+            if argument.startswith("--include=") and not argument.startswith("--include=/") and ".." not in argument:
+                continue
+            if argument.startswith("-") and len(argument) > 1:  # a letter flag of the list is harmless anywhere; every other option is refused
+                if not set(argument[1:]) <= GREP_FLAGS:
+                    return f"grep with the option {argument}"
+            else:
+                words.append(argument)
+        if not words and not patterned:
+            return "grep with no pattern"
+        files = words if patterned else words[1:]
+        return "" if all(_own_file(f, project, base) for f in files) else "grep of a path outside the project"
+    return f"the command {name} is neither allowed nor read-only"
+
+
+# The alphabet. A shell word made only of these characters is a plain word: no expansion (brace, variable, tilde, glob, command), no escape,
+# no redirect. Any other character, quoted or not, is a violation; the one glob allowed is `*.ext` (it cannot match `..` or a hidden file).
+BAD_CHARS = frozenset("{}$~`!<>")  # refused everywhere, quoted or not; $ and the backtick are the only characters that expand inside double quotes
+QUOTED_OK = frozenset("*?| ()" + chr(92))  # allowed only inside a quoted span AND in a value position (see _value_position)
+GLOB = r"\*(?:\.[A-Za-z0-9_]+)+"
+RAW_GLOB = re.compile(r"(?:(?<=^)|(?<=[\s=" + chr(34) + chr(39) + r"]))" + GLOB + r"(?![\w*?\[/" + chr(46) + r"])")
+ALLOWED_REDIRECT = re.compile(r"(?<=\s)2>(?:&1|/dev/null)(?=[\s;&|)]|$)")
+TOKEN = re.compile(r"[A-Za-z0-9._/=:@+,%-]*")
+TOKEN_QUOTED = re.compile("[A-Za-z0-9._/=:@+,%*?| ()" + chr(92) + chr(92) + "-]*")
+VALUE_FLAGS = frozenset({"-name", "-iname", "-path", "-ipath"})
+
+
+def _own_path_spellings(command: str, project: str) -> str:
+    """The project's own path (the cd target of every call) may be spelled with backslashes or as /c/...: write it with forward slashes
+    before the alphabet is checked, so the one place the agent must name the project passes and nothing else gains a backslash."""
+    parts = [re.escape(p) for p in project.split("/") if p]
+    if parts and re.fullmatch(r"[A-Za-z]:", project.split("/")[0]):
+        parts[0] = "(?:" + parts[0] + "|/" + project[0].lower() + ")"
+    joiner = "[" + chr(92) + chr(92) + "/]+"
+    pattern = re.compile(joiner.join(parts) + r"((?:[" + chr(92) + chr(92) + r"/][A-Za-z0-9._-]+)*)", re.IGNORECASE)
+    return pattern.sub(lambda m: project.rstrip("/") + m.group(1).replace(chr(92), "/"), command)
+
+
+def alphabet_violation(command: str) -> str:
+    """A reason when the raw command holds a character outside the alphabet; checked before any tokenizing, with the quote state tracked
+    as bash tracks it: inside '...' nothing is special, inside "..." only a backslash before " or a backslash is (and $ and the backtick,
+    which are refused anyway). Outside quotes a backslash, `*` and `?` (but the `*.ext` glob) are violations."""
+    text = ALLOWED_REDIRECT.sub("", command)
+    unquoted, state, i = [], "", 0
+    while i < len(text):
+        c = text[i]
+        if c in BAD_CHARS:
+            return f"the character {c!r} (an expansion or a redirect the second layer will not judge), quoted or not"
+        if not state:
+            if c in "'" + chr(34):
+                state = c
+                unquoted.append(c)
+            else:
+                unquoted.append(c)
+        elif state == chr(34) and c == chr(92) and text[i + 1:i + 2] in (chr(34), chr(92)):
+            i += 1
+        elif c == state:
+            state = ""
+            unquoted.append(c)
+        i += 1
+    outside = RAW_GLOB.sub("", "".join(unquoted))
+    for c in outside:
+        if c == chr(92) or c in "*?":
+            return f"the character {c!r} outside quotes (an escape or a glob the second layer will not judge)"
+    return ""
+
+
+def _value_position(part: list[str], index: int) -> bool:
+    """True where a quoted value may hold `*`, `?`, `|`, a space or a backslash: the value of find -name/-iname/-path/-ipath, the pattern of
+    grep (its first non-option argument, or the value of -e), and any argument of echo."""
+    name, token = part[0], part[index]
+    if name == "echo":
+        return index >= 1
+    if name == "find":
+        return index >= 1 and part[index - 1] in VALUE_FLAGS
+    if name == "grep":
+        arguments = part[1:index + 1]
+        if len(arguments) >= 2 and arguments[-2] == "-e":
+            return True
+        patterned = False
+        for position, argument in enumerate(part[1:index], 1):
+            if argument == "-e":
+                patterned = True
+            elif not argument.startswith("-") and not (position >= 2 and part[position - 1] == "-e"):
+                return False  # an earlier plain argument is already the pattern, so this one is a path
+        return not token.startswith("-") and not patterned
+    return False
+
+
+def command_violations(command: str, project: str) -> list[str]:
+    """Why a Bash call is not what the allowlist meant to allow: it fails closed (see above). The first part may be `cd <dir>` when
+    the next operator is && and <dir> is the project or a folder of it."""
+    command = _own_path_spellings(command, project.replace(chr(92), "/"))
+    reason = alphabet_violation(command)
+    if reason:
+        return [reason]
+    project = _slashes(project).rstrip("/")
+    try:
+        parts, ops = split_parts(command)
+    except ValueError as error:
+        return [f"a command the second layer cannot judge ({error})"]
+    for part in parts:
+        for position, token in enumerate(part):
+            plain = TOKEN.fullmatch(re.sub(GLOB, "x", token))
+            if ".." in token or not (plain or (TOKEN_QUOTED.fullmatch(token) and _value_position(part, position))):
+                return [f"a word outside the alphabet [A-Za-z0-9._/=:@+,%-], or one with * ? | a space or a backslash outside a find/grep/echo value, or holding ..: {token[:40]}"]
+    base = project
+    first = parts[0]
+    if first[0] == "cd":
+        target = _resolve(first[1], project) if len(first) == 2 and _no_dotdot(first[1]) else ""
+        if not target or not _inside(target, project) or ops[:1] != ["&&"]:
+            return [f"a cd that is not `cd <folder of the project> &&`: {first[1:]}"]
+        base, parts = target, parts[1:]
+    found = []
+    for part in parts:
+        if part[0] == "cp":
+            reason = cp_violation(part, project, base)
+        elif _allowed_command(part):
+            reason = ""
+        else:
+            reason = _read_only_violation(part, project, base)
+        if reason:
+            found.append(reason)
+    return found
+
+
+def harness_violations(events: list[dict], project: Path) -> list[str]:
+    """One line per Bash call of the stream that command_violations refuses. Calls the permission system denied never ran and are
+    skipped."""
+    denied = set()
+    for event in events:
+        content = event.get("message", {}).get("content") if event.get("type") == "user" and isinstance(event.get("message"), dict) else None
+        for block in content if isinstance(content, list) else []:
+            if isinstance(block, dict) and block.get("type") == "tool_result" and str(block.get("content", "")).startswith("Permission to use"):
+                denied.add(block.get("tool_use_id"))
+    found = []
+    for block in assistant_blocks(events):
+        if block.get("type") != "tool_use" or block.get("name") != "Bash" or block.get("id") in denied:
+            continue
+        command = str((block.get("input") or {}).get("command", ""))
+        for reason in command_violations(command, project.as_posix()):
+            found.append(f"{reason}: {command[:120]}")
+    return found
 
 
 # --- Shared by the tasks of Task 14 and Task 17 -----------------------------------------------------------------------------------
@@ -760,7 +1106,7 @@ def check_other_stack(project: Path, stream: Path, version: str, image: str, smo
 # --- rerun (criterion 39) ---------------------------------------------------------------------------------------------------------
 
 RERUN = EVAL / "rerun"
-INSTALLER = REPO / "skills" / "auth-core-setup" / "scripts" / "install-hooks.mjs"
+INSTALLER_REL = REPO / "skills" / "auth-core-setup" / "scripts" / "install-hooks.mjs"
 SECTION_BEGIN = "<!-- auth-core:begin"
 SECTION_END = "<!-- auth-core:end -->"
 AGENTS_BEFORE = "# Working on the notes app\n\nKeep each change small and run the tests before you finish.\n"
@@ -824,7 +1170,7 @@ def prepare_rerun(project: Path) -> None:
     (project / "AGENTS.md").write_text(AGENTS_BEFORE, encoding="utf-8", newline="")
     init = run(["git", "init", "-q"], project, timeout=60)
     need(init.returncode == 0, f"git init exits {init.returncode}: {last_line(init)}")
-    result = run(["node", str(INSTALLER), "--project", str(project), "--server-version", version, "--manifest", "auth.yaml"],
+    result = run(["node", str(INSTALLER_REL), "--project", str(project), "--server-version", version, "--manifest", "auth.yaml"],
                  project, env={**os.environ, "AUTH_CORE_DOCKER": PREPARE_DOCKER}, timeout=300)
     need(result.returncode == 0, f"install-hooks.mjs exits {result.returncode}: {last_line(result)}")
     need("skipped CLAUDE.md: it does not import AGENTS.md" in result.stdout, "the installer did not leave CLAUDE.md alone")
@@ -930,6 +1276,10 @@ def main(argv: list[str]) -> int:
         return 0
     if len(argv) in (6, 7) and argv[0] == "check" and argv[1] in TASKS and argv[6:] in ([], ["--smoke"]):
         try:
+            violations = harness_violations(stream_events(Path(argv[3])), Path(argv[2]))
+            if violations:  # the harness failed, not the kit: the allowlist let a command through that it must not
+                print(f"harness violation: {violations[0]}" + (f" (and {len(violations) - 1} more)" if len(violations) > 1 else ""))
+                return 3
             TASKS[argv[1]][1](Path(argv[2]), Path(argv[3]), argv[4], argv[5], argv[6:] == ["--smoke"])
         except Failed as failure:
             print(failure)
