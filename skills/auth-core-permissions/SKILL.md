@@ -65,9 +65,10 @@ does), and steps 5 to 7 when it is in the manifest already.
    and Cursor ran the check after the edit already; Codex and Copilot may not have. When it says the manifest is invalid, fix
    the file from the server's reason and check again.
 4. **Warn about the companies that exist**, every time step 2 changed `default_roles`, in these words: "Roles in the manifest
-   are copied into a company only when the company is created. Companies that exist already keep their own roles." Then say,
-   in two or three sentences that fit the change, how those companies change, from
-   [existing companies](references/existing-companies.md).
+   are copied into a company only when the company is created. Companies that exist already keep their own roles." Copy these
+   two sentences exactly, without rewording them. Then say, in two or three sentences that fit the change, how those companies
+   change, from [existing companies](references/existing-companies.md). Say the two sentences again, exactly, in your final
+   message (step 10).
 5. **Guard the endpoint.** FastAPI:
 
    ```python
@@ -129,7 +130,10 @@ does), and steps 5 to 7 when it is in the manifest already.
    two, checked again at each refresh. So giving a role a permission does not give it to every agent, and taking one from a role
    takes it from the agent's next token. An agent never holds a built-in permission. Say this when a developer asks what an agent
    may do. A route takes an agent only with `allow_agents=True` (see `auth-core-integrate`).
-10. **End** with the list of the files you changed, one line each, and the command that runs the tests.
+10. **End** with the list of the files you changed, one line each, and the command that runs the tests. When step 4 applied,
+    the final message also holds, copied exactly: "Roles in the manifest are copied into a company only when the company is
+    created. Companies that exist already keep their own roles." When step 5 added `allow_keys=True`, it holds, copied exactly:
+    "A key's permissions are chosen when the key is made, and a key never holds a built-in permission."
 
 ## Never
 

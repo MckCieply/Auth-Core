@@ -29,6 +29,7 @@ auth = AuthCore(
 - Routes that act for a person (deleting one's own data, deleting the company) never take a key.
 - For a key, `caller.is_key` is true, `caller.key_id` names it and `caller.expires_at` is its expiry: log those, never the key.
 - Filter by `caller.org_id` exactly as for a person.
+- When you add `allow_keys=True` to a route, say in your final message, copied exactly: "A key's permissions are chosen when the key is made, and a key never holds a built-in permission."
 
 ## Frontend: the keys screen
 
