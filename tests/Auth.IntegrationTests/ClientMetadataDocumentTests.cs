@@ -321,23 +321,70 @@ public sealed class ClientMetadataDocumentTests(PostgresFixture postgres, KeyMat
         Metadata.Serve(late);
         var fetcher = Factory.Services.GetRequiredService<ClientMetadataFetcher>();
         var holding = held.Select(u => fetcher.FetchAsync(u, TestContext.Current.CancellationToken)).ToArray();
-        await Metadata.WaitForEnteredAsync(ClientMetadataFetcher.MaxConcurrent);
+        try
+        {
+            await Metadata.WaitForEnteredAsync(ClientMetadataFetcher.MaxConcurrent);
 
-        // The 9th finds all 8 slots taken: it is refused when its own 5 seconds are over, not queued without a limit.
-        var ninth = fetcher.FetchAsync(late, TestContext.Current.CancellationToken);
-        await Task.Delay(200, TestContext.Current.CancellationToken);
-        Assert.False(ninth.IsCompleted);
-        Clock.Advance(TimeSpan.FromSeconds(6));
+            // The 9th finds all 8 slots taken: it is refused when its own 5 seconds are over, not queued without a limit.
+            var ninth = fetcher.FetchAsync(late, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
+            Assert.False(ninth.IsCompleted);
+            Clock.Advance(TimeSpan.FromSeconds(6));
 
-        Assert.Null(await ninth.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
-        Assert.Equal(ClientMetadataFetcher.MaxConcurrent, Metadata.Entered);
-        Assert.Equal(ClientMetadataFetcher.MaxConcurrent, Metadata.Calls);
+            Assert.Null(await ninth.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+            Assert.Equal(ClientMetadataFetcher.MaxConcurrent, Metadata.Entered);
+            Assert.Equal(ClientMetadataFetcher.MaxConcurrent, Metadata.Calls);
 
-        // Not a failed URL: once the slots are free, the same URL is fetched.
-        gate.SetResult();
+            // Not a failed URL: once the slots are free, the same URL is fetched.
+            gate.SetResult();
+            await Task.WhenAll(holding);
+            Assert.NotNull(await fetcher.FetchAsync(late, TestContext.Current.CancellationToken));
+            Assert.Equal(ClientMetadataFetcher.MaxConcurrent + 1, Metadata.Calls);
+        }
+        finally
+        {
+            gate.TrySetResult();   // a failed assert must not leave the 8 held requests waiting for ever
+        }
+    }
+
+    [Fact]
+    public async Task The_wait_for_a_slot_and_the_network_share_one_five_second_budget()
+    {
+        var gates = Enumerable.Range(1, ClientMetadataFetcher.MaxConcurrent).Select(_ => new TaskCompletionSource()).ToArray();
+        for (var i = 0; i < gates.Length; i++)
+        {
+            Metadata.HoldIgnoringCancellation(FakeMetadataServer.Url($"held{i}.json"), gates[i].Task, () => new HttpResponseMessage(HttpStatusCode.InternalServerError));
+        }
+
+        // The 9th, once it has a slot, hangs on the network until it is cancelled.
+        var ninthUrl = FakeMetadataServer.Url("ninth.json");
+        Metadata.Hold(ninthUrl, Task.Delay(Timeout.Infinite, TestContext.Current.CancellationToken), () => FakeMetadataServer.Json("{}"));
+        var fetcher = Factory.Services.GetRequiredService<ClientMetadataFetcher>();
+        var holding = Enumerable.Range(0, gates.Length).Select(i => fetcher.FetchAsync(FakeMetadataServer.Url($"held{i}.json"), TestContext.Current.CancellationToken)).ToArray();
+        try
+        {
+            await Metadata.WaitForEnteredAsync(ClientMetadataFetcher.MaxConcurrent);
+            var ninth = fetcher.FetchAsync(ninthUrl, TestContext.Current.CancellationToken);
+
+            // 3 seconds in the queue, then a slot frees and the 9th reaches the network.
+            Clock.Advance(TimeSpan.FromSeconds(3));
+            gates[0].SetResult();
+            await Metadata.WaitForEnteredAsync(ClientMetadataFetcher.MaxConcurrent + 1);
+
+            // 3 more seconds: 6 from its start. With a fresh 5 seconds for the network it would still be running.
+            // The wait is under 5 real seconds: the HTTP client's own real-time timeout of 5 seconds must not be what ends it.
+            Clock.Advance(TimeSpan.FromSeconds(3));
+            Assert.Null(await ninth.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            foreach (var gate in gates)
+            {
+                gate.TrySetResult();
+            }
+        }
+
         await Task.WhenAll(holding);
-        Assert.NotNull(await fetcher.FetchAsync(late, TestContext.Current.CancellationToken));
-        Assert.Equal(ClientMetadataFetcher.MaxConcurrent + 1, Metadata.Calls);
     }
 
     [Fact]

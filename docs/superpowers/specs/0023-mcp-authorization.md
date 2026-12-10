@@ -321,11 +321,12 @@ The URL is the client id, in `OpenIddictApplications.ClientId` and in `AgentClie
 Auth-Core resolves it when it first meets it at the authorization endpoint, before OpenIddict checks the client:
 
 1. **Fetch.** `GET` the URL over `https` on port 443 only. The certificate is validated by the system's default rules;
-   there is no custom validation callback. No redirect is followed. The whole fetch takes at most 5 seconds. The wait for one of the 8 fetch slots counts in those 5 seconds, and a fetch
-   that finds no slot in time is refused like a timeout and is not remembered as a failed URL. Automatic
-   decompression is off, and an answer with a `Content-Encoding` other than `identity` is refused. The body is read up
-   to 5 KiB and refused beyond. The answer must be `200` with the media type `application/json`. At most 8 fetches run
-   at once in the whole process, and one per URL: a second request for the same URL waits for the first fetch's result.
+   there is no custom validation callback. No redirect is followed. The whole fetch takes at most 5 seconds. The wait
+   for one of the 8 fetch slots counts in those 5 seconds, and a fetch that finds no slot in time is refused like a
+   timeout and is not remembered as a failed URL. Automatic decompression is off, and an answer with a
+   `Content-Encoding` other than `identity` is refused. The body is read up to 5 KiB and refused beyond. The answer
+   must be `200` with the media type `application/json`. At most 8 fetches run at once in the whole process, and one
+   per URL: a second request for the same URL waits for the first fetch's result.
 2. **Guard the address (SSRF).** A named `HttpClient` used for nothing else, with `UseProxy = false` and
    `AllowAutoRedirect = false`, connects through a `SocketsHttpHandler.ConnectCallback`. The callback resolves the host,
    checks each address, and connects to a checked address itself. So the checked address is the connected address, and
@@ -1112,8 +1113,8 @@ Registration
    timeout or a `500` is each refused with `invalid_client`, with no client created. A failed URL is not fetched again
    within 5 minutes. The cache follows `max-age` within its bounds, and an expired copy whose new fetch fails is
    refused, not used. An answer with `Content-Encoding: gzip` is refused. Two parallel requests for one URL cause one
-   fetch, and a ninth parallel fetch waits for a slot, but at most for its 5 seconds: then it is refused with no client created
-   and is not remembered as a failed URL. Client ids of 100, 101 and 512 characters are stored in
+   fetch, and a ninth parallel fetch waits for a slot, but at most for its 5 seconds: then it is refused with no
+   client created and is not remembered as a failed URL. Client ids of 100, 101 and 512 characters are stored in
    `OpenIddictApplications` and work end to end; 513 characters is refused. The URL rules refuse a query, a `.` or `..`
    segment (also `%2e%2e`), a port other than 443, user info, an IP literal, an empty path and the path `/`. Guard:
    integration (`ClientMetadataDocumentTests`).
