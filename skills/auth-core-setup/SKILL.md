@@ -61,8 +61,8 @@ manifest after each edit. Every reason the server gives for refusing a manifest 
    to ask and then wait for the answer: write nothing to `.gitignore` before a yes, and write the line when the yes comes. Do not
    let the question stop the work: go on to step 7, and when no answer has come by the end, ask again in your final message.
 7. **Run the installer** from the project's root, as one command on its own, in the form relative to the project that this
-   line prints, where `<skill>` is the folder this `SKILL.md` was loaded from, relative to the project root (for Claude Code
-   `.claude/skills/auth-core-setup`):
+   line prints, where `<skill>` is the folder this `SKILL.md` was loaded from, relative to the project root, or its absolute
+   path when it lies outside the project (for Claude Code `.claude/skills/auth-core-setup`):
    `node <skill>/scripts/install-hooks.mjs --project . --server-version <v> --manifest <path>`
    (quote a path only when it has a space).
    - Never write `.auth-core/`, the hook configurations or the Auth-Core section of `AGENTS.md` by hand: only the installer
