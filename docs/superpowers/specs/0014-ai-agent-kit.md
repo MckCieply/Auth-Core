@@ -2064,7 +2064,7 @@ is in force until the owner approves it). Each entry gives what the spec says no
   Serves: quiz run 2 and sign-in run 2, and the eval's own isolation.
 - **E2. The per-run ceiling of `sign-in` (line ~1383 and decision 20).** Now: `--budget-usd` is one ceiling per run, default `3.00`, "3 USD per
   run". Change: `sign-in` gets `4.50` USD per run, the other tasks stay at `3.00`; the planned total becomes the sum of each task's runs times its
-  own ceiling plus `0.50`. Why: a sign-in run needs about 4 file copies and 12 new files and two of three runs ended near 3.00. The script stays
+  own ceiling plus `0.50`. Why: a sign-in run needs about 4 file copies and 12 new files and two of three runs ended at 2.79 and 2.51 of 3.00. The script stays
   at 3.00 until the owner approves. Serves: sign-in run 2 (criterion 31 needs three runs of three to pass).
 - **E3. The quiz fixture and its template check (line ~1509).** Now: the quiz fixture has no answer to question 4c, and the table row says the
   templates "hold every variable of their lists". Change: the fixture answers 4c "no" (AI agents: no), and the row reads "hold every variable of

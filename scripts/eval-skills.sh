@@ -44,8 +44,9 @@ if [ "$SELF_TEST_MODE" = 1 ]; then TASKS_FILE_OVERRIDE="${EVAL_TASKS_FILE:-}"; f
 PROBE_CEILING="0.50"
 YES_ABOVE="20.00"
 USAGE="usage: bash scripts/eval-skills.sh <version> [--task <name>]... [--runs <n>] [--budget-usd <amount>] [--max-total-usd <amount>] [--model <model>] [--with-dev-stack] [--keep-eval-image] [--yes] [--login api-key|oauth] | --self-test"
-# The allowlist's globs cannot refuse a `;` or `&&` tail after an allowed command, nor `..` in the cp rule; a second layer does after each
-# run: check_task.py harness_violations reads the run's stream and fails a run with such a Bash call as a harness violation, not a kit failure.
+# The allowlist's globs cannot refuse a `;` or `&&` tail after an allowed command, nor `..` in the cp rule. A second layer checks each run
+# after it: check_task.py harness_violations reads the run's stream, splits every Bash call into its parts and fails a run with a part
+# that is not an allowed command or a listed read-only one, as a harness violation, not a kit failure. It is not a read isolation.
 ALLOWED="Read(./**),Write(./**),Edit(./**),Glob(./**),Grep(./**),Skill,Bash(git status *),Bash(git ls-files *),Bash(git check-ignore *),Bash(node .claude/skills/auth-core-setup/scripts/install-hooks.mjs *),Bash(node ./.claude/skills/auth-core-setup/scripts/install-hooks.mjs *),Bash(node \".claude/skills/auth-core-setup/scripts/install-hooks.mjs\" *),Bash(node \"./.claude/skills/auth-core-setup/scripts/install-hooks.mjs\" *),Bash(cd * && node .claude/skills/auth-core-setup/scripts/install-hooks.mjs *),Bash(cd * && node ./.claude/skills/auth-core-setup/scripts/install-hooks.mjs *),Bash(cd * && node \".claude/skills/auth-core-setup/scripts/install-hooks.mjs\" *),Bash(cd * && node \"./.claude/skills/auth-core-setup/scripts/install-hooks.mjs\" *),Bash(cd * && git check-ignore *),Bash(cp .claude/skills/auth-core-integrate/assets/angular/* web/src/app/*),Bash(mkdir -p web/src/app/auth),Bash(node .claude/skills/auth-core-security-report/scripts/scan-tracked.mjs),Bash(node .auth-core/hooks/manifest-check.mjs --check *),Bash(node .auth-core/hooks/secret-guard.mjs --check *),Bash(python -m pytest -q),Bash(python -m pytest -q -rs)"
 
 # Amounts are kept to six places; only money() rounds, and only for display: two places, or four when two would hide part of a
