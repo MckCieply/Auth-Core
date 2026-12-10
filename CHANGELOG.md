@@ -64,6 +64,14 @@ An AI-agent kit for products built on Auth-Core, and the server command `validat
 
 ### Fixed
 
+- `validate-manifest` now prints an `mcp` line (`mcp: off`, or `mcp: on` with the state of `self_registration` and `dynamic_registration`) and, when agents are on, a note that `Auth:Mcp:Resources` and the consent address must be set. Before, the summary said nothing about agents.
+- A development seed password that breaks a password rule now stops the start with one clear message that names the setting and the rule, and no account is created. Before, the start failed with a bare Identity error code, after an earlier account may already have been made.
+- With `self_registration: false` in the manifest, an agent client that had registered itself earlier (by `POST /auth/oauth/register` or a
+  metadata document) no longer works after the restart: the authorization endpoint and the token endpoint, a refresh included, answer
+  `invalid_client`. Only clients added with `add-client` work. The grants stay stored and work again if the switch is turned back on.
+- An agent can no longer register under a name that shows as blank on the consent screen and in the agent lists, such as one made of
+  zero-width spaces or Hangul fillers, or one with no letter or digit. Registration and the metadata document answer
+  `invalid_client_metadata` or `invalid_client` as for any other bad name; names already stored are unchanged.
 - An agent that put `openid` in its scope no longer gets an ID token, and the `scope` of its access token no longer reads `openid`:
   it names only the permissions the token holds, as the spec says.
 - An agent that sends its original scope again when it refreshes (for example `offline_access notes:read`) is no longer refused and

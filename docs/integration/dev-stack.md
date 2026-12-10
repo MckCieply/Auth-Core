@@ -53,6 +53,8 @@ PostgreSQL runs inside the project and has no port on the host.
 
 The member gets the first default role of the notes manifest that has neither `*` nor `members:manage`. That role is "user".
 
+A seed password must keep the password rules (8 characters, an upper-case letter, a lower-case letter, a digit). When one does not, the start stops with one message that names the setting and the rule, and no account is created.
+
 The seed runs only when the environment is Development and `Auth__DevSeed__Enabled` is `"true"`. `deploy/docker-compose.yml` sets
 both. The same setting in any other environment stops the server at startup.
 

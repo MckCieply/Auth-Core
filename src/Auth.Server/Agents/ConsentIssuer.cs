@@ -24,7 +24,7 @@ public sealed record ConsentIssue(ClaimsPrincipal? Principal);
 /// </summary>
 public sealed class ConsentIssuer(
     AuthDbContext db, MembershipReader memberships, ManifestHolder manifest, IOpenIddictAuthorizationManager authorizations, AuditLog audit,
-    TimeProvider clock)
+    McpFeature feature, TimeProvider clock)
 {
     /// <summary>
     /// The lock order of every writer that touches an account and its spaces, taken before any request row is written. Account deletion
@@ -80,7 +80,8 @@ public sealed class ConsentIssuer(
             .Select(u => new { u.Email, u.SecurityStamp }).SingleOrDefaultAsync(cancellationToken);
         var client = await db.AgentClients.AsNoTracking().SingleOrDefaultAsync(c => c.ApplicationId == request.ApplicationId, cancellationToken);
         var tenant = await memberships.ReadInCompanyAsync(userId, companyId, cancellationToken);
-        if (person is null || client is null || client.BlockedAt is not null || tenant is null)
+        if (person is null || client is null || client.BlockedAt is not null || tenant is null
+            || (AgentClientStore.IsSelfRegistered(client) && !feature.Option.SelfRegistration))
         {
             return new ConsentIssue(null);
         }

@@ -264,6 +264,16 @@ public sealed class AgentClientStore(AuthDbContext db, IOpenIddictApplicationMan
     public Task<AgentClient?> FindByClientIdAsync(string clientId, CancellationToken cancellationToken) =>
         db.AgentClients.SingleOrDefaultAsync(c => c.ClientId == clientId, cancellationToken);
 
+    /// <summary>A client that registered itself (dynamic registration or a metadata document), not one the operator added.</summary>
+    public static bool IsSelfRegistered(AgentClient client) => client.Method is AgentClient.Dynamic or AgentClient.MetadataDocument;
+
+    /// <summary>The same, by client id, read without tracking; an unknown client is not self-registered (OpenIddict answers it).</summary>
+    public async Task<bool> IsSelfRegisteredAsync(string clientId, CancellationToken cancellationToken)
+    {
+        var method = await db.AgentClients.AsNoTracking().Where(c => c.ClientId == clientId).Select(c => c.Method).SingleOrDefaultAsync(cancellationToken);
+        return method is AgentClient.Dynamic or AgentClient.MetadataDocument;
+    }
+
     /// <summary>
     /// Spec 0023 → Operator commands: blocked by its id, or a host block over its metadata host or one of its redirect hosts. Read without
     /// tracking: the grant check later reads the same row under its lock, and a tracked copy from here would answer that read with stale values.
