@@ -201,7 +201,7 @@ Spec 0022: the development seeder and `scripts/dev-stack.sh`. The seeder runs on
 | D | A development seed password that misses a password rule | The seeder checks the password of every account it would create against the password rules before it creates any, and stops the start with one message that names the setting and the rule, never the password (`DevCompanySeedTests`) | A host that stops at start is the intended outcome; nothing is half-seeded |
 | I | The printed accounts and key | Development values only; the script says so; the key lives in git-ignored `.secrets/` | Terminal scrollback and CI logs keep them (residual risk 88) |
 
-Not applicable: R, D (the stack runs on one developer's machine).
+Not applicable: R (the stack runs on one developer's machine and keeps no record of its own), D beyond the seed row above (a bad seed password stops the start of that one machine's stack).
 
 ## API keys
 

@@ -1,6 +1,6 @@
 using Auth.Infrastructure.Identity;
-using Auth.Server.Account;
 using Auth.Infrastructure.Persistence;
+using Auth.Server.Account;
 using Auth.Server.Email;
 using Auth.Server.Requests;
 using Auth.Server.Tenancy;
@@ -183,8 +183,8 @@ public static partial class DevUserSeeder
         if (broken.Count > 0)
         {
             throw new InvalidOperationException(
-                $"Could not seed the development users: the password in '{key}' breaks the rule {string.Join(", ", broken)} " +
-                "(8 characters at least, an upper-case letter, a lower-case letter and a digit). Nothing was seeded; change the setting.");
+                $"Could not seed the development users: the password in '{key}' breaks the rule {string.Join(", ", broken)}. " +
+                "Nothing was seeded; change the setting.");
         }
     }
 
