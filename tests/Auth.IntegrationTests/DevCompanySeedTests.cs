@@ -428,4 +428,31 @@ public sealed class DevCompanySeedTests(PostgresFixture postgres, KeyMaterialFix
         Assert.Null(await MembershipOfAsync(host, MemberEmail));
         Assert.Equal(0, await InDbAsync(host, db => db.Users.CountAsync(TestContext.Current.CancellationToken)));
     }
+
+    [Theory]
+    [InlineData("Auth:DevSeed:UnverifiedPassword", "Dev-Unverified-Password", "requires_digit")]
+    [InlineData("Auth:DevSeed:MemberPassword", "dev-member-passw0rd", "requires_upper")]
+    [InlineData("Auth:DevSeed:MemberPassword", "Ab1", "too_short")]
+    public async Task A_seed_password_that_breaks_a_rule_stops_the_start_with_one_message_and_creates_no_account(
+        string passwordKey, string password, string rule)
+    {
+        var database = UniqueDatabase();
+        await using var host = Factory(database)
+            .WithSetting(DevUserSeeder.UnverifiedEmailKey, UnverifiedEmail)
+            .WithSetting(DevUserSeeder.UnverifiedPasswordKey, UnverifiedPassword)
+            .WithSetting(DevSeedSettings.MemberEmailKey, MemberEmail)
+            .WithSetting(DevSeedSettings.MemberPasswordKey, MemberPassword)
+            .WithSetting(passwordKey, password);
+
+        var text = Assert.ThrowsAny<Exception>(() => host.CreateClient()).ToString();
+
+        Assert.Contains($"the password in '{passwordKey}' breaks the rule {rule}", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("PasswordRequires", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(password, text, StringComparison.Ordinal);
+        // A host on the same database that seeds nothing: the valid first user, who comes before the bad one, was not created either.
+        await using var reader = Factory(database).WithSetting(DevSeedSettings.EnabledKey, "false");
+        _ = reader.CreateClient();
+        Assert.Equal(0, await InDbAsync(reader, db => db.Users.CountAsync(TestContext.Current.CancellationToken)));
+        Assert.Equal(0, await InDbAsync(reader, db => db.Companies.CountAsync(TestContext.Current.CancellationToken)));
+    }
 }

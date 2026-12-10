@@ -177,4 +177,26 @@ public sealed class ValidateManifestCommandTests : IDisposable
         Assert.Equal("", output);
         Assert.Equal("error: usage: validate-manifest <path>\n", error);
     }
+
+    private const string McpNote =
+        "note: agents need Auth:Mcp:Resources (AUTH_MCP_RESOURCE) and Auth:App:FrontendUrls:AgentConsent (AUTH_FRONTEND_AGENT_CONSENT_URL) in Auth-Core; without them /auth/health says Degraded and the feature does not exist\n";
+
+    [Theory]
+    [InlineData("", "mcp: off\n")]
+    [InlineData("mcp:\n  enabled: false\n", "mcp: off\n")]
+    [InlineData("mcp:\n  enabled: true\n", "mcp: on (self_registration: on, dynamic_registration: on)\n" + McpNote)]
+    [InlineData("mcp:\n  enabled: true\n  self_registration: true\n  dynamic_registration: false\n",
+        "mcp: on (self_registration: on, dynamic_registration: off)\n" + McpNote)]
+    [InlineData("mcp:\n  enabled: true\n  self_registration: false\n  dynamic_registration: false\n",
+        "mcp: on (self_registration: off, dynamic_registration: off)\n" + McpNote)]
+    public async Task The_summary_says_whether_agents_are_on_and_which_registrations_are_allowed(string block, string expected)
+    {
+        var (exit, output, error) = await RunAsync(Write("auth.yaml", ManifestReasonCases.Valid + block));
+
+        Assert.Equal(AdminCli.Done, exit);
+        Assert.Equal("", error);
+        var lines = output.Split('\n');
+        var after = string.Join('\n', lines.SkipWhile(l => !l.StartsWith("api_keys:", StringComparison.Ordinal)).Skip(1));
+        Assert.Equal(expected, after);   // the mcp line comes right after api_keys, its note last
+    }
 }

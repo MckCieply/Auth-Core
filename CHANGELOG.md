@@ -64,6 +64,8 @@ An AI-agent kit for products built on Auth-Core, and the server command `validat
 
 ### Fixed
 
+- `validate-manifest` now prints an `mcp` line (`mcp: off`, or `mcp: on` with the state of `self_registration` and `dynamic_registration`) and, when agents are on, a note that `Auth:Mcp:Resources` and the consent address must be set. Before, the summary said nothing about agents.
+- A development seed password that breaks a password rule now stops the start with one clear message that names the setting and the rule, and no account is created. Before, the start failed with a bare Identity error code, after an earlier account may already have been made.
 - With `self_registration: false` in the manifest, an agent client that had registered itself earlier (by `POST /auth/oauth/register` or a
   metadata document) no longer works after the restart: the authorization endpoint and the token endpoint, a refresh included, answer
   `invalid_client`. Only clients added with `add-client` work. The grants stay stored and work again if the switch is turned back on.

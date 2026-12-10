@@ -198,9 +198,10 @@ Spec 0022: the development seeder and `scripts/dev-stack.sh`. The seeder runs on
 | E | A production host started as Development with the opt-in | The issuer must be local while the seed is on (G4; `DevSeedGuardTests`) | A production host run as Development whose issuer is unset (the default is `localhost`), a `.localhost` name or a loopback address passes G4 (residual risk 86) |
 | I | Seed passwords in a production image or configuration | No seed password in any appsettings file, the Dockerfile, the production compose or its `.env` example (`DevSeedShippedFilesTests`, `check-docs.py`); a password key outside Development refuses the start and the message omits the value | |
 | S | A development database reused in production | The seeded accounts have the public `.env.example` passwords. The guide says never to reuse a dev volume | Seeded accounts in such a database stay; Auth-Core cannot tell (residual risk 87) |
+| D | A development seed password that misses a password rule | The seeder checks the password of every account it would create against the password rules before it creates any, and stops the start with one message that names the setting and the rule, never the password (`DevCompanySeedTests`) | A host that stops at start is the intended outcome; nothing is half-seeded |
 | I | The printed accounts and key | Development values only; the script says so; the key lives in git-ignored `.secrets/` | Terminal scrollback and CI logs keep them (residual risk 88) |
 
-Not applicable: R, D (the stack runs on one developer's machine).
+Not applicable: R (the stack runs on one developer's machine and keeps no record of its own), D beyond the seed row above (a bad seed password stops the start of that one machine's stack).
 
 ## API keys
 
