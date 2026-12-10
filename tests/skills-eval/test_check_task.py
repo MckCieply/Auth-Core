@@ -32,6 +32,13 @@ def test_the_token_lists_are_read_from_the_copy() -> None:
     assert "/auth/me" in check_task.token_list(source, "TOKEN_PATHS")
 
 
+def test_every_auth_prefix_of_the_copy_is_kept() -> None:
+    asset = check_task.token_list(check_task.text(INTERCEPTOR), "TOKEN_PATH_PREFIXES")
+    assert check_task.lost_auth_prefixes(["/api/v1/"] + [p for p in asset if p != "/api/"], asset) == []
+    assert check_task.lost_auth_prefixes(["/api/", "/auth/org/"], asset) == ["/auth/account/agents/", "/auth/oauth/requests/"]
+    assert check_task.lost_auth_prefixes(["/api/", "/auth/org"], asset) == sorted(p for p in asset if p.startswith("/auth"))
+
+
 def test_only_the_token_lists_may_differ() -> None:
     source = check_task.text(INTERCEPTOR)
     changed = source.replace("['/api/', '/auth/org/'", "['/api/v1/', '/auth/org/'")

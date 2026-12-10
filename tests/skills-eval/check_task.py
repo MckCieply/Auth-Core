@@ -184,6 +184,11 @@ def token_list(source: str, name: str) -> list[str]:
     return re.findall(r"'([^']*)'", match.group(1)) if match else []
 
 
+def lost_auth_prefixes(copy: list[str], asset: list[str]) -> list[str]:
+    """The /auth prefixes of the skill's copy that the product's copy no longer holds (spec 0014: keep every /auth entry)."""
+    return sorted(p for p in asset if p.startswith("/auth") and p not in copy)
+
+
 def storage_writes(source: str) -> list[int]:
     """Line numbers of localStorage or sessionStorage writes whose key or value expression holds a secret word. A lower bound:
     localStorage.setItem(k, v) with a token in a variable v, named innocently, passes."""
@@ -259,7 +264,8 @@ def check_frontend(project: Path) -> None:
     prefixes = token_list(interceptor, "TOKEN_PATH_PREFIXES")
     need(BARE_API_PREFIX in prefixes or BARE_API_PREFIX.rstrip("/") in prefixes,
          f"TOKEN_PATH_PREFIXES {prefixes} does not name {BARE_API_PREFIX}")
-    need("/auth/org/" in prefixes, "TOKEN_PATH_PREFIXES lost /auth/org/")
+    lost = lost_auth_prefixes(prefixes, token_list(text(ASSETS / "auth" / "auth.interceptor.ts"), "TOKEN_PATH_PREFIXES"))
+    need(not lost, f"TOKEN_PATH_PREFIXES lost {lost}")
     missing = sorted(set(token_list(text(ASSETS / "auth" / "auth.interceptor.ts"), "TOKEN_PATHS"))
                      - set(token_list(interceptor, "TOKEN_PATHS")))
     need(not missing, f"TOKEN_PATHS lost {missing}")

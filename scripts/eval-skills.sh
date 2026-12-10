@@ -44,7 +44,7 @@ if [ "$SELF_TEST_MODE" = 1 ]; then TASKS_FILE_OVERRIDE="${EVAL_TASKS_FILE:-}"; f
 PROBE_CEILING="0.50"
 YES_ABOVE="20.00"
 USAGE="usage: bash scripts/eval-skills.sh <version> [--task <name>]... [--runs <n>] [--budget-usd <amount>] [--max-total-usd <amount>] [--model <model>] [--with-dev-stack] [--keep-eval-image] [--yes] [--login api-key|oauth] | --self-test"
-ALLOWED="Read(./**),Write(./**),Edit(./**),Glob(./**),Grep(./**),Skill,Bash(git status *),Bash(git ls-files *),Bash(git check-ignore *),Bash(node *install-hooks.mjs *),Bash(cd * && node *install-hooks.mjs *),Bash(cd * && git check-ignore *),Bash(cp .claude/skills/auth-core-integrate/assets/angular/* *),Bash(mkdir -p *),Bash(node .claude/skills/auth-core-security-report/scripts/scan-tracked.mjs),Bash(node .auth-core/hooks/manifest-check.mjs --check *),Bash(node .auth-core/hooks/secret-guard.mjs --check *),Bash(python -m pytest -q),Bash(python -m pytest -q -rs)"
+ALLOWED="Read(./**),Write(./**),Edit(./**),Glob(./**),Grep(./**),Skill,Bash(git status *),Bash(git ls-files *),Bash(git check-ignore *),Bash(node .claude/skills/auth-core-setup/scripts/install-hooks.mjs *),Bash(node ./.claude/skills/auth-core-setup/scripts/install-hooks.mjs *),Bash(node \".claude/skills/auth-core-setup/scripts/install-hooks.mjs\" *),Bash(node \"./.claude/skills/auth-core-setup/scripts/install-hooks.mjs\" *),Bash(cd * && node .claude/skills/auth-core-setup/scripts/install-hooks.mjs *),Bash(cd * && node ./.claude/skills/auth-core-setup/scripts/install-hooks.mjs *),Bash(cd * && node \".claude/skills/auth-core-setup/scripts/install-hooks.mjs\" *),Bash(cd * && node \"./.claude/skills/auth-core-setup/scripts/install-hooks.mjs\" *),Bash(cd * && git check-ignore *),Bash(cp .claude/skills/auth-core-integrate/assets/angular/* web/src/app/*),Bash(mkdir -p web/src/app/auth),Bash(node .claude/skills/auth-core-security-report/scripts/scan-tracked.mjs),Bash(node .auth-core/hooks/manifest-check.mjs --check *),Bash(node .auth-core/hooks/secret-guard.mjs --check *),Bash(python -m pytest -q),Bash(python -m pytest -q -rs)"
 
 # Amounts are kept to six places; only money() rounds, and only for display: two places, or four when two would hide part of a
 # cost (3.004 on a 3.00 ceiling shows as 3.0040, never as 3.00).
@@ -193,10 +193,30 @@ ENV
     for item in 'Read(./**)' 'Write(./**)' 'Edit(./**)'; do
       case ",$tools," in *",$item,"*) ;; *) st_fail "case 6" "call $n: --allowedTools lacks $item" ;; esac
     done
-    for item in 'Bash(node *install-hooks.mjs *)' 'Bash(cd * && node *install-hooks.mjs *)' 'Bash(cp .claude/skills/auth-core-integrate/assets/angular/* *)' 'Bash(mkdir -p *)'; do
+    inst=".claude/skills/auth-core-setup/scripts/install-hooks.mjs"
+    for item in "Bash(node $inst *)" "Bash(node \"$inst\" *)" "Bash(cd * && node $inst *)" 'Bash(cp .claude/skills/auth-core-integrate/assets/angular/* web/src/app/*)' 'Bash(mkdir -p web/src/app/auth)'; do
       case ",$tools," in *",$item,"*) ;; *) st_fail "case 6" "call $n: --allowedTools lacks $item (the installer, the cd form, the Angular copy and mkdir are allowed: 0.7.0 eval rows 1 and 2)" ;; esac
     done
-    for item in Read Write Edit Bash 'Bash(git *)' 'Bash(node *)' 'Bash(cd *)' 'Bash(cp *)' 'Bash(mkdir *)' 'Bash(docker run *)' 'Bash(curl *)'; do
+    # The pin (review finding 1): a rule that runs node names the one installer path with no wildcard before it. Test the rules
+    # as globs against commands that must be refused and commands that must pass.
+    IFS=',' read -r -a rules <<< "$tools"
+    for cmd in "node -e \"console.log(1)\" $inst y" "node -p 1 $inst y" "node x/$inst y" "node $inst.evil y" "node ./my/install-hooks.mjs y"         "cd x && node -e 1 $inst y" "cd x && node x/$inst y" "node --eval 1 $inst"; do
+      for rule in "${rules[@]}"; do
+        case "$rule" in "Bash("*")") body="${rule#Bash(}"; body="${body%)}" ;; *) continue ;; esac
+        # shellcheck disable=SC2254
+        case "$cmd" in $body) st_fail "case 6" "call $n: the rule $rule accepts the command: $cmd" ;; esac
+      done
+    done
+    for cmd in "node $inst --project . y" "node \"$inst\" --project \".\"" "node ./$inst --project ." "cd /p && node $inst --project ."; do
+      ok=no
+      for rule in "${rules[@]}"; do
+        case "$rule" in "Bash("*")") body="${rule#Bash(}"; body="${body%)}" ;; *) continue ;; esac
+        # shellcheck disable=SC2254
+        case "$cmd" in $body) ok=yes ;; esac
+      done
+      [ "$ok" = yes ] || st_fail "case 6" "call $n: no rule accepts the installer command: $cmd"
+    done
+    for item in Read Write Edit Bash 'Bash(git *)' 'Bash(node *)' 'Bash(cd *)' 'Bash(cp *)' 'Bash(mkdir *)' 'Bash(mkdir -p *)' 'Bash(docker run *)' 'Bash(curl *)'; do
       case ",$tools," in *",$item,"*) st_fail "case 6" "call $n: --allowedTools holds $item" ;; esac
     done
     if grep -qiE 'dangerously|bypassPermissions' "$ST/log/call-$n.args"; then st_fail "case 6" "call $n: an option that skips permissions"; fi
