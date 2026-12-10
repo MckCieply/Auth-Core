@@ -10,7 +10,7 @@ namespace Auth.Server.Agents;
 /// Spec 0023 → How errors reach the consent URL: before OpenIddict reads the client, checks the sizes and resolves a metadata-document
 /// client, so the client exists when OpenIddict looks it up. Also refuses a blocked client or host.
 /// </summary>
-public sealed class AgentClientResolver(ClientMetadataResolver resolver, AgentClientStore store, IOpenIddictApplicationManager applications)
+public sealed class AgentClientResolver(ClientMetadataResolver resolver, AgentClientStore store, IOpenIddictApplicationManager applications, McpFeature feature)
     : IOpenIddictServerHandler<OpenIddictServerEvents.ValidateAuthorizationRequestContext>
 {
     public static OpenIddictServerHandlerDescriptor Descriptor { get; } =
@@ -64,6 +64,13 @@ public sealed class AgentClientResolver(ClientMetadataResolver resolver, AgentCl
         {
             application = await applications.FindByClientIdAsync(clientId, http.RequestAborted);
             applicationRead = true;
+            // With self_registration off only the clients the operator added exist (spec 0023, The switch): the rows stay, the clients do not work.
+            if (AgentClientStore.IsSelfRegistered(client) && !feature.Option.SelfRegistration)
+            {
+                context.Reject(AgentErrors.InvalidClient, "The client cannot be used.");
+                return;
+            }
+
             if (await IsBlockedAsync(client, application, http.RequestAborted))
             {
                 context.Reject(AgentErrors.InvalidClient, "The client cannot be used.");

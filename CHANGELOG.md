@@ -62,6 +62,15 @@ An AI-agent kit for products built on Auth-Core, and the server command `validat
   service imports it.
 - With `mcp.enabled` off (the default) the service answers as before, byte for byte; the OpenAPI document does not change.
 
+### Fixed
+
+- With `self_registration: false` in the manifest, an agent client that had registered itself earlier (by `POST /auth/oauth/register` or a
+  metadata document) no longer works after the restart: the authorization endpoint and the token endpoint, a refresh included, answer
+  `invalid_client`. Only clients added with `add-client` work. The grants stay stored and work again if the switch is turned back on.
+- An agent can no longer register under a name that shows as blank on the consent screen and in the agent lists, such as one made of
+  zero-width spaces or Hangul fillers, or one with no letter or digit. Registration and the metadata document answer
+  `invalid_client_metadata` or `invalid_client` as for any other bad name; names already stored are unchanged.
+
 ### Upgrading
 
 A host outside Development now refuses to start when any `Auth__DevSeed__*` value is set, `Auth__DevSeed__Enabled=false` included. The

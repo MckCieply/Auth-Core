@@ -32,6 +32,10 @@ public sealed partial class ClientRegistrationTests(PostgresFixture postgres, Ke
         { AgentFlows.RegistrationBody(name: "Notes\u200fofficial"), "invalid_client_metadata" },
         { AgentFlows.RegistrationBody(name: "Notes\u061cofficial"), "invalid_client_metadata" },
         { AgentFlows.RegistrationBody(name: ""), "invalid_client_metadata" },
+        // A name that renders as nothing (pen test N2): invisible characters only, or no letter or digit.
+        { AgentFlows.RegistrationBody(name: "​"), "invalid_client_metadata" },
+        { AgentFlows.RegistrationBody(name: "ㅤㅤ"), "invalid_client_metadata" },
+        { AgentFlows.RegistrationBody(name: "   "), "invalid_client_metadata" },
         { AgentFlows.RegistrationBody(applicationType: null), "invalid_client_metadata" },
         { AgentFlows.RegistrationBody(applicationType: "desktop"), "invalid_client_metadata" },
         { AgentFlows.RegistrationBody(clientUri: "http://agent.example"), "invalid_client_metadata" },

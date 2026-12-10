@@ -44,7 +44,7 @@ public abstract class AgentTestBase : AuditTestBase
     /// The test server leaves <c>IHttpRequestFeature.RawTarget</c> empty, as Kestrel does not: this fills it from the target the test
     /// sent in <see cref="RawTargetHeader"/> (the unescaped path is all the test server keeps), else from the path and query.
     /// </summary>
-    private sealed class RawTargetFilter : IStartupFilter
+    protected sealed class RawTargetFilter : IStartupFilter
     {
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
         {

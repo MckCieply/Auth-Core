@@ -33,6 +33,12 @@ public sealed class ClientMetadataResolver(
     /// <summary>The resolve itself, run once at a time per URL by <see cref="ClientMetadataFlights"/>, in a scope of its own.</summary>
     internal async Task<string?> ResolveOnceAsync(string clientId, string? prefix, CancellationToken cancellationToken)
     {
+        // Before the cache: with self_registration off a stored copy is no longer a client (spec 0023, The switch). The row stays.
+        if (!feature.Option.SelfRegistration)
+        {
+            return AgentErrors.InvalidClient;
+        }
+
         var now = StorableTime.Now(clock);
         var row = await store.FindByClientIdAsync(clientId, cancellationToken);
         if (row?.MetadataExpiresAt > now)
@@ -40,7 +46,7 @@ public sealed class ClientMetadataResolver(
             return null;
         }
 
-        if (!feature.Option.SelfRegistration || await store.IsHostBlockedAsync(new Uri(clientId).IdnHost, cancellationToken))
+        if (await store.IsHostBlockedAsync(new Uri(clientId).IdnHost, cancellationToken))
         {
             return AgentErrors.InvalidClient;
         }

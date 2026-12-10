@@ -1472,6 +1472,7 @@ Lines the implementation needs the spec to say. The owner approved them on 2026-
   change), so any logout or session end of the person denies
   all of their unused approved tickets before the grant is made. This fails closed (task 14 fix round 1, within ruling
   T14-pw). Cost if wrong: a person who signs out between approving and the agent's second arrival starts the connection again.
+- **A8. The name rule refuses invisible, private-use and unassigned characters and a name with no letter or digit (proposed 2026-12-10 from the pen-test audit, awaiting the owner).** The Name rule (line 304) lists control characters, bidirectional controls and line breaks only, so a name of zero-width spaces or Hangul fillers (1 to 100 characters) passed and showed as blank on the consent screen and in the agent lists (pen test N2). The rule now also refuses every format, surrogate, private-use and unassigned character and the default-ignorable code points (the Hangul fillers, the combining grapheme joiner, the variation selectors), and requires one letter or digit; registration and the metadata refresh share it, and stored names are untouched. Cost if wrong: a name with an emoji variation selector or a joiner, as in some Persian names, is refused.
 
 ## Threat-model additions
 

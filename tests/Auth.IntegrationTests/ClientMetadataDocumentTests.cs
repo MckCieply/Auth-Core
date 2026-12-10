@@ -37,7 +37,7 @@ public sealed class ClientMetadataDocumentTests(PostgresFixture postgres, KeyMat
     public static TheoryData<string> BadAnswers =>
     [
         "client_id_one_character_off", "redirect", "redirect_with_valid_body", "body_over_5_kib", "text_media_type", "server_error", "gzip", "json_array",
-        "bidi_name", "javascript_redirect", "secret_auth_method", "password_grant", "http_client_uri", "trailing_dot_client_uri", "six_redirects",
+        "bidi_name", "invisible_name", "javascript_redirect", "secret_auth_method", "password_grant", "http_client_uri", "trailing_dot_client_uri", "six_redirects",
     ];
 
     [Theory]
@@ -86,6 +86,9 @@ public sealed class ClientMetadataDocumentTests(PostgresFixture postgres, KeyMat
                 return FakeMetadataServer.Json("[]");
             case "bidi_name":
                 document["client_name"] = "Agent" + (char)0x202E;
+                break;
+            case "invisible_name":
+                document["client_name"] = char.ConvertFromUtf32(0x200B) + char.ConvertFromUtf32(0x3164);
                 break;
             case "javascript_redirect":
                 document["redirect_uris"] = new[] { "javascript:alert(1)" };
