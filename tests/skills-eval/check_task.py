@@ -452,6 +452,8 @@ def _find_violation(arguments: list[str], project: str, base: str) -> str:
     """`find <paths of the project> <listed tests>`: nothing that executes or writes."""
     i = 0
     while i < len(arguments) and not arguments[i].startswith("-") and arguments[i] not in FIND_FLAGS:
+        if any(c in arguments[i] for c in "*?["):
+            return f"find with a glob among its start paths (they must be literal: a glob can expand into an option): {arguments[i]}"
         if not _own_file(arguments[i], project, base):
             return f"find of a path outside the project: {arguments[i]}"
         i += 1
@@ -492,6 +494,22 @@ def _git_violation(arguments: list[str], project: str, base: str) -> str:
             index += 1
         elif word not in GIT_FLAGS and not GIT_NUMBER_FLAG.fullmatch(word):
             return f"git {rest[0]} with the option {word}"
+    return ""
+
+
+OPTION_GLOB_COMMANDS = frozenset({"git", "head", "tail", "ls", "cat", "grep", "wc"})
+
+
+def _glob_option_violation(part: list[str]) -> str:
+    """A glob word that starts with `*` or `?` can expand to a file name that starts with `-`, which the command reads as an option (a file
+    named --output=x makes `git diff *` write x; one named -f makes `tail -n 1 *` follow). Refused unless `--` comes before it."""
+    if part[0] not in OPTION_GLOB_COMMANDS:
+        return ""
+    for word in part[1:]:
+        if word == "--":
+            return ""
+        if word[:1] in ("*", "?"):
+            return f"{part[0]} with the glob {word}, which can expand into an option (put `--` before it, or start it with a folder: src/*)"
     return ""
 
 
@@ -660,6 +678,8 @@ def normalize_command(command: str) -> str:
         c = command[i]
         if not state and c == chr(10):
             pending = True
+        elif not state and c == chr(13) and command[i + 1:i + 2] != chr(10):
+            pending = True  # a bare CR separates commands for bash as a newline does; only the CR of a CRLF pair is dropped
         elif not state and c == chr(13):
             pass
         elif not state and c == chr(92) and command[i + 1:i + 2] in ("(", ")"):
@@ -777,6 +797,8 @@ def command_violations(command: str, project: str) -> list[str]:
     for part in parts:
         if part[0] == "cp":
             reason = cp_violation(part, project, base)
+        elif _glob_option_violation(part):
+            reason = _glob_option_violation(part)
         elif _allowed_command(part):
             reason = ""
         else:
@@ -801,7 +823,8 @@ def harness_violations(events: list[dict], project: Path) -> list[str]:
             continue
         command = str((block.get("input") or {}).get("command", ""))
         for reason in command_violations(command, project.as_posix()):
-            found.append(f"{reason}: {command[:120]}")
+            shown = command.replace(chr(13), chr(92) + "r").replace(chr(10), chr(92) + "n")  # one line, whatever the command held
+            found.append(f"{reason}: {shown[:120]}")
     return found
 
 
@@ -1447,6 +1470,9 @@ def main(argv: list[str]) -> int:
         code, verdict = 0, "ok"
         try:
             violations = harness_violations(stream_events(Path(argv[3])), Path(argv[2]))
+        except Exception as error:  # a broken second layer is itself reported as a violation; the task is judged all the same
+            violations = [f"the harness check broke ({type(error).__name__}), so this run's commands were not judged"]
+        try:
             TASKS[argv[1]][1](Path(argv[2]), Path(argv[3]), argv[4], argv[5], argv[6:] == ["--smoke"])
         except Failed as failure:
             code, verdict = 1, str(failure)

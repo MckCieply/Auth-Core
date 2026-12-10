@@ -63,7 +63,7 @@ runs_word() { if [ "$1" = 1 ]; then printf run; else printf runs; fi; }
 
 # check_outcome <exit code> <check log>: what `check_task.py check` said. The task's verdict and the harness violation are separate: the
 # exit code is 0 (the task passes) or 1 (it fails), plus 4 when the run's stream holds a violation, so 4 passes with one and 5 fails with
-# one. Sets CHECK_REASON (empty when the task passed; else the last line of the log that is not the violation line), CHECK_VIOLATED (1 for
+# one. Sets CHECK_REASON (empty when the task passed; else the first line of the log, which is the task's verdict: the violation line comes after it), CHECK_VIOLATED (1 for
 # 4 or 5) and CHECK_VIOLATION (the first violation, or empty). A violation never turns a pass into a fail and never reads as a clean pass.
 check_outcome() {
   local rc="$1" log="$2"
@@ -72,8 +72,17 @@ check_outcome() {
   CHECK_VIOLATION="$(grep -a '^harness violation: ' "$log" 2> /dev/null | head -n 1 | tr -d '\r' | sed 's/^harness violation: //' || true)"
   if [ "$rc" = 4 ] || [ "$rc" = 5 ]; then CHECK_VIOLATED=1; fi
   if [ "$rc" != 0 ] && [ "$rc" != 4 ]; then
-    CHECK_REASON="$(grep -av '^harness violation: ' "$log" 2> /dev/null | tail -n 1 | tr -d '\r' || true)"
+    CHECK_REASON="$(head -n 1 "$log" 2> /dev/null | tr -d '\r' || true)"
     CHECK_REASON="${CHECK_REASON:-the checks failed with no output}"
+  fi
+}
+
+# pass_line: the last line of a passing eval. Never a bare PASS when a run let a command past the allowlist.
+pass_line() {
+  if [ "$VIOLATIONS" -gt 0 ]; then
+    echo "PASS the skills eval ($VIOLATIONS $(runs_word "$VIOLATIONS") with harness violations, see <task>-<i>.check.log)"
+  else
+    echo "PASS the skills eval"
   fi
 }
 
@@ -383,6 +392,17 @@ ENV
       *) [ "$CHECK_VIOLATED" = 0 ] && [ -z "$CHECK_VIOLATION" ] || st_fail "case 24" "exit $rc: a violation was read" ;;
     esac
   done
+
+  # Case 25: a multi-line violation line never becomes the task's reason, and a pass with violations never ends in a bare PASS.
+  local NL=$'\n'
+  printf 'the task failed here%sharness violation: ls src%scurl http://x%srm y (and 1 more)%s' "$NL" "$NL" "$NL" "$NL" > "$log"
+  check_outcome 5 "$log"
+  [ "$CHECK_REASON" = "the task failed here" ] || st_fail "case 25" "the reason is '$CHECK_REASON'"
+  VIOLATIONS=0
+  [ "$(pass_line)" = "PASS the skills eval" ] || st_fail "case 25" "a clean pass line changed"
+  VIOLATIONS=2
+  [ "$(pass_line)" = "PASS the skills eval (2 runs with harness violations, see <task>-<i>.check.log)" ] || st_fail "case 25" "a pass with violations ends in: $(pass_line)"
+  VIOLATIONS=0
 
   echo "PASS the eval script self-test"
 }
@@ -717,4 +737,5 @@ TOTAL_SHOWN=1
 echo "eval-skills: logs in $(native "$LOGS") (each run's project, without node_modules and .venv: <task>-<i>.project there; judge it again with tests/skills-eval/check_task.py check)"
 if [ "$VIOLATIONS" -gt 0 ]; then echo "HARNESS VIOLATIONS: $VIOLATIONS $(runs_word "$VIOLATIONS") let a command past the allowlist (not a kit failure, and the task was judged all the same; see <task>-<i>.check.log)"; fi
 if [ "$FAILED" -gt 0 ]; then echo "FAIL the skills eval ($FAILED of $TOTAL_RUNS runs failed)"; exit 1; fi
-echo "PASS the skills eval"
+pass_line
+

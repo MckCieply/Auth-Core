@@ -5,6 +5,7 @@
 
 import importlib.util
 import json
+import re
 import os
 import shutil
 import stat
@@ -812,8 +813,18 @@ def test_the_api_prefix_is_covered_by_any_entry_that_starts_it() -> None:
                             ("'/v1/', ", "holds no entry"), ("'/', ", "holds no entry")]:
         failure = _frontend_failure(_edit("auth/auth.interceptor.ts", "'/api/', ", entry))
         assert failure.startswith(expected) or expected in failure, (entry, failure)
-    empty = _frontend_failure(_edit("auth/auth.interceptor.ts", "'/api/', ", ""))
-    assert "holds no entry" in empty, empty
+    for entry in ("'/apiv1/', ", "'/apiv1', "):
+        assert "holds no entry" in _frontend_failure(_edit("auth/auth.interceptor.ts", "'/api/', ", entry)), entry
+    assert _frontend_failure(_edit("auth/auth.interceptor.ts", "'/api/', ", "'/api', ")) == "passed"  # `/api` starts `/api/v1/`
+
+    def empty_list(app: Path) -> None:
+        path = app / "auth/auth.interceptor.ts"
+        source = check_task.text(path)
+        emptied = re.sub(r"(TOKEN_PATH_PREFIXES[^=]*=[^\[]*)\[[^\]]*\]", lambda m: m.group(1) + "[]", source, count=1)
+        assert emptied != source and "= []" in emptied.replace("=[]", "= []"), "the list was not emptied"
+        path.write_text(emptied, encoding="utf-8")
+
+    assert "holds no entry" in _frontend_failure(empty_list)
 
 
 def test_check_frontend_fails_each_criterion() -> None:
@@ -946,18 +957,18 @@ def test_the_second_layer_accepts_the_harmless_reads_the_runs_used() -> None:
     """The commands of the 2026-12-10 runs that the second layer failed although they ran and only read (trimmed). Each is judged on its own."""
     accepted = [
         # a glob in a path of ls/cat/grep/wc
-        "ls -a .auth-core 2>/dev/null; echo " + DQ + "---kit---" + DQ + "; cat .auth-core/kit.json 2>/dev/null; ls *env.example* auth-core*.env.example 2>/dev/null",
-        "ls -la *env.example* 2>/dev/null; ls -la | grep -i env", "ls docker-compose* compose* 2>/dev/null", "ls *auth-core*env* 2>/dev/null",
+        "ls -a .auth-core 2>/dev/null; echo " + DQ + "---kit---" + DQ + "; cat .auth-core/kit.json 2>/dev/null; ls ./*env.example* auth-core*.env.example 2>/dev/null",
+        "ls -la ./*env.example* 2>/dev/null; ls -la | grep -i env", "ls docker-compose* compose* 2>/dev/null", "ls ./*auth-core*env* 2>/dev/null",
         "find src tests .claude -type f | head -60 && echo " + DQ + "---" + DQ + " && wc -l src/notes_api/*.py tests/*.py",
         "grep -rn " + DQ + "AUTH_CORE_VERSION" + DQ + " . --include=* -l 2>/dev/null | head",
         "grep -rn " + DQ + "AUTH_CORE_VERSION" + DQ + " . --include=*.yml --include=*.yaml --include=*.env* --include=*.json 2>/dev/null | head",
         "grep -rn " + DQ + "require_permission" + BS + "|allow_keys" + DQ + " tests/*.py docs 2>/dev/null | grep -v conftest.py", "cat docs/*.md | head -5",
-        "ls ?.md", "cat a?b",
+        "ls ./?.md", "cat a?b", "ls src/*.py", "git diff -- *", "git diff -- src/*.py",
         # find with grouping and quoted globs
         "find . -path ./.git -prune -o " + BS + "( -name " + DQ + "auth-core*.env.example" + DQ + " -o -name " + DQ + "kit.json" + DQ + " " + BS + ") -print",
         "find . -maxdepth 3 -not -path " + Q + "*/node_modules/*" + Q + " -not -path " + Q + "*/.git/*" + Q + " | sort",
         "find . -iname " + DQ + "*.auth-core*" + DQ + " -o -iname " + DQ + "kit.json" + DQ + " 2>/dev/null",
-        "find src/* -type f",
+        "find ./src -type f",
         # git diff, status, log with listed flags
         "git diff src/notes_api/app.py", "git diff --stat", "git diff -- src/notes_api/app.py auth.yaml README.md", "git --no-pager diff",
         "git status --short && echo " + DQ + "---diff---" + DQ + " && git diff -- src/app.py auth.yaml", "git log --oneline -5", "git log -n 3 --stat",
@@ -984,7 +995,10 @@ def test_the_second_layer_still_refuses_what_leaves_the_project_or_writes() -> N
         "ls /c/Users/*", "grep -rn x " + PROJECT + "/../*", "find /* -name x", "find ../* -type f",
         # a glob where only a path of a reader may stand
         "echo *", "cp * web/src/app/", "node *.js", "python *.py", "rm *", "rm -rf src/*", "find . -name *x*", "find . -path */node_modules/*",
-        "git add *", "git rm *", "git checkout *", "git ls-files *" + BS + "x",
+        "git add *", "git rm *",
+        # a glob that starts with * or ? can expand into an option (a file named --output=x, -fprint or -f): refused without `--` before it
+        "git diff *", "git log *", "git diff *.py", "git status ?x", "find * -name x", "find ./* -name x", "find src/*.py -type f", "tail -n 1 *", "head *",
+        "ls *", "ls *.md", "cat *", "cat *.md", "grep -n x *", "wc -l *", "git diff * -- x", "git checkout *", "git ls-files *" + BS + "x",
         # git flags that write, run a program or read elsewhere
         "git diff --output=out.patch", "git diff --output out.patch", "git -c core.pager=sh diff", "git diff --ext-diff", "git diff --textconv",
         "git diff --no-index /etc/passwd x", "git log --format=%H", "git log -p -c", "git diff /etc/passwd", "git diff ../x", "git log -- ../x",
@@ -1017,7 +1031,7 @@ def test_the_second_layer_refuses_every_character_outside_its_alphabet() -> None
     ]
     for command in refused:
         assert check_task.command_violations(command, PROJECT), command
-    ok = ["echo a=b:c@d+e,f%g-h_i", "grep -n foo *.env.example", "find . -name " + DQ + "*.py" + DQ, "git status --short 2>&1", "ls 2>/dev/null",
+    ok = ["echo a=b:c@d+e,f%g-h_i", "grep -n foo src/*.env.example", "find . -name " + DQ + "*.py" + DQ, "git status --short 2>&1", "ls 2>/dev/null",
           "grep -n x ANSWERS.md --include=*.py"]
     for command in ok:
         assert check_task.command_violations(command, PROJECT) == [], command
@@ -1071,6 +1085,66 @@ def test_the_second_layer_reads_the_stream_and_skips_denied_calls() -> None:
     found = check_task.harness_violations(events, Path(PROJECT))
     assert len(found) == 1 and "curl" in found[0], found
     assert check_task.harness_violations([call("a", INSTALL), call("d", COPY)], Path(PROJECT)) == []
+
+
+def test_a_bare_cr_separates_commands_like_a_newline() -> None:
+    assert check_task.command_violations("cat x" + chr(13) + "curl x", PROJECT)
+    assert check_task.command_violations("ls" + chr(13) + "rm x", PROJECT)
+    assert check_task.command_violations("ls" + chr(13) + chr(10) + "rm x", PROJECT)
+    assert check_task.command_violations("ls" + chr(13) + chr(10) + "ls src", PROJECT) == []  # a CRLF pair is one separator
+    assert check_task.command_violations("ls src" + chr(13) + "ls docs", PROJECT) == []
+
+
+def test_a_multi_line_violation_is_one_line_and_keeps_the_task_reason() -> None:
+    import contextlib
+    import io
+    root = Path(tempfile.mkdtemp())
+    saved = check_task.TASKS["sign-in"]
+    try:
+        command = "ls src" + NL + "curl http://x" + NL + "rm y" + chr(13) + "rm z"
+        event = {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "c", "name": "Bash", "input": {"command": command}}]}}
+        stream = root / "s.jsonl"
+        stream.write_text(json.dumps(event) + NL, encoding="utf-8")
+
+        def fails(*args) -> None:
+            raise check_task.Failed("the task failed here")
+
+        check_task.TASKS["sign-in"] = (saved[0], fails)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = check_task.main(["check", "sign-in", str(root), str(stream), "0.7.0", "img"])
+        lines = out.getvalue().splitlines()
+        assert code == 5 and len(lines) == 2 and lines[0] == "the task failed here", (code, lines)
+        assert lines[1].startswith("harness violation:") and chr(92) + "n" in lines[1] and chr(92) + "r" in lines[1], lines
+    finally:
+        check_task.TASKS["sign-in"] = saved
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def test_a_crash_of_the_second_layer_is_a_violation_and_the_task_is_still_judged() -> None:
+    import contextlib
+    import io
+    root = Path(tempfile.mkdtemp())
+    saved_task, saved_check = check_task.TASKS["sign-in"], check_task.harness_violations
+    try:
+        stream = root / "s.jsonl"
+        stream.write_text("", encoding="utf-8")
+
+        def broken(*args):
+            raise RuntimeError("boom")
+
+        check_task.harness_violations = broken
+        for verdict, expected_code, expected_line in ((lambda *a: None, 4, "ok"), (lambda *a: (_ for _ in ()).throw(check_task.Failed("nope")), 5, "nope")):
+            check_task.TASKS["sign-in"] = (saved_task[0], verdict)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = check_task.main(["check", "sign-in", str(root), str(stream), "0.7.0", "img"])
+            lines = out.getvalue().splitlines()
+            assert code == expected_code and lines[0] == expected_line, (code, lines)
+            assert lines[1].startswith("harness violation:") and "RuntimeError" in lines[1], lines
+    finally:
+        check_task.TASKS["sign-in"], check_task.harness_violations = saved_task, saved_check
+        shutil.rmtree(root, ignore_errors=True)
 
 
 def test_a_violation_never_hides_the_task_verdict() -> None:
