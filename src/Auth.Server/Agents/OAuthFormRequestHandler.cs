@@ -100,6 +100,22 @@ public sealed class OAuthFormRequestHandler : IOpenIddictServerHandler<OpenIddic
             parameters[name] = form[name].ToString();
         }
 
+        // A refresh may send its original scope again (RFC 6749 section 6). As the authorization endpoint does, drop offline_access and
+        // the OpenID Connect names before OpenIddict compares the scope with the refresh token's; one that is empty after the drop is
+        // absent, so the token carries the grant's full set. A scope of spaces only names nothing and is left for the endpoint to refuse.
+        if (grantType is GrantTypes.RefreshToken && parameters.TryGetValue("scope", out var scope))
+        {
+            var kept = AgentScopes.WithoutDropped((string?)scope ?? string.Empty);
+            if (kept is null)
+            {
+                parameters.Remove("scope");
+            }
+            else
+            {
+                parameters["scope"] = kept;
+            }
+        }
+
         context.Request = new OpenIddictRequest(parameters);
     }
 

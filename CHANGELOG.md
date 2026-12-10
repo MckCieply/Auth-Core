@@ -72,6 +72,11 @@ An AI-agent kit for products built on Auth-Core, and the server command `validat
 - An agent can no longer register under a name that shows as blank on the consent screen and in the agent lists, such as one made of
   zero-width spaces or Hangul fillers, or one with no letter or digit. Registration and the metadata document answer
   `invalid_client_metadata` or `invalid_client` as for any other bad name; names already stored are unchanged.
+- An agent that put `openid` in its scope no longer gets an ID token, and the `scope` of its access token no longer reads `openid`:
+  it names only the permissions the token holds, as the spec says.
+- An agent that sends its original scope again when it refreshes (for example `offline_access notes:read`) is no longer refused and
+  cut off after ten minutes. `offline_access` and the OpenID names are dropped, as they are when it first asks, and the token holds the
+  permissions the rest names, or all of the grant's when nothing is left. A permission the person never approved is still refused.
 
 ### Upgrading
 

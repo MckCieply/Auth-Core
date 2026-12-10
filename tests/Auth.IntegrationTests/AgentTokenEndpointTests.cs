@@ -300,7 +300,7 @@ public sealed class AgentTokenEndpointTests(PostgresFixture postgres, KeyMateria
         using var widened = await RefreshAsync(body.GetProperty("refresh_token").GetString()!, coded.Started.ClientId, scope: "reports:read reports:approve");
 
         Assert.Equal(HttpStatusCode.BadRequest, widened.StatusCode);
-        Assert.Equal("invalid_grant", AgentFlows.ErrorOf(widened));   // OpenIddict: the scope is outside the authorization
+        Assert.Equal("invalid_scope", AgentFlows.ErrorOf(widened));   // the scope is outside what the refresh token was granted
     }
 
     [Fact]
@@ -360,6 +360,147 @@ public sealed class AgentTokenEndpointTests(PostgresFixture postgres, KeyMateria
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
         Assert.Equal("invalid_scope", AgentFlows.ErrorOf(refused));
         Assert.Null((await InDbAsync(db => db.AgentGrants.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken))).RevokedAt);
+    }
+
+    // Pen-test fix N1: a refresh may repeat the scope of the original request, as RFC 6749 section 6 allows. offline_access and the OpenID
+    // Connect names are dropped as authorize drops them; a name that was never consented is still refused.
+    [Fact]
+    public async Task A_refresh_that_repeats_offline_access_narrows_to_the_permissions_it_names()
+    {
+        var (company, _, session) = await PersonAsync("member@acme.test", "reports:read", "reports:approve");
+        var coded = await CodeAsync(session, company, null, "reports:read", "reports:approve");
+        var tokens = await TokensAsync(coded);
+
+        using var response = await RefreshAsync(tokens.RefreshToken, coded.Started.ClientId, scope: "offline_access reports:read");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        Assert.Equal("reports:read", body.GetProperty("scope").GetString());
+        Assert.False(body.TryGetProperty("id_token", out _));
+    }
+
+    [Theory]
+    [InlineData("openid offline_access")]
+    [InlineData("openid")]
+    [InlineData("offline_access")]
+    [InlineData("openid profile email address phone offline_access")]
+    public async Task A_refresh_whose_scope_is_empty_after_the_drop_gets_the_full_grant_and_no_id_token(string scope)
+    {
+        var (company, _, session) = await PersonAsync("member@acme.test", "reports:read", "reports:approve");
+        var coded = await CodeAsync(session, company, null, "reports:read", "reports:approve");
+        var tokens = await TokensAsync(coded);
+
+        using var response = await RefreshAsync(tokens.RefreshToken, coded.Started.ClientId, scope: scope);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        Assert.Equal(["reports:approve", "reports:read"], body.GetProperty("scope").GetString()!.Split(' ').Order(StringComparer.Ordinal));
+        Assert.False(body.TryGetProperty("id_token", out _));
+    }
+
+    [Theory]
+    [InlineData("reports:approve")]
+    [InlineData("offline_access reports:approve")]
+    [InlineData("openid reports:read reports:approve")]
+    public async Task A_refresh_naming_a_permission_never_consented_is_still_invalid_scope(string scope)
+    {
+        var (company, _, session) = await PersonAsync("member@acme.test", "reports:read", "reports:approve");
+        var coded = await CodeAsync(session, company, null, "reports:read");
+        var tokens = await TokensAsync(coded);
+
+        using var response = await RefreshAsync(tokens.RefreshToken, coded.Started.ClientId, scope: scope);
+
+        // RFC 6749 sections 5.2 and 6: a scope beyond what was granted is invalid_scope, not OpenIddict's invalid_grant (ID2052).
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("invalid_scope", AgentFlows.ErrorOf(response));
+        Assert.Null((await InDbAsync(db => db.AgentGrants.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken))).RevokedAt);
+    }
+
+    [Fact]
+    public async Task After_a_refresh_that_repeated_offline_access_the_next_one_can_ask_for_the_whole_grant()
+    {
+        var (company, _, session) = await PersonAsync("member@acme.test", "reports:read", "reports:approve");
+        var coded = await CodeAsync(session, company, null, "reports:read", "reports:approve");
+        var tokens = await TokensAsync(coded);
+        using var narrowed = await RefreshAsync(tokens.RefreshToken, coded.Started.ClientId, scope: "offline_access reports:read");
+        var narrowedBody = await narrowed.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        Assert.Equal("reports:read", narrowedBody.GetProperty("scope").GetString());
+
+        using var full = await RefreshAsync(narrowedBody.GetProperty("refresh_token").GetString()!, coded.Started.ClientId);
+
+        Assert.Equal(HttpStatusCode.OK, full.StatusCode);
+        var fullBody = await full.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        Assert.Equal(["reports:approve", "reports:read"], fullBody.GetProperty("scope").GetString()!.Split(' ').Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("openid", null)]
+    [InlineData("offline_access", null)]
+    [InlineData("openid  offline_access ", null)]
+    [InlineData("openid profile email address phone offline_access", null)]
+    [InlineData("a b", "a b")]
+    [InlineData("offline_access a openid b", "a b")]
+    [InlineData("a a b", "a b")]
+    [InlineData("b a", "b a")]
+    [InlineData("openid  a ", "a")]
+    [InlineData("  ", "  ")]
+    public void WithoutDropped_keeps_names_in_order_once_and_gives_null_when_nothing_is_left(string scope, string? expected) =>
+        Assert.Equal(expected, AgentScopes.WithoutDropped(scope));
+
+    // Pen-test fix WB-1 (spec 0023 line 102, Decision 15): an agent never gets an ID token, however it words its scope.
+    [Fact]
+    public async Task A_code_exchange_after_a_scope_with_openid_answers_no_id_token_and_the_access_token_scope_never_holds_openid()
+    {
+        var (company, _, session) = await PersonAsync();
+        var query = Query(await RegisterAsync()) with { Scope = "openid offline_access reports:read" };
+        var coded = await CodeAsync(session, company, query);
+
+        using var response = await TokenAsync(CodeForm(coded));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        Assert.False(body.TryGetProperty("id_token", out _));
+        Assert.Equal("reports:read", body.GetProperty("scope").GetString());
+        Assert.Equal("reports:read", AccessTokens.Payload(body.GetProperty("access_token").GetString()!)["scope"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_refresh_after_a_scope_with_openid_answers_no_id_token_and_the_access_token_scope_never_holds_openid()
+    {
+        var (company, _, session) = await PersonAsync();
+        var query = Query(await RegisterAsync()) with { Scope = "openid reports:read" };
+        var coded = await CodeAsync(session, company, query);
+        var tokens = await TokensAsync(coded);
+
+        // Twice, so the refresh token of a refresh is tried as well: the principal it carries must not bring openid back.
+        var refresh = tokens.RefreshToken;
+        for (var i = 0; i < 2; i++)
+        {
+            using var response = await RefreshAsync(refresh, coded.Started.ClientId);
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+            Assert.False(body.TryGetProperty("id_token", out _));
+            Assert.Equal("reports:read", AccessTokens.Payload(body.GetProperty("access_token").GetString()!)["scope"]!.GetValue<string>());
+            refresh = body.GetProperty("refresh_token").GetString()!;
+        }
+    }
+
+    [Fact]
+    public async Task A_grant_with_an_empty_permission_set_answers_no_id_token_even_when_openid_is_asked_for()
+    {
+        var (company, userId, session) = await PersonAsync("member@acme.test", "reports:read");
+        var query = Query(await RegisterAsync()) with { Scope = "openid reports:read" };
+        var coded = await CodeAsync(session, company, query);
+        var tokens = await TokensAsync(coded);
+        await SetRoleInAsync(userId, company, await AddRoleAsync(company, "None", "templates:manage"));
+
+        using var response = await RefreshAsync(tokens.RefreshToken, coded.Started.ClientId, scope: "openid");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        Assert.False(body.TryGetProperty("id_token", out _));
+        Assert.Equal(string.Empty, AccessTokens.Payload(body.GetProperty("access_token").GetString()!)["scope"]?.GetValue<string>() ?? string.Empty);
     }
 
     /// <summary>Spec 0023, criterion 6 last sentence: a person's auth_rt cookie and Bearer token change nothing at the token endpoint.</summary>

@@ -38,8 +38,9 @@ public static class AgentTokenEndpoint
             return InvalidGrant("The resource is not the grant's.");
         }
 
-        // A refresh with a scope narrows the GRANT (RFC 6749 section 6): the subset check against the grant's consented
-        // permissions runs in AgentSignInResult, under the grant's lock.
+        // A refresh with a scope narrows the TOKEN, never the grant (RFC 6749 section 6): the subset check against the grant's consented
+        // permissions runs in AgentSignInResult, under the grant's lock. offline_access and the OpenID Connect names were dropped from
+        // the scope when the form was read (OAuthFormRequestHandler), so a scope that was only those arrives here as absent.
         string[]? narrowedTo = null;
         if (request.IsRefreshTokenGrantType() && request.Scope is { Length: > 0 } scope)
         {

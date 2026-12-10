@@ -11,7 +11,7 @@ namespace Auth.Server.Agents;
 
 public sealed record AgentPrincipalValues(
     Guid UserId, Guid CompanyId, CompanyKind Kind, IReadOnlyList<string> Permissions, string ClientId, Guid GrantId, string Resource,
-    string AuthorizationId);
+    string AuthorizationId, IReadOnlyList<string>? GrantedScopes = null);
 
 /// <summary>
 /// Spec 0023 → The agent principal: the only builder of the principal of an agent's code and tokens. It never starts from a person's
@@ -39,6 +39,7 @@ public static class AgentPrincipal
             .SetResources(values.Resource)
             .SetAudiences(values.Resource)
             .SetAuthorizationId(values.AuthorizationId)
+            .SetScopes(values.GrantedScopes ?? values.Permissions)
             .SetDestinations(_ => [Destinations.AccessToken]);
         return principal;
     }

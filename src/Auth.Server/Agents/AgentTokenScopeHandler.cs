@@ -8,8 +8,9 @@ namespace Auth.Server.Agents;
 
 /// <summary>
 /// Spec 0023 → Token endpoint: the answer's scope member names the permissions of the token just issued, from the issued principal's scope
-/// claim. OpenIddict writes scope only from principal scopes, and an agent principal sets none (Task 14), so this handler writes it, after
-/// OpenIddict's own sign-in parameters, on /auth/oauth/token only. A refresh narrowed by scope reports the narrowed set.
+/// claim. OpenIddict writes scope from principal scopes; an agent principal's scopes are exactly its permissions (AgentPrincipal,
+/// AgentNoIdentityTokenHandler), and this handler states the answer's scope from the scope claim itself, after OpenIddict's own sign-in
+/// parameters, on /auth/oauth/token only. A refresh narrowed by scope reports the narrowed set.
 /// </summary>
 public sealed class AgentTokenScopeHandler : IOpenIddictServerHandler<OpenIddictServerEvents.ProcessSignInContext>
 {

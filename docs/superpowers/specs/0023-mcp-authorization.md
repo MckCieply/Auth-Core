@@ -1473,6 +1473,15 @@ Lines the implementation needs the spec to say. The owner approved them on 2026-
   all of their unused approved tickets before the grant is made. This fails closed (task 14 fix round 1, within ruling
   T14-pw). Cost if wrong: a person who signs out between approving and the agent's second arrival starts the connection again.
 - **A8. The name rule refuses invisible, private-use and unassigned characters and a name with no letter or digit (proposed 2026-12-10 from the pen-test audit, awaiting the owner).** The Name rule (line 304) lists control characters, bidirectional controls and line breaks only, so a name of zero-width spaces or Hangul fillers (1 to 100 characters) passed and showed as blank on the consent screen and in the agent lists (pen test N2). The rule now also refuses every format, surrogate, private-use and unassigned character and the default-ignorable code points (the Hangul fillers, the combining grapheme joiner, the variation selectors), and requires one letter or digit. Owner ruling 2026-12-10 keeps real names: U+200C and U+200D are allowed only between two non-ASCII letters (a non-ASCII mark may stand directly before the joiner, as the Indic virama does), and U+200D alone also between two `OtherSymbol` characters (emoji sequences); U+FE0E and U+FE0F only directly after an `OtherSymbol`; every other variation selector and the tag characters stay refused. Registration and the metadata refresh share it, and stored names are untouched. Cost if wrong: a name made only of emoji, with no letter or digit, is refused.
+- **A9. A refresh `scope` narrows the token, and `offline_access` and the OpenID names in it are dropped (proposed 2026-12-10 from the
+  pen-test audit, awaiting the owner).** Now (line 651): "`scope` is optional, and if present it can only narrow the grant". It
+  changes to: `scope` is optional; `offline_access` and the OpenID Connect names in it are dropped as at the authorization endpoint,
+  and one that is empty after the drop is absent; what remains can only narrow the token just issued (RFC 6749 section 6), never the
+  grant, so a later refresh may ask for the whole grant again. Why: a client that sends its original scope again (RFC 6749 allows it)
+  was refused with `invalid_grant` at every refresh and lost the agent's session; the old wording also said "grant" where the code and
+  `After_a_narrowed_refresh_the_full_grant_can_be_asked_for_again` mean the token. A name outside the grant's consented permissions
+  is refused with `invalid_scope` (RFC 6749 sections 5.2 and 6), not OpenIddict's `invalid_grant`; a demotion only narrows the token and
+  answers 200.
 
 ## Threat-model additions
 
