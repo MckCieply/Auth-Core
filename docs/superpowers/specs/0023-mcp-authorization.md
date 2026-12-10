@@ -1472,6 +1472,14 @@ Lines the implementation needs the spec to say. The owner approved them on 2026-
   change), so any logout or session end of the person denies
   all of their unused approved tickets before the grant is made. This fails closed (task 14 fix round 1, within ruling
   T14-pw). Cost if wrong: a person who signs out between approving and the agent's second arrival starts the connection again.
+- **A8. A refresh `scope` narrows the token, and `offline_access` and the OpenID names in it are dropped (proposed 2026-12-10 from the
+  pen-test audit, awaiting the owner).** Now (line 651): "`scope` is optional, and if present it can only narrow the grant". It
+  changes to: `scope` is optional; `offline_access` and the OpenID Connect names in it are dropped as at the authorization endpoint,
+  and one that is empty after the drop is absent; what remains can only narrow the token just issued (RFC 6749 section 6), never the
+  grant, so a later refresh may ask for the whole grant again. Why: a client that sends its original scope again (RFC 6749 allows it)
+  was refused with `invalid_grant` at every refresh and lost the agent's session; the old wording also said "grant" where the code and
+  `After_a_narrowed_refresh_the_full_grant_can_be_asked_for_again` mean the token. A name outside the grant's permissions is still
+  refused (`invalid_grant` from OpenIddict, `invalid_scope` when the person's permissions shrank).
 
 ## Threat-model additions
 

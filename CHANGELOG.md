@@ -62,6 +62,14 @@ An AI-agent kit for products built on Auth-Core, and the server command `validat
   service imports it.
 - With `mcp.enabled` off (the default) the service answers as before, byte for byte; the OpenAPI document does not change.
 
+### Fixed
+
+- An agent that put `openid` in its scope no longer gets an ID token, and the `scope` of its access token no longer reads `openid`:
+  it names only the permissions the token holds, as the spec says.
+- An agent that sends its original scope again when it refreshes (for example `offline_access notes:read`) is no longer refused and
+  cut off after ten minutes. `offline_access` and the OpenID names are dropped, as they are when it first asks, and the token holds the
+  permissions the rest names, or all of the grant's when nothing is left. A permission the person never approved is still refused.
+
 ### Upgrading
 
 A host outside Development now refuses to start when any `Auth__DevSeed__*` value is set, `Auth__DevSeed__Enabled=false` included. The

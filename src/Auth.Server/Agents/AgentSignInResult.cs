@@ -64,7 +64,7 @@ public sealed class AgentSignInResult(ClaimsPrincipal tokenPrincipal, Guid grant
             var permissions = narrowedTo is null ? verdict.Permissions : [.. verdict.Permissions.Intersect(narrowedTo, StringComparer.Ordinal)];
             var principal = AgentPrincipal.Create(new AgentPrincipalValues(
                 grant.UserId, grant.CompanyId, verdict.Tenant!.Kind, permissions, verdict.Client!.ClientId, grant.Id, grant.Resource,
-                grant.AuthorizationId));
+                grant.AuthorizationId, grant.Permissions));
             var remaining = grant.ExpiresAt - now;
             principal.SetRefreshTokenLifetime(remaining < AgentGrantDefaults.RefreshSlide ? remaining : AgentGrantDefaults.RefreshSlide);
 
