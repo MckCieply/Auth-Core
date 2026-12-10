@@ -58,6 +58,9 @@ def add(user: Principal = Depends(auth.require_permission("invoices:create"))): 
 
 ## Tests sign their own tokens
 
+Tests import helpers from the conftest as `from conftest import ...` (as the sample's `tests/test_api_keys.py` does), never as
+`from tests.conftest import ...`: that loads the conftest twice, with two signing keys, and every test with a signed token answers `401`.
+
 The product's tests need no Auth-Core: generate an RSA key in the test, sign tokens with it, and give the package a key cache
 that serves its public half
 (https://github.com/MckCieply/Auth-Core/blob/v0.7.0/samples/notes-api/tests/conftest.py):

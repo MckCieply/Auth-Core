@@ -61,6 +61,9 @@ An AI-agent kit for products built on Auth-Core, and the server command `validat
 - The Angular guide and the README say four files to copy: `account-api.ts` goes with the three files of `auth/`, because the
   service imports it.
 - With `mcp.enabled` off (the default) the service answers as before, byte for byte; the OpenAPI document does not change.
+- The kit's skills, after the second eval: with no one to ask, the setup skill takes the answer that turns a feature off (AI agents: no)
+  and says so in its final message; the integration skill runs the product's tests before it ends, names the backend's stack, and tells
+  tests to import the conftest as `from conftest import ...`, never `from tests.conftest import ...`.
 
 ### Fixed
 
