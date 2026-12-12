@@ -97,6 +97,16 @@ $C run --rm -T --no-deps auth admin unblock-client --host agents.example.com
 - A loopback host (`localhost`, `127.0.0.1`, `[::1]`) cannot be blocked: `block-client --host localhost` prints
   `error: loopback_host` and the hint "loopback hosts cannot be blocked; block the client id instead". Block that client with
   `--client`.
+- A host block covers the host and every name that ends in `.<host>`: blocking `example.com` also blocks `agents.example.com` and
+  `b.a.example.com`, for the metadata-document host and the redirect-URI hosts alike, for existing and future clients, and ends
+  the grants of every client it covers. `notexample.com` and `example.org` are not covered. An IP address is compared exactly and
+  covers nothing else. You cannot block `example.com` and keep `trusted.example.com`; block the other subdomains one by one.
+- A host with one label (`com`, `internal`) cannot be blocked: `block-client --host com` prints `error: single_label_host` and a
+  hint, and exits with status 1. A public suffix with several labels (`co.uk`) is not recognized: blocking it covers every host
+  under it, so do not.
+- `unblock-client --host a.example.com` while `example.com` is blocked removes nothing, prints `nothing removed: still covered by
+  example.com` and exits with status 0. Unblock the entry that covers it. When the host has its own entry and a parent entry also covers
+  it, the command removes its own entry and prints `unblocked; still covered by example.com`: the host stays blocked. `list-clients --blocked` names that entry in its last column.
 - An unknown client, or an unblock of a client or host that is not blocked, prints `error: not_found`.
 
 ## What blocking and revoking bound

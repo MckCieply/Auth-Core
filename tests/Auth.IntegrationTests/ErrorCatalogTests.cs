@@ -91,6 +91,7 @@ public sealed class ErrorCatalogTests(PostgresFixture postgres, KeyMaterialFixtu
             .Concat(ReflectedCodes())
             .Concat(OpenIddictCodes.Keys)
             .Append(AgentErrors.LoopbackHost)   // printed by the operator CLI only (block-client --host), so no endpoint declares it
+            .Append(AgentErrors.SingleLabelHost)
             .ToHashSet(StringComparer.Ordinal);
 
         var catalog = ErrorCatalog.Codes.Keys.Concat(ErrorCatalog.CliOnly).ToHashSet(StringComparer.Ordinal);
@@ -103,7 +104,7 @@ public sealed class ErrorCatalogTests(PostgresFixture postgres, KeyMaterialFixtu
     public async Task No_CliOnly_code_is_declared_or_described()
     {
         var (metadata, described) = await SourcesAsync();
-        Assert.Equal(["api_keys_disabled", "loopback_host"], ErrorCatalog.CliOnly.Order(StringComparer.Ordinal));
+        Assert.Equal(["api_keys_disabled", "loopback_host", "single_label_host"], ErrorCatalog.CliOnly.Order(StringComparer.Ordinal));
         Assert.Empty(metadata.SelectMany(m => m.Codes).Intersect(ErrorCatalog.CliOnly));
         Assert.Empty(described.Intersect(ErrorCatalog.CliOnly));
     }

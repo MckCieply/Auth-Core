@@ -63,7 +63,9 @@ public sealed class AgentClientCommands(
             var uris = application is null ? [] : await applications.GetRedirectUrisAsync(application, cancellationToken);
             var verified = row.Client.Method == AgentClient.MetadataDocument ? AgentClientStore.NormalizeHost(new Uri(row.Client.ClientId).IdnHost) : null;
             List<string> hosts = [.. uris.Select(u => AgentClientStore.NormalizeHost(new Uri(u).IdnHost)).Distinct(StringComparer.Ordinal)];
-            var blockedHost = AgentClientStore.CoveredHosts(row.Client, uris).FirstOrDefault(blockedHosts.Contains);
+            var blockedHost = AgentClientStore.CoveredHosts(row.Client, uris)
+                .Select(covered => blockedHosts.Order(StringComparer.Ordinal).FirstOrDefault(entry => AgentClientStore.Covers(entry, covered)))
+                .FirstOrDefault(entry => entry is not null);
             if (blockedOnly && row.Client.BlockedAt is null && blockedHost is null)
             {
                 continue;
@@ -100,6 +102,12 @@ public sealed class AgentClientCommands(
                 return Outcome.Fail<int>(AgentErrors.LoopbackHost);
             }
 
+            // A host of one label would cover every name under it; refused after the loopback check, with its own code.
+            if (AgentClientStore.IsSingleLabel(lowered))
+            {
+                return Outcome.Fail<int>(AgentErrors.SingleLabelHost);
+            }
+
             var known = await db.AgentClientHostBlocks.AsNoTracking().Select(b => b.Host).ToListAsync(cancellationToken);
             if (!known.Any(entry => AgentClientStore.NormalizeHost(entry) == lowered))
             {
@@ -130,32 +138,44 @@ public sealed class AgentClientCommands(
         return Outcome.Ok(revoked);
     }
 
-    /// <summary>Removes the block only. Revoked grants stay revoked. A client blocked by its id stays blocked after a host unblock.</summary>
-    public async Task<Outcome<int>> UnblockAsync(string? clientId, string? host, CancellationToken cancellationToken)
+    /// <summary>Removes the block only (Removed false when another entry covers a host with none of its own; Covering names an entry that still covers it). Revoked grants stay revoked. A client blocked by its id stays blocked after a host unblock.</summary>
+    public async Task<Outcome<(string? Covering, bool Removed)>> UnblockAsync(string? clientId, string? host, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        string? stillCovering = null;
         if (host is not null)
         {
             if (!AgentClientStore.TryNormalizeHost(host, out var lowered))
             {
-                return Outcome.Fail<int>(AgentErrors.InvalidRequest);
+                return Outcome.Fail<(string? Covering, bool Removed)>(AgentErrors.InvalidRequest);
             }
 
-            var entries = (await db.AgentClientHostBlocks.AsNoTracking().Select(b => b.Host).ToListAsync(cancellationToken))
-                .Where(entry => AgentClientStore.NormalizeHost(entry) == lowered).ToList();
+            var all = await db.AgentClientHostBlocks.AsNoTracking().Select(b => b.Host).ToListAsync(cancellationToken);
+            var entries = all.Where(entry => AgentClientStore.NormalizeHost(entry) == lowered).ToList();
+            if (entries.Count == 0)
+            {
+                // Spec 0023, A10: the host is not an entry of its own. When another entry covers it, say which and remove nothing.
+                var covering = all.Select(AgentClientStore.NormalizeHost).Where(entry => AgentClientStore.Covers(entry, lowered)).Order(StringComparer.Ordinal).FirstOrDefault();
+                return covering is null ? Outcome.Fail<(string? Covering, bool Removed)>(TenancyErrors.NotFound) : Outcome.Ok<(string? Covering, bool Removed)>((covering, false));
+            }
+
             if (await db.AgentClientHostBlocks.Where(b => entries.Contains(b.Host)).ExecuteDeleteAsync(cancellationToken) == 0)
             {
-                return Outcome.Fail<int>(TenancyErrors.NotFound);
+                return Outcome.Fail<(string? Covering, bool Removed)>(TenancyErrors.NotFound);
             }
 
             Stage(AuditKinds.AgentClientUnblocked, "host", lowered, null);
+
+            // The entry is gone, but another one may still cover the host (A10): the command says so.
+            stillCovering = all.Select(AgentClientStore.NormalizeHost).Where(entry => entry != lowered && AgentClientStore.Covers(entry, lowered))
+                .Order(StringComparer.Ordinal).FirstOrDefault();
         }
         else
         {
             if (await db.AgentClients.Where(c => c.ClientId == clientId && c.BlockedAt != null)
                     .ExecuteUpdateAsync(s => s.SetProperty(c => c.BlockedAt, (DateTimeOffset?)null), cancellationToken) == 0)
             {
-                return Outcome.Fail<int>(TenancyErrors.NotFound);
+                return Outcome.Fail<(string? Covering, bool Removed)>(TenancyErrors.NotFound);
             }
 
             Stage(AuditKinds.AgentClientUnblocked, "client_id", clientId!, null);
@@ -163,7 +183,7 @@ public sealed class AgentClientCommands(
 
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return Outcome.Ok(0);
+        return Outcome.Ok<(string? Covering, bool Removed)>((stillCovering, true));
     }
 
     private async Task<int> EndGrantsAsync(string applicationId, DateTimeOffset? setBlockedAt, CancellationToken cancellationToken)
