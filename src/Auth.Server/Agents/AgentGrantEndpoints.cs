@@ -36,19 +36,25 @@ public static class AgentGrants
 /// <summary>Spec 0023 → Connected agents. Person tokens only (the API's audience); the org pair guarded like the members list.</summary>
 public static class AgentGrantEndpoints
 {
+    private const string Feature = " Exists only when the manifest turns AI agents on (mcp.enabled).";
+
     public static IEndpointRouteBuilder MapAgentGrants(this IEndpointRouteBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
 
         var account = app.MapGroup(McpPaths.AccountAgents).RequireAuthorization().WithTags("Agents");
-        account.MapGet("", ListMineAsync).Produces<AgentGrantList>().ProducesGuarded();
-        account.MapDelete("{id:guid}", RevokeMineAsync).Produces(StatusCodes.Status204NoContent)
+        account.MapGet("", ListMineAsync)
+            .WithDescription("Lists the AI agents connected to the signed-in person, newest first." + Feature).Produces<AgentGrantList>().ProducesGuarded();
+        account.MapDelete("{id:guid}", RevokeMineAsync)
+            .WithDescription("Revokes one of the signed-in person's agent connections." + Feature).Produces(StatusCodes.Status204NoContent)
             .ProducesError(StatusCodes.Status404NotFound, TenancyErrors.NotFound).ProducesGuarded();
 
         var org = app.MapGroup(McpPaths.OrgAgents).RequireAuthorization().WithTags("Agents");
-        org.MapGet("", ListOrgAsync).Produces<AgentGrantList>()
+        org.MapGet("", ListOrgAsync)
+            .WithDescription("Lists the AI agents connected for the company, for a member who holds the members.manage permission." + Feature).Produces<AgentGrantList>()
             .ProducesError(StatusCodes.Status403Forbidden, TenancyErrors.Forbidden).ProducesGuarded();
-        org.MapDelete("{id:guid}", RevokeOrgAsync).Produces(StatusCodes.Status204NoContent)
+        org.MapDelete("{id:guid}", RevokeOrgAsync)
+            .WithDescription("Revokes one agent connection of the company." + Feature).Produces(StatusCodes.Status204NoContent)
             .ProducesError(StatusCodes.Status403Forbidden, TenancyErrors.Forbidden)
             .ProducesError(StatusCodes.Status404NotFound, TenancyErrors.NotFound).ProducesGuarded();
         return app;
