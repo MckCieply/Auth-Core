@@ -1488,11 +1488,13 @@ Lines the implementation needs the spec to say. The owner approved them on 2026-
   consent screen. Change:
   - A block of `<host>` covers `<host>` and every name that ends in `.<host>`, for the metadata-document host and the redirect-URI
     hosts alike, for existing and future clients. Blocking revokes the grants of every client it covers, as today.
-  - `block-client --host` refuses a host with one label (`com`, `internal`), as it refuses the loopback hosts, with a line that names
-    the reason. An IP address is compared exactly and covers nothing else. A multi-label public suffix (`co.uk`) is not recognized:
+  - `block-client --host` refuses a host with one label (`com`, `internal`), as it refuses the loopback hosts: it prints
+    `error: single_label_host` and a hint, and exits 1. `single_label_host` is a code the CLI alone prints, like `loopback_host`. An IP address is compared exactly and covers nothing else. A multi-label public suffix (`co.uk`) is not recognized:
     a block of it covers every host under it, and the operations guide says so.
   - `unblock-client --host <host>` removes that entry only. When the host is still covered by another entry (`unblock-client --host
-    a.example.com` while `example.com` is blocked), the command says which entry still covers it and exits 0 with nothing removed.
+    a.example.com` while `example.com` is blocked), the command prints `nothing removed: still covered by example.com` and exits 0.
+    When the host has an entry of its own and another entry also covers it, the command removes the entry and prints
+    `unblocked; still covered by <entry>`.
   - `list-clients --blocked` and the audit rows are unchanged.
 
   Guard tests: a block of `example.com` refuses the registration of a metadata client on `a.example.com` and of a client with a
