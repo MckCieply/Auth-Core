@@ -1508,10 +1508,15 @@ Lines the implementation needs the spec to say. The owner approved them on 2026-
   the grant's stored permissions, under the grant's lock, in the same transaction that issues the token (sign-in and every refresh).
   A permission the grant loses this way, because the catalog dropped it or because the person no longer holds it, never comes back
   to that grant: neither a manifest that restores it nor a promotion of the person widens it. A new approval by the person widens it
-  again, as any approval does. An empty set still issues a token with `permissions: []`. The threat model gains a line for agent
+  again, as any approval does. An empty set still issues a token with `permissions: []`. The set the person approved stays
+  stored on the grant's OpenIddict authorization (its scopes) and on each rotated refresh token, so a refresh `scope` (A9) that
+  names a permission the grant has lost is not refused: the name is dropped and the token lacks it. A name the person never
+  approved for the grant is still `invalid_scope`. The token's permissions come from the narrowed grant alone, never from those
+  stored scopes. The threat model gains a line for agent
   grants next to the residual risk that accepts the return for API keys (keys are unchanged). Guard tests: with `notes:write`
   removed from the manifest, a refresh stores the narrowed grant; with it restored, the next refresh's token and the stored grant
-  still lack it; a demotion and promotion of the person end the same way; a new approval gives it back. Why: an agent acts while
+  still lack it; a demotion and promotion of the person end the same way; a refresh that asks for the whole approved set
+  answers 200 with a token that lacks the lost name; a new approval gives it back. Why: an agent acts while
   the person is away, and a new approval costs the person one click.
 - **A12. Safety rule 1 also counts the names a role stores while they are out of the manifest (owner decision 2026-12-12, pen-test
   audit N4, question Q3; it narrows spec 0005's rule 1 check and spec 0021's Decision 14 return of `keys:manage`).** Now: the
