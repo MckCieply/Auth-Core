@@ -5,7 +5,7 @@
 #
 # The base images are the server's (src/Auth.Server/Dockerfile), pinned by the same digests: update them together.
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:e70cdb7f80b0348f5cb85f19a8f670fca061f033d57eed12fa003d58b0e06317 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS build
 WORKDIR /src
 
 COPY global.json Directory.Build.props Directory.Packages.props ./
@@ -15,7 +15,7 @@ RUN dotnet restore tests/Auth.FakeOidc/Auth.FakeOidc.csproj
 COPY tests/Auth.FakeOidc/ tests/Auth.FakeOidc/
 RUN dotnet publish tests/Auth.FakeOidc/Auth.FakeOidc.csproj -c Release -o /app --no-restore
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled@sha256:48e51f2f6798897be7ac4e775c049ed8fe60d3190f637e1f9c9dc7513efa659c AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled@sha256:2721816bf06e13da5a162a9e3ee759ae475697f75730e25cca647976034896e0 AS runtime
 WORKDIR /app
 COPY --from=build /app .
 
