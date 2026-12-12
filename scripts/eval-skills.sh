@@ -119,6 +119,7 @@ run="$(norm "$(dirname "$PWD")")"
 inside() { local value; [ -n "$1" ] || { echo no; return; }; value="$(norm "$1")"; case "$value" in "$run"/*) echo yes ;; *) echo no ;; esac; }
 { echo "HOME $(inside "${HOME:-}")"; echo "USERPROFILE $(inside "${USERPROFILE:-}")"; echo "CLAUDE_CONFIG_DIR $(inside "${CLAUDE_CONFIG_DIR:-}")"; } > "$LOG/call-$n.inside"
 { [ -z "${ANTHROPIC_API_KEY:-}" ] || echo ANTHROPIC_API_KEY; [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] || echo CLAUDE_CODE_OAUTH_TOKEN; } > "$LOG/call-$n.login"
+printf 'CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=%s\n' "${CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR-unset}" > "$LOG/call-$n.envvalue"
 printf '%s%s' "${ANTHROPIC_API_KEY:-}" "${CLAUDE_CODE_OAUTH_TOKEN:-}" > "$LOG/call-$n.value"
 step="$(sed -n "${n}p" "$PLAN")"
 [ -n "$step" ] || step="$(tail -n 1 "$PLAN")"
@@ -170,7 +171,7 @@ ENV
   chmod +x "$ST/bin/env"
   LOGIN_ASSIGN=(ANTHROPIC_API_KEY=eval-self-test-key)
   local name n d2 d3 tools item expected
-  local allowed="PATH HOME USERPROFILE CLAUDE_CONFIG_DIR TMPDIR TEMP TMP LANG NPM_CONFIG_CACHE SYSTEMROOT WINDIR COMSPEC PATHEXT CLAUDE_CODE_GIT_BASH_PATH DOCKER_HOST DOCKER_CONTEXT ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN PWD OLDPWD SHLVL _ TERM MSYSTEM"
+  local allowed="PATH HOME USERPROFILE CLAUDE_CONFIG_DIR TMPDIR TEMP TMP LANG NPM_CONFIG_CACHE SYSTEMROOT WINDIR COMSPEC PATHEXT CLAUDE_CODE_GIT_BASH_PATH DOCKER_HOST DOCKER_CONTEXT ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN PWD OLDPWD SHLVL _ TERM MSYSTEM CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR"
 
   # Case 1: each CI variable of scripts/lib/isolation.sh: exit 2, the refusal line first, no call.
   make_stub "cost 0.00"
@@ -224,6 +225,7 @@ ENV
     while read -r item; do
       case " $allowed " in *" $(printf '%s' "$item" | tr '[:lower:]' '[:upper:]') "*) ;; *) st_fail "case 6" "call $n: the variable $item arrived" ;; esac
     done < "$ST/log/call-$n.env"
+    [ "$(grep -x 'CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=.*' "$ST/log/call-$n.envvalue" 2> /dev/null)" = CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=1 ] || st_fail "case 6" "call $n: CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=1 did not arrive"
     [ "$(arg_after "$ST/log/call-$n.args" --setting-sources)" = project ] || st_fail "case 6" "call $n: no --setting-sources project"
     [ "$(arg_after "$ST/log/call-$n.args" --permission-mode)" = dontAsk ] || st_fail "case 6" "call $n: no --permission-mode dontAsk"
     [ "$(arg_after "$ST/log/call-$n.args" --max-budget-usd)" = 3 ] || st_fail "case 6" "call $n: no --max-budget-usd 3"
@@ -577,7 +579,9 @@ call_claude() {
   local run="$1" stream="$2" ceiling="$3" prompt="$4" limit="${5:-$RUN_LIMIT}" rc=0 last subtype cost
   local model_args=()
   if [ -n "$MODEL" ]; then model_args=(--model "$MODEL"); fi
-  (cd "$run/project" && run_isolated "$run" yes timeout -k 10 "$limit" claude -p "$prompt" --setting-sources project \
+  # A Bash `cd` out of the project (an allowed read-only one) would move the folder that Write(./**) and Edit(./**) follow, and the run
+  # could not write its files any more (the 2026-12-12 run, sign-in 3). Claude Code goes back to the project after every command with this.
+  (cd "$run/project" && EXTRA_VARS=(CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=1) && run_isolated "$run" yes timeout -k 10 "$limit" claude -p "$prompt" --setting-sources project \
     --permission-mode dontAsk --allowedTools "$ALLOWED" --output-format stream-json --verbose --max-budget-usd "$ceiling" \
     --no-session-persistence ${model_args[@]+"${model_args[@]}"}) > "$stream" 2> "${stream%.jsonl}.err" || rc=$?
   last="$(tail -n 1 "$stream" | tr -d '\r')"
