@@ -22,7 +22,9 @@
 # Bash(python -m pytest -q) let the agent run any code it writes, so the file-tool scope does not bound what a run can do.
 # The time limit kills the run's whole process group (timeout does that), grandchildren included.
 #
-# The money: a run starts only when the total so far, its own ceiling and the largest overshoot seen so far stay within
+# The money: the default ceiling is 4.50 USD per run for sign-in and 3.00 USD for every other task (spec 0014, E2); the planned total
+# is each task's runs times its own ceiling, plus the 0.50 probe. --budget-usd <amount>, given by hand, is an explicit override: it
+# sets one ceiling for every task, sign-in included. A run starts only when the total so far, its own ceiling and the largest overshoot seen so far stay within
 # --max-total-usd. Claude Code checks --max-budget-usd between turns, so one run can end above its ceiling: the script prints
 # OVERSHOOT for it and counts its real cost. The cap therefore holds to the planned ceiling plus at most one run's overshoot (P3-3).
 # Every exit after the setup starts prints "total: <x> USD", 0.00 included.
@@ -406,6 +408,31 @@ ENV
   [ "$(pass_line)" = "PASS the skills eval (2 runs with harness violations, see <task>-<i>.check.log)" ] || st_fail "case 25" "a pass with violations ends in: $(pass_line)"
   VIOLATIONS=0
 
+  # Case 26 (E2): sign-in's default ceiling is 4.50: a 4.00 run passes it (and the run gets --max-budget-usd 4.50), the same cost on another
+  # task is over its 3.00 ceiling; the planned total uses each task's own ceiling.
+  make_stub "cost 0.00" "cost 4.00"
+  run_child bash "$SELF" 0.7.0 --task sign-in --runs 1
+  grep -qF "over the ceiling" "$ST/out" && st_fail "case 26" "sign-in 4.00 USD was over its default ceiling"
+  [ "$(arg_after "$ST/log/call-2.args" --max-budget-usd)" = 4.50 ] || st_fail "case 26" "sign-in: no --max-budget-usd 4.50"
+  grep -qF "planned at most 5.00 USD" "$ST/out" || st_fail "case 26" "the plan is not 4.50 + 0.50: $(grep 'planned' "$ST/out")"
+  make_stub "cost 0.00" "cost 4.00"
+  run_child bash "$SELF" 0.7.0 --task quiz --runs 1
+  grep -qF "quiz run 1: FAIL over the ceiling, 4.00 USD" "$ST/out" || st_fail "case 26" "quiz 4.00 USD was not over 3.00: $(grep 'run 1:' "$ST/out")"
+  [ "$(arg_after "$ST/log/call-2.args" --max-budget-usd)" = 3.00 ] || st_fail "case 26" "quiz: no --max-budget-usd 3.00"
+  make_stub "cost 0.00"
+  run_child bash "$SELF" 0.7.0 --task sign-in --task quiz --runs 2 --yes
+  grep -qF "planned at most 15.50 USD" "$ST/out" || st_fail "case 26" "the plan is not 2*4.50 + 2*3.00 + 0.50: $(grep 'planned' "$ST/out")"
+
+  # Case 27 (E2): an explicit --budget-usd overrides the defaults for every task, sign-in included.
+  make_stub "cost 0.00" "cost 4.00"
+  run_child bash "$SELF" 0.7.0 --task sign-in --runs 1 --budget-usd 3.50
+  grep -qF "sign-in run 1: FAIL over the ceiling, 4.00 USD" "$ST/out" || st_fail "case 27" "sign-in kept its 4.50 under --budget-usd 3.50: $(grep 'run 1:' "$ST/out")"
+  [ "$(arg_after "$ST/log/call-2.args" --max-budget-usd)" = 3.50 ] || st_fail "case 27" "sign-in: no --max-budget-usd 3.50"
+  grep -qF "planned at most 4.00 USD" "$ST/out" || st_fail "case 27" "the plan is not 3.50 + 0.50: $(grep 'planned' "$ST/out")"
+  make_stub "cost 0.00" "cost 4.00"
+  run_child bash "$SELF" 0.7.0 --task quiz --runs 1 --budget-usd 5
+  grep -qF "over the ceiling" "$ST/out" && st_fail "case 27" "quiz 4.00 USD was over an explicit 5 ceiling"
+
   echo "PASS the eval script self-test"
 }
 
@@ -423,19 +450,23 @@ shift
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "eval-skills: the version is three numbers, like 0.7.0" >&2; exit 2; }
 TASKS=()
 RUNS_OVERRIDE=""
-BUDGET="3.00"
+BUDGET_OVERRIDE=""
 MAX_TOTAL="60.00"
 MODEL=""
 WITH_DEV_STACK=0
 KEEP_IMAGE=0
 YES=0
 LOGIN_CHOICE=""
+# task_ceiling <task>: the per-run ceiling in USD: --budget-usd when given, else 4.50 for sign-in and 3.00 for the others.
+task_ceiling() {
+  if [ -n "$BUDGET_OVERRIDE" ]; then printf '%s' "$BUDGET_OVERRIDE"; elif [ "$1" = sign-in ]; then printf '4.50'; else printf '3.00'; fi
+}
 amount() { [[ "$1" =~ ^[0-9]+(\.[0-9]{1,2})?$ ]] || { echo "eval-skills: $2 is an amount in USD, like 3.00" >&2; exit 2; }; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --task) TASKS+=("${2:?--task needs a name}"); shift 2 ;;
     --runs) RUNS_OVERRIDE="${2:-}"; [[ "$RUNS_OVERRIDE" =~ ^[1-9][0-9]*$ ]] || { echo "eval-skills: --runs is a number above 0" >&2; exit 2; }; shift 2 ;;
-    --budget-usd) amount "${2:-}" --budget-usd; BUDGET="$2"; above "$BUDGET" 0 || { echo "eval-skills: --budget-usd is an amount above 0 (0 would make Claude Code refuse every run)" >&2; exit 2; }; shift 2 ;;
+    --budget-usd) amount "${2:-}" --budget-usd; BUDGET_OVERRIDE="$2"; above "$BUDGET_OVERRIDE" 0 || { echo "eval-skills: --budget-usd is an amount above 0 (0 would make Claude Code refuse every run)" >&2; exit 2; }; shift 2 ;;
     --max-total-usd) amount "${2:-}" --max-total-usd; MAX_TOTAL="$2"; shift 2 ;;
     --model) MODEL="${2:?--model needs a name}"; shift 2 ;;
     --with-dev-stack) WITH_DEV_STACK=1; shift ;;
@@ -473,8 +504,13 @@ for task in "${TASKS[@]}"; do
   [[ "${TASK_RUNS[$task]}" =~ ^[1-9][0-9]*$ ]] || { echo "eval-skills: the runs of task $task in tests/skills-eval/tasks.tsv is '${TASK_RUNS[$task]}', a number above 0 is needed" >&2; exit 2; }
   TOTAL_RUNS=$((TOTAL_RUNS + ${RUNS_OVERRIDE:-${TASK_RUNS[$task]}}))
 done
-PLANNED="$(add "$(times "$TOTAL_RUNS" "$BUDGET")" "$PROBE_CEILING")"
-echo "eval-skills: Claude Code $CLAUDE_VERSION, model ${MODEL:-the default of Claude Code}, $TOTAL_RUNS runs (${TASKS[*]}), $(money "$BUDGET") USD per run, planned at most $(money "$PLANNED") USD, ceiling $(money "$MAX_TOTAL") USD"
+PLANNED="$PROBE_CEILING"
+CEILING_NOTE=""
+for task in "${TASKS[@]}"; do
+  PLANNED="$(add "$PLANNED" "$(times "${RUNS_OVERRIDE:-${TASK_RUNS[$task]}}" "$(task_ceiling "$task")")")"
+  CEILING_NOTE="$CEILING_NOTE, $task $(money "$(task_ceiling "$task")")"
+done
+echo "eval-skills: Claude Code $CLAUDE_VERSION, model ${MODEL:-the default of Claude Code}, $TOTAL_RUNS runs (${TASKS[*]}), ceilings per run in USD: ${CEILING_NOTE#, }, planned at most $(money "$PLANNED") USD, ceiling $(money "$MAX_TOTAL") USD"
 if above "$PLANNED" "$YES_ABOVE" && [ "$YES" = 0 ]; then
   echo "eval-skills: the planned total is over $YES_ABOVE USD; it needs --yes" >&2
   exit 2
@@ -702,8 +738,8 @@ run_task() {
       return 0
     fi
   fi
-  call_claude "$run" "$stream" "$BUDGET" "$PREFACE ${TASK_PROMPT[$task]}"
-  note_cost "$task run $i" "$BUDGET"
+  call_claude "$run" "$stream" "$(task_ceiling "$task")" "$PREFACE ${TASK_PROMPT[$task]}"
+  note_cost "$task run $i" "$(task_ceiling "$task")"
   reason="$CALL_REASON"
   if [ -z "$reason" ]; then
     if [ "$SELF_TEST_MODE" = 1 ]; then
@@ -731,7 +767,7 @@ run_task() {
 for task in "${TASKS[@]}"; do
   runs="${RUNS_OVERRIDE:-${TASK_RUNS[$task]}}"
   for i in $(seq 1 "$runs"); do
-    if [ "$STOPPED" = 1 ] || ! can_start "$BUDGET"; then STOPPED=1; NOT_STARTED=$((NOT_STARTED + 1)); continue; fi
+    if [ "$STOPPED" = 1 ] || ! can_start "$(task_ceiling "$task")"; then STOPPED=1; NOT_STARTED=$((NOT_STARTED + 1)); continue; fi
     run_task "$task" "$i"
   done
 done
