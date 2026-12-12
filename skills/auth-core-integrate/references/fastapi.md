@@ -78,7 +78,7 @@ product builds `auth` at import (`auth = AuthCore(...)` at the top of `main.py`)
 is an app factory that takes the `auth` as an optional argument, as the sample's `create_app(settings, auth=...)` does
 (https://github.com/MckCieply/Auth-Core/blob/v0.7.0/samples/notes-api/src/notes_api/app.py). That restructures the developer's
 code: the routes and `auth.install(app)` move inside the factory. **Ask the developer before you do it**, and say why: without
-it the guard tests cannot sign their own tokens. If they say no, say that you wrote no guard test and why.
+it the guard tests cannot sign their own tokens. If they say no, say that you wrote no guard test and why. Default when no one answers: make the factory, and say why in the final message.
 
 ```python
 def create_app(settings, *, auth: AuthCore | None = None) -> FastAPI:

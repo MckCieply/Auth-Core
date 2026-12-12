@@ -3,7 +3,7 @@
 The development stack of an Auth-Core clone runs Auth-Core, a notes sample and a mail catcher on this machine:
 https://mckcieply.github.io/Auth-Core/developers/dev-stack.md
 
-1. Ask before you start containers. Then, in a folder outside the product:
+1. Ask before you start containers. Default when no one answers: no; the smoke test stays skipped, and the final message says how to run it. Then, in a folder outside the product:
    `git clone --branch v<server version> https://github.com/MckCieply/Auth-Core.git` and, in the clone,
    `bash scripts/dev-stack.sh up`. Never change tracked files of the clone (`up` itself writes its git-ignored `.env` and
    `.secrets/` there).
