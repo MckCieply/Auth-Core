@@ -42,7 +42,9 @@ This skill connects the product's backend and frontend to Auth-Core, from the gu
 1. **Read the manifest** (the paths in `manifests` of `.auth-core/kit.json`, else `auth.yaml`). Note: self-service sign-up
    (company or private), `org_creation`, `providers`, `api_keys`, `mcp`. Without a manifest, run `auth-core-setup` first.
 2. **Find the stack.** FastAPI: `fastapi` in `pyproject.toml` or a `requirements*.txt`. Angular: an `angular.json`. Anything
-   else: read [other stacks](references/other-stacks.md) and say its first sentence before you change a file.
+   else: read [other stacks](references/other-stacks.md) and, before you change a file, say: "This is an untested path:
+   Auth-Core has no sample for <stack>, so I am working from the API description and the FastAPI and Angular samples. Review what
+   I write and test it before you rely on it." (with the stack's name for `<stack>`).
 3. **Backend**, for FastAPI: follow [FastAPI](references/fastapi.md). With an Angular frontend, do the copy of step 4 before
    you write the backend's tests: a failing test setup can use up the session.
 4. **Frontend**, for Angular: follow [Angular](references/angular.md).
@@ -52,6 +54,8 @@ This skill connects the product's backend and frontend to Auth-Core, from the gu
    routes are program routes; no other route takes a key. When you add `allow_keys=True` to a route, say in your final
    message, copied exactly:
    "A key's permissions are chosen when the key is made, and a key never holds a built-in permission."
+   Write the keys screen whenever the manifest turns keys on, even when no route takes a key yet: a company's admin makes keys
+   there.
 7. **AI agents**, only when the manifest says `mcp: enabled: true`: follow [AI agents (MCP)](references/mcp.md). Ask which
    tools the MCP server offers and which permission each needs; the product's `/api` routes keep refusing agent tokens.
 8. **Errors**: follow [errors and documentation](references/errors-and-docs.md). When you meet an Auth-Core error while you
