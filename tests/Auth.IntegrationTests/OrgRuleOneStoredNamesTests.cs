@@ -1,6 +1,8 @@
 using System.Net;
 using Auth.IntegrationTests.Infrastructure;
 using Auth.Server.Tenancy;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Auth.IntegrationTests;
 
@@ -24,6 +26,44 @@ public sealed class OrgRuleOneStoredNamesTests(PostgresFixture postgres, KeyMate
         var carrier = await AddRoleAsync(company, "carrier", "reports:read", Dormant);
         var token = (await SessionApi.LoginAsync(Client, "mgr@acme.test", UserPassword)).AccessToken;
         return (company, token, worker, starter, carrier);
+    }
+
+    [Fact]
+    public void With_keys_off_keys_manage_is_outside_the_catalog_so_these_tests_exercise_the_dormant_path()
+    {
+        Assert.DoesNotContain(Dormant, Holder.Current.Catalog.Permissions);
+        Assert.False(Holder.Current.Catalog.Accepts(Dormant));
+    }
+
+    [Fact]
+    public async Task Deleting_a_company_is_refused_while_a_members_role_stores_a_dormant_name_the_deleter_does_not_store()   // rule 1 over every member
+    {
+        var company = await CreateCompanyAsync("Acme");
+        await AddRoleAsync(company, "closer", "org:delete", "reports:read");
+        var closer = await AddMemberAsync(company, "closer@acme.test", "closer");
+        await AddRoleAsync(company, "carrier", "reports:read", Dormant);
+        await AddMemberAsync(company, "worker@acme.test", "carrier");
+
+        var closerActor = Actor.Of(await TenantOfAsync(closer));
+        var refused = await InScopeAsync(sp => sp.GetRequiredService<CompanyDeletionService>()
+            .DeleteAsync(closerActor, company, "Acme", TestContext.Current.CancellationToken));
+
+        Assert.Equal("permission_not_held", refused.Error);
+        Assert.Equal(1, await InDbAsync(db => db.Companies.CountAsync(c => c.Id == company, TestContext.Current.CancellationToken)));
+
+        var boss = await AddMemberAsync(company, "boss@acme.test", "admin");
+        var bossActor = Actor.Of(await TenantOfAsync(boss));
+        var done = await InScopeAsync(sp => sp.GetRequiredService<CompanyDeletionService>()
+            .DeleteAsync(bossActor, company, "Acme", TestContext.Current.CancellationToken));
+
+        Assert.True(done.Succeeded, done.Error);
+        Assert.Equal(0, await InDbAsync(db => db.Companies.CountAsync(c => c.Id == company, TestContext.Current.CancellationToken)));
+    }
+
+    private async Task<T> InScopeAsync<T>(Func<IServiceProvider, Task<T>> work)
+    {
+        using var scope = Factory.Services.CreateScope();
+        return await work(scope.ServiceProvider);
     }
 
     private Task<HttpResponseMessage> ChangeRoleAsync(string token, Guid user, Guid role) =>
