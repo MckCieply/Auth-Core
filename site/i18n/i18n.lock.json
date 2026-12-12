@@ -1112,10 +1112,10 @@
       },
       "pl": {
         "by": "machine",
-        "date": "2026-12-07",
+        "date": "2026-12-12",
         "from": "fc799da2088d4e67e8481653d88c9601a83fcba3855e41d212de938c8a3574ae",
         "fromBlob": "f34d6e7188de5a63f0a24e3f7134d1fee279740f",
-        "reviewed": "agent",
+        "reviewed": "owner",
         "target": "7073f97d5290016cadbd9071300db0f3537e7d21acae820199b9c7c510ecbf0e",
         "targetBlob": "ddbd82fe333e5e79d76784c5c7806de6417d18eb"
       },

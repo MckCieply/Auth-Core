@@ -49,7 +49,12 @@ token for one MCP server and one company ([spec 0023](docs/superpowers/specs/002
 - The approval API (`/auth/oauth/requests/{handle}`, `approve`, `deny`) and the agent lists (`/auth/account/agents`, `/auth/org/agents`)
   with disconnect.
 - The operator commands `add-client`, `list-clients`, `block-client` and `unblock-client`; six audit kinds (`agent_client.*`,
-  `agent.consent_granted`, `agent.consent_denied`, `agent.grant_revoked`).
+  `agent.consent_granted`, `agent.consent_denied`, `agent.grant_revoked`). `block-client --host <host>` covers the host and every
+  subdomain of it, and refuses a host of one label (`single_label_host`). `unblock-client --host` says when a parent entry still
+  covers the host.
+- An agent's grant never widens without the person. When a token drops a permission, because the manifest left it out or the person no
+  longer holds it, the grant loses it for good: a manifest that restores it or a promotion of the person does not bring it back, and a
+  new approval by the person does. A refresh that still names a lost permission gets a token without it, with no error.
 - Python package 0.3.0 (`python-v0.3.0`): `current_agent`, `caller(allow_keys=..., allow_agents=...)`,
   `require_permission(..., allow_agents=True)`, `protected_resource_metadata` and `bearer_challenge`.
 - The notes sample: `/mcp` with `list_notes` and `create_note`, the consent screen `/connect-agent` and the agents screen;
@@ -63,7 +68,9 @@ token for one MCP server and one company ([spec 0023](docs/superpowers/specs/002
 - The OpenAPI document's error schemas have the `docs_url` property.
 - The Angular guide and the README say four files to copy: `account-api.ts` goes with the three files of `auth/`, because the
   service imports it.
-- With `mcp.enabled` off (the default) the service answers as before, byte for byte; the OpenAPI document does not change.
+- With `mcp.enabled` off (the default) the service answers as before, byte for byte, and serves the same OpenAPI document. The committed
+  document `docs/api/openapi.json` and the site's copy of 0.7.0 list the agent endpoints; each says it exists only when the manifest
+  turns AI agents on (`mcp.enabled`).
 - The kit's skills, after the second eval: with no one to ask, the setup skill takes the answer that turns a feature off (AI agents: no)
   and says so in its final message; the integration skill runs the product's tests before it ends, names the backend's stack, and tells
   tests to import the conftest as `from conftest import ...`, never `from tests.conftest import ...`.
@@ -75,6 +82,13 @@ token for one MCP server and one company ([spec 0023](docs/superpowers/specs/002
 
 ### Fixed
 
+- The image and the packages move to .NET 10.0.16, which fixes CVE-2026-128145 and CVE-2026-133289 (high) and CVE-2026-136581
+  (medium). The pinned `System.Security.Cryptography.Pkcs` and `System.Security.Cryptography.Xml` move with them, and
+  `Microsoft.Bcl.Cryptography` is pinned at 10.0.16.
+- A manager could give a role, or invite with one, that stores a permission the manifest leaves out (or `keys:manage` while API keys
+  are off). The member then held that permission once the operator restored it. Now each such stored name must also be stored in the
+  manager's own role, or the manager's role must hold `*`; otherwise the answer is `403 permission_not_held`. The rule covers giving
+  and changing roles, invitations, removing members, and creating, editing or deleting roles. The operator is not bound by it.
 - `validate-manifest` now prints an `mcp` line (`mcp: off`, or `mcp: on` with the state of `self_registration` and `dynamic_registration`) and, when agents are on, a note that `Auth:Mcp:Resources` and the consent address must be set. Before, the summary said nothing about agents.
 - A development seed password that breaks a password rule now stops the start with one clear message that names the setting and the rule, and no account is created. Before, the start failed with a bare Identity error code, after an earlier account may already have been made.
 - With `self_registration: false` in the manifest, an agent client that had registered itself earlier (by `POST /auth/oauth/register` or a
