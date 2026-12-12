@@ -33,8 +33,10 @@ token for one MCP server and one company ([spec 0023](docs/superpowers/specs/002
   part "With a coding agent" describes them.
 - Two hooks the setup skill installs into a product: a secret guard that refuses a secret value in a file git would publish, and a
   manifest check that runs `validate-manifest` from the Auth-Core image with no network. They are configured for four tools, Claude
-  Code, Codex, Copilot and Cursor, from their documentation, and none is verified against the real tool yet. The hook scripts are
-  tested with hand-written payloads for each tool's edit tools; recorded payloads come with a later check. They need Node 20.
+  Code, Codex, Copilot and Cursor. Claude Code is verified: the hook scripts are tested with its recorded payloads, and
+  `scripts/test-claude-hooks.sh` drives a real Claude Code (2.1.259) through both forms of its configuration. Codex, Copilot and
+  Cursor are configured from their documentation and tested with hand-written payloads, not verified against the real tool yet.
+  They need Node 20.
 - The kit's skills, after the first eval: the installer is never replaced by hand-written files, a re-run asks before it touches
   `.gitignore` or `CLAUDE.md`, the warning about existing companies and the sentence on when a key's permissions are chosen are
   repeated in the final message, and the FastAPI guide says how a test swaps the key cache.
