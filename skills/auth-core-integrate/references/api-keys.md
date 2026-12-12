@@ -33,6 +33,9 @@ auth = AuthCore(
 
 ## Frontend: the keys screen
 
+Write this screen whenever the manifest turns keys on, even when no route takes a key yet, because a company's admin makes keys
+there.
+
 Show an "API keys" screen when `GET /auth/me` says `org_kind` `organization` and its `permissions` hold `keys:manage`. Model it
 on https://github.com/MckCieply/Auth-Core/blob/v0.7.0/samples/notes-web/src/app/pages/keys.ts and write the product's own
 screen (the sample's depends on its `texts.ts` and `confirm-dialog`):

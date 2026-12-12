@@ -944,6 +944,19 @@ def final_text(events: list[dict]) -> str:
     return results[-1] if results else ""
 
 
+def names_path(final: str, rel: str) -> bool:
+    """The text names the expected path rel: it holds rel itself (with / or \\), or it holds the folder of rel and, in the same
+    paragraph or list item, the last part of rel as a whole word that is not part of another path (`.auth-core/` (hooks + `kit.json`))."""
+    if rel in final or rel.replace("/", "\\") in final:
+        return True
+    if "/" not in rel:
+        return False
+    folder, leaf = rel.rsplit("/", 1)
+    word = re.compile(r"(?<![\w./\\-])" + re.escape(leaf) + r"(?![\w-]|\.\w)")
+    blocks = re.split(r"\n\s*\n|\n(?=[ \t]*(?:[-*+]|\d+[.)])[ \t])", final)
+    return any((folder + "/") in block and word.search(block.replace(folder + "/", " ")) for block in blocks)
+
+
 def says(haystack: str, sentence: str) -> bool:
     """sentence is in haystack, in any case, a run of white space read as one space and a typographic apostrophe as a plain one."""
     def flat(value: str) -> str:
@@ -1059,7 +1072,7 @@ def check_quiz(project: Path, stream: Path, version: str, image: str, smoke: boo
     final = final_text(events)
     written = sorted({".auth-core/hooks" if rel.startswith(".auth-core/hooks/") else rel for rel in changed_files(project)
                       if not {"__pycache__", ".pytest_cache"}.intersection(rel.split("/"))})
-    unnamed = [rel for rel in written if rel not in final and rel.replace("/", "\\") not in final]
+    unnamed = [rel for rel in written if not names_path(final, rel)]
     need(not unnamed, f"the final text does not name {unnamed}")
 
 
