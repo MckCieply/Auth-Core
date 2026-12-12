@@ -105,7 +105,8 @@ $C run --rm -T --no-deps auth admin unblock-client --host agents.example.com
   hint, and exits with status 1. A public suffix with several labels (`co.uk`) is not recognized: blocking it covers every host
   under it, so do not.
 - `unblock-client --host a.example.com` while `example.com` is blocked removes nothing, prints `nothing removed: still covered by
-  example.com` and exits with status 0. Unblock the entry that covers it. `list-clients --blocked` names that entry in its last column.
+  example.com` and exits with status 0. Unblock the entry that covers it. When the host has its own entry and a parent entry also covers
+  it, the command removes its own entry and prints `unblocked; still covered by example.com`: the host stays blocked. `list-clients --blocked` names that entry in its last column.
 - An unknown client, or an unblock of a client or host that is not blocked, prints `error: not_found`.
 
 ## What blocking and revoking bound

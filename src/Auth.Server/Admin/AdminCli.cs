@@ -262,9 +262,9 @@ public static class AdminCli
                     return await RefusedAsync(unblocked.Without, error);
                 }
 
-                if (unblocked.Value is { } covering)
+                if (unblocked.Value.Covering is { } covering)
                 {
-                    await output.WriteLineAsync($"nothing removed: still covered by {covering}");
+                    await output.WriteLineAsync(unblocked.Value.Removed ? $"unblocked; still covered by {covering}" : $"nothing removed: still covered by {covering}");
                     return Done;
                 }
 

@@ -182,6 +182,22 @@ public sealed class AgentClientCliTests(PostgresFixture postgres, KeyMaterialFix
     }
 
     [Fact]
+    public async Task Unblocking_a_subdomain_with_its_own_entry_says_when_a_parent_entry_still_covers_it()
+    {
+        await RunCliAsync("block-client", "--host", "example.com");
+        await RunCliAsync("block-client", "--host", "a.example.com");
+
+        var (code, output, _) = await RunCliAsync("unblock-client", "--host", "a.example.com");
+
+        Assert.Equal(AdminCli.Done, code);
+        Assert.Contains("unblocked; still covered by example.com", output, StringComparison.Ordinal);
+        Assert.Equal(["example.com"], await InDbAsync(db => db.AgentClientHostBlocks.AsNoTracking().Select(b => b.Host).ToListAsync(TestContext.Current.CancellationToken)));
+        Assert.Single(await AuditAsync("agent_client.unblocked"));
+        using var scope = Factory.Services.CreateScope();
+        Assert.True(await scope.ServiceProvider.GetRequiredService<Auth.Server.Agents.AgentClientStore>().IsHostBlockedAsync("a.example.com", TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task A_subdomain_block_is_not_a_parent_block()
     {
         await RunCliAsync("block-client", "--host", "a.example.com");
