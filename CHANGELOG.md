@@ -64,6 +64,8 @@ An AI-agent kit for products built on Auth-Core, and the server command `validat
 - The kit's skills, after the second eval: with no one to ask, the setup skill takes the answer that turns a feature off (AI agents: no)
   and says so in its final message; the integration skill runs the product's tests before it ends, names the backend's stack, and tells
   tests to import the conftest as `from conftest import ...`, never `from tests.conftest import ...`.
+- The kit's skills, after the third eval: the integration skill writes the keys screen whenever the manifest turns keys on, even when no
+  route takes a key yet, and carries the sentence "This is an untested path: ..." in its own step for a stack with no sample.
 
 ### Fixed
 
