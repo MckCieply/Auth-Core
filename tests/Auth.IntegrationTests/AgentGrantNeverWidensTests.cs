@@ -101,4 +101,35 @@ public sealed class AgentGrantNeverWidensTests(PostgresFixture postgres, KeyMate
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Empty(await StoredAsync(tokens.GrantId));
     }
+
+    [Fact]
+    public async Task A_refresh_that_resends_the_approved_scope_after_narrowing_gets_a_token_without_the_lost_name()
+    {
+        var (company, _, session) = await PersonAsync("member@acme.test", "reports:read", "reports:approve");
+        var coded = await CodeAsync(session, company, null, "reports:read", "reports:approve");
+        var tokens = await TokensAsync(coded);
+        UseManifest(Narrow);
+        using var first = await RefreshAsync(tokens.RefreshToken, coded.Started.ClientId);
+        var (_, refresh) = await AnswerAsync(first);
+
+        using var again = await RefreshAsync(refresh, coded.Started.ClientId, scope: "reports:read reports:approve");
+
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        var body = await again.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        Assert.Equal("reports:read", body.GetProperty("scope").GetString());
+        Assert.Equal(["reports:read"], AccessTokens.Array(body.GetProperty("access_token").GetString()!, "permissions"));
+        Assert.Equal(["reports:read"], await StoredAsync(tokens.GrantId));
+    }
+
+    [Fact]
+    public async Task A_refresh_naming_a_permission_never_approved_is_invalid_scope()
+    {
+        var (company, _, session) = await PersonAsync("member@acme.test", "reports:read", "reports:approve");
+        var coded = await CodeAsync(session, company, null, "reports:read");
+        var tokens = await TokensAsync(coded);
+
+        using var response = await RefreshAsync(tokens.RefreshToken, coded.Started.ClientId, scope: "reports:read reports:approve");
+
+        Assert.Equal("invalid_scope", AgentFlows.ErrorOf(response));
+    }
 }

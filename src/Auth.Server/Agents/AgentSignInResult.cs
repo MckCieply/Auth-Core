@@ -41,7 +41,13 @@ public sealed class AgentSignInResult(ClaimsPrincipal tokenPrincipal, Guid grant
                 return;
             }
 
-            if (narrowedTo is not null && narrowedTo.Except(verdict.Grant!.Permissions, StringComparer.Ordinal).Any())
+            // The set the person approved: the authorization's scopes. A row from before A11 has none; it falls back to the grant's
+            // current set, which then is the best that is known.
+            var authorizationId = tokenPrincipal.GetAuthorizationId()!;
+            var authorizationRow = await services.GetRequiredService<IOpenIddictAuthorizationManager>().FindByIdAsync(authorizationId, cancellationToken);
+            var approved = authorizationRow is null ? System.Collections.Immutable.ImmutableArray<string>.Empty : await services.GetRequiredService<IOpenIddictAuthorizationManager>().GetScopesAsync(authorizationRow, cancellationToken);
+            IReadOnlyList<string> approvedSet = approved.Length == 0 ? verdict.Grant!.Permissions : [.. approved];
+            if (narrowedTo is not null && narrowedTo.Except(approvedSet, StringComparer.Ordinal).Any())
             {
                 // Beyond what the person consented to: nothing is written, the transaction rolls back.
                 await AgentTokenEndpoint.Refuse(OpenIddictConstants.Errors.InvalidScope, "A refresh can only narrow the grant's scope.").ExecuteAsync(httpContext);
@@ -64,7 +70,7 @@ public sealed class AgentSignInResult(ClaimsPrincipal tokenPrincipal, Guid grant
             var permissions = narrowedTo is null ? verdict.Permissions : [.. verdict.Permissions.Intersect(narrowedTo, StringComparer.Ordinal)];
             var principal = AgentPrincipal.Create(new AgentPrincipalValues(
                 grant.UserId, grant.CompanyId, verdict.Tenant!.Kind, permissions, verdict.Client!.ClientId, grant.Id, grant.Resource,
-                grant.AuthorizationId, grant.Permissions));
+                grant.AuthorizationId, approvedSet));
             var remaining = grant.ExpiresAt - now;
             principal.SetRefreshTokenLifetime(remaining < AgentGrantDefaults.RefreshSlide ? remaining : AgentGrantDefaults.RefreshSlide);
 
