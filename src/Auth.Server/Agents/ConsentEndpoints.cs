@@ -22,6 +22,8 @@ namespace Auth.Server.Agents;
 /// </summary>
 public static class ConsentEndpoints
 {
+    private const string Feature = " Exists only when the manifest turns AI agents on (mcp.enabled).";
+
     public static IEndpointRouteBuilder MapConsentApi(this IEndpointRouteBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
@@ -30,7 +32,7 @@ public static class ConsentEndpoints
         requests.MapGet("{handle}", GetAsync)
             .WithDescription(
                 "The consent page's read of a pending authorization request (spec 0023): who asks, for which resource, and the companies the person "
-                + "may grant it for. Needs the person's token and the request's binding cookie.")
+                + "may grant it for. Needs the person's token and the request's binding cookie." + Feature)
             .Produces<ConsentRequestView>()
             .ProducesError(StatusCodes.Status403Forbidden, AgentErrors.RequestNotYours)
             .ProducesError(StatusCodes.Status404NotFound, TenancyErrors.NotFound)
@@ -39,7 +41,7 @@ public static class ConsentEndpoints
         requests.MapPost("{handle}/approve", ApproveAsync)
             .WithDescription(
                 "Approves the request for one company with the permissions the person picks, inside the confirmation window. The answer is the "
-                + "address the page sends the browser to.")
+                + "address the page sends the browser to." + Feature)
             .ReadsJson<ConsentApproval>()
             .Produces<ConsentRedirect>()
             .ProducesError(StatusCodes.Status400BadRequest, TenancyErrors.InvalidRequest, ApiKeyErrors.InvalidPermissions)
@@ -50,7 +52,7 @@ public static class ConsentEndpoints
             .ProducesError(StatusCodes.Status401Unauthorized, TenancyErrors.SessionRequired)
             .ProducesGuarded();
         requests.MapPost("{handle}/deny", DenyAsync)
-            .WithDescription("Denies the request. The answer is the address the page sends the browser to, with access_denied for the agent.")
+            .WithDescription("Denies the request. The answer is the address the page sends the browser to, with access_denied for the agent." + Feature)
             .Produces<ConsentRedirect>()
             .ProducesError(StatusCodes.Status403Forbidden, AgentErrors.RequestNotYours)
             .ProducesError(StatusCodes.Status404NotFound, TenancyErrors.NotFound)
