@@ -64,8 +64,27 @@ public sealed class AgentClientStore(AuthDbContext db, IOpenIddictApplicationMan
         // and an entry the operator typed with the dot blocks both. The list is the operator's own and short.
         var wanted = NormalizeHost(host);
         var blocked = await db.AgentClientHostBlocks.AsNoTracking().Select(b => b.Host).ToListAsync(cancellationToken);
-        return blocked.Any(entry => NormalizeHost(entry) == wanted);
+        return blocked.Any(entry => Covers(entry, wanted));
     }
+
+    /// <summary>
+    /// Spec 0023, A10: whether a host block entry covers a host. The entry covers itself and every name that ends in ".entry"; an IP address
+    /// (the entry or the host) is compared exactly and covers nothing else. Both sides are normalized here.
+    /// </summary>
+    public static bool Covers(string entry, string host)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(host);
+
+        var block = NormalizeHost(entry);
+        var wanted = NormalizeHost(host);
+        return wanted == block || (!IsAddress(block) && !IsAddress(wanted) && wanted.EndsWith("." + block, StringComparison.Ordinal));
+    }
+
+    private static bool IsAddress(string host) => System.Net.IPAddress.TryParse(host.Trim('[', ']'), out _);
+
+    /// <summary>A host of one label (<c>com</c>, <c>internal</c>) cannot be blocked: it would cover every name under it. An address has no labels to count.</summary>
+    public static bool IsSingleLabel(string normalizedHost) => !IsAddress(normalizedHost) && !normalizedHost.Contains('.', StringComparison.Ordinal);
 
     /// <summary>The one form of a host every comparison uses: lower case, one trailing dot removed (what <see cref="Uri.IdnHost"/> gives otherwise).</summary>
     public static string NormalizeHost(string host)
@@ -243,10 +262,11 @@ public sealed class AgentClientStore(AuthDbContext db, IOpenIddictApplicationMan
         ArgumentNullException.ThrowIfNull(host);
 
         // ILIKE with the host's own LIKE characters escaped (backslash is PostgreSQL's default escape): the match is a plain, case-blind substring.
-        // An IPv6 host sits in brackets in a URI.
+        // An IPv6 host sits in brackets in a URI. A name also covers its subdomains (A10), so its pattern has no "//" in front: "a.host" holds
+        // "host"; the exact decision is made after parsing, so "nothost" read here is dropped there. An address covers nothing else.
         var escaped = host.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal)
             .Replace("_", "\\_", StringComparison.Ordinal);
-        var pattern = host.Contains(':', StringComparison.Ordinal) ? "%//[" + escaped + "]%" : "%//" + escaped + "%";
+        var pattern = host.Contains(':', StringComparison.Ordinal) ? "%//[" + escaped + "]%" : IsAddress(host) ? "%//" + escaped + "%" : "%" + escaped + "%";
         var rows = await (from c in db.AgentClients.AsNoTracking()
                 join a in db.Set<OpenIddictEntityFrameworkCoreApplication>().AsNoTracking() on c.ApplicationId equals a.Id
                 where (a.ClientId != null && EF.Functions.ILike(a.ClientId, pattern))
@@ -256,7 +276,7 @@ public sealed class AgentClientStore(AuthDbContext db, IOpenIddictApplicationMan
             .ToListAsync(cancellationToken);
         return [.. rows
             .Where(r => CoveredHosts(r.Client, r.RedirectUris is null ? [] : JsonSerializer.Deserialize<string[]>(r.RedirectUris)!)
-                .Contains(host, StringComparer.Ordinal))
+                .Any(covered => Covers(host, covered)))
             .Select(r => r.Client.ApplicationId)
             .Order(StringComparer.Ordinal)];
     }

@@ -102,6 +102,99 @@ public sealed class AgentClientCliTests(PostgresFixture postgres, KeyMaterialFix
         Assert.Equal("host agent.example", fields[8]);   // not blocked by id: the host row refuses it
     }
 
+    [Fact]
+    public async Task A_host_block_covers_the_subdomains_and_leaves_other_names_alone()
+    {
+        var (company, _, session) = await PersonAsync();
+        var onSub = await RegisterAsync("https://a.example.com/callback", "web");
+        var onDeep = await RegisterAsync("https://b.a.example.com/callback", "web");
+        var onApex = await RegisterAsync("https://example.com/callback", "web");
+        var sibling = await RegisterAsync("https://example.org/callback", "web");
+        var lookalike = await RegisterAsync("https://notexample.com/callback", "web");
+        var sub = await TokensAsync(await CodeAsync(session, company, Query(onSub, "https://a.example.com/callback")));
+        var deep = await TokensAsync(await CodeAsync(session, company, Query(onDeep, "https://b.a.example.com/callback")));
+        var apex = await TokensAsync(await CodeAsync(session, company, Query(onApex, "https://example.com/callback")));
+        var org = await TokensAsync(await CodeAsync(session, company, Query(sibling, "https://example.org/callback")));
+        var like = await TokensAsync(await CodeAsync(session, company, Query(lookalike, "https://notexample.com/callback")));
+
+        var (code, output, _) = await RunCliAsync("block-client", "--host", "example.com");
+
+        Assert.Equal(AdminCli.Done, code);
+        Assert.Contains("blocked, 3 grants revoked", output, StringComparison.Ordinal);
+        Assert.False(await IsLiveAsync(sub.GrantId));
+        Assert.False(await IsLiveAsync(deep.GrantId));
+        Assert.False(await IsLiveAsync(apex.GrantId));
+        Assert.True(await IsLiveAsync(org.GrantId));
+        Assert.True(await IsLiveAsync(like.GrantId));
+        foreach (var redirect in new[] { "https://a.example.com/other", "https://b.a.example.com/other" })
+        {
+            var (response, _) = await AgentFlows.RegisterAsync(Agent, AgentFlows.RegistrationBody(redirects: [redirect], applicationType: "web"));
+            Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
+        }
+
+        var (okResponse, _) = await AgentFlows.RegisterAsync(Agent, AgentFlows.RegistrationBody(redirects: ["https://notexample.com/other"], applicationType: "web"));
+        Assert.Equal(System.Net.HttpStatusCode.Created, okResponse.StatusCode);
+        var (_, listed, _) = await RunCliAsync("list-clients", "--blocked");
+        Assert.Equal(3, listed.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
+    }
+
+    [Theory]
+    [InlineData("com")]
+    [InlineData("internal.")]
+    [InlineData("COM")]
+    public async Task A_host_with_one_label_cannot_be_blocked(string host)
+    {
+        var (code, _, error) = await RunCliAsync("block-client", "--host", host);
+
+        Assert.Equal(AdminCli.Refused, code);
+        Assert.Contains("error: single_label_host", error, StringComparison.Ordinal);
+        Assert.Empty(await InDbAsync(db => db.AgentClientHostBlocks.AsNoTracking().ToListAsync(TestContext.Current.CancellationToken)));
+    }
+
+    [Fact]
+    public async Task An_ip_address_block_covers_nothing_else()
+    {
+        await RunCliAsync("block-client", "--host", "192.0.2.7");
+        using var scope = Factory.Services.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<Auth.Server.Agents.AgentClientStore>();
+        var ct = TestContext.Current.CancellationToken;
+
+        Assert.True(await store.IsHostBlockedAsync("192.0.2.7", ct));
+        Assert.False(await store.IsHostBlockedAsync("10.192.0.2.7", ct));
+    }
+
+    [Fact]
+    public async Task Unblocking_a_subdomain_that_a_parent_entry_covers_removes_nothing_and_names_the_entry()
+    {
+        await RunCliAsync("block-client", "--host", "example.com");
+
+        var (code, output, _) = await RunCliAsync("unblock-client", "--host", "a.example.com");
+
+        Assert.Equal(AdminCli.Done, code);
+        Assert.Contains("still covered by example.com", output, StringComparison.Ordinal);
+        Assert.Equal(["example.com"], await InDbAsync(db => db.AgentClientHostBlocks.AsNoTracking().Select(b => b.Host).ToListAsync(TestContext.Current.CancellationToken)));
+        Assert.Empty(await AuditAsync("agent_client.unblocked"));
+
+        var (parentCode, _, _) = await RunCliAsync("unblock-client", "--host", "example.com");
+
+        Assert.Equal(AdminCli.Done, parentCode);
+        Assert.Empty(await InDbAsync(db => db.AgentClientHostBlocks.AsNoTracking().ToListAsync(TestContext.Current.CancellationToken)));
+    }
+
+    [Fact]
+    public async Task A_subdomain_block_is_not_a_parent_block()
+    {
+        await RunCliAsync("block-client", "--host", "a.example.com");
+        using var scope = Factory.Services.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<Auth.Server.Agents.AgentClientStore>();
+
+        Assert.False(await store.IsHostBlockedAsync("example.com", TestContext.Current.CancellationToken));
+        Assert.True(await store.IsHostBlockedAsync("B.A.example.com.", TestContext.Current.CancellationToken));
+        var (code, _, error) = await RunCliAsync("unblock-client", "--host", "example.com");
+        Assert.Equal(AdminCli.Refused, code);
+        Assert.Contains("error: not_found", error, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("localhost")]
     [InlineData("127.0.0.1")]

@@ -21,4 +21,7 @@ public static class AgentErrors
 
     /// <summary>The operator's block-client --host refuses a loopback host (spec 0023, Operator commands). Printed by the CLI only.</summary>
     public const string LoopbackHost = "loopback_host";
+
+    /// <summary>The operator's block-client --host refuses a host of one label, which would cover every name under it (A10). Printed by the CLI only.</summary>
+    public const string SingleLabelHost = "single_label_host";
 }
