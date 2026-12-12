@@ -89,7 +89,8 @@ public sealed class AgentGrantCheck(AuthDbContext db, MembershipReader membershi
             return GrantCheck.Failed();
         }
 
-        // 6. granted, intersected with what the person holds now and with the catalog's product permissions. An empty set still issues a token.
+        // 6. granted, intersected with what the person holds now and with the catalog's product permissions, and written back to the grant (A11).
+        // An empty set still issues a token.
         var tenant = await memberships.ReadInCompanyAsync(grant.UserId, grant.CompanyId, cancellationToken);
         if (tenant is null)
         {
@@ -98,6 +99,13 @@ public sealed class AgentGrantCheck(AuthDbContext db, MembershipReader membershi
 
         var product = AgentScopes.ProductPermissions(manifest.Current);
         var permissions = grant.Permissions.Where(p => tenant.Holds(p) && product.Contains(p, StringComparer.Ordinal)).ToArray();
+        if (permissions.Length != grant.Permissions.Length)
+        {
+            // Spec 0023 amendment A11: what this token drops is dropped from the grant, under its lock, in the caller's transaction.
+            // A permission lost here never comes back to this grant; only a new approval, which is a new grant, gives it again.
+            grant.Permissions = permissions;
+        }
+
         return new GrantCheck(grant, client, tenant, permissions, null);
     }
 
