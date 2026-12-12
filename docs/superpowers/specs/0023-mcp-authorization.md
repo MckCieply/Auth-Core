@@ -1479,7 +1479,7 @@ Lines the implementation needs the spec to say. The owner approved them on 2026-
   and one that is empty after the drop is absent; what remains can only narrow the token just issued (RFC 6749 section 6), never the
   grant, so a later refresh may ask for the whole grant again. Why: a client that sends its original scope again (RFC 6749 allows it)
   was refused with `invalid_grant` at every refresh and lost the agent's session; the old wording also said "grant" where the code and
-  `After_a_narrowed_refresh_the_full_grant_can_be_asked_for_again` mean the token. A name outside the grant's consented permissions
+  `After_a_narrowed_refresh_the_full_grant_can_be_asked_for_again` mean the token. A name outside the set the person approved (A11)
   is refused with `invalid_scope` (RFC 6749 sections 5.2 and 6), not OpenIddict's `invalid_grant`; a demotion only narrows the token and
   answers 200.
 - **A10. A host block covers the host's subdomains (owner decision 2026-12-12, pen-test audit WB-3, question Q1).** Now (operator
