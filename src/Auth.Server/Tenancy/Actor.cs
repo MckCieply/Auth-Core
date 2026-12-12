@@ -29,7 +29,8 @@ public sealed class Actor
     /// <summary>
     /// Safety rule 1: whether this actor may give, create or edit a role that holds <paramref name="stored"/>. Every
     /// permission the role ends up with must be one the actor holds, and a role with <c>*</c> needs an actor whose own
-    /// role holds <c>*</c>. Names that have left the catalog grant nothing and do not count.
+    /// role holds <c>*</c>. A name that has left the catalog grants nothing today but is still stored and holds again when the name
+    /// returns, so it counts too: the actor's own role must store it, or hold <c>*</c> (spec 0023 A12).
     /// </summary>
     public bool MayGrant(IEnumerable<string> stored, PermissionCatalog catalog)
     {
@@ -42,8 +43,12 @@ public sealed class Actor
         }
 
         var list = stored as IReadOnlyCollection<string> ?? [.. stored];
-        return list.Contains(PermissionCatalog.All, StringComparer.Ordinal)
-            ? Member.HoldsAll
-            : catalog.Expand(list).All(Member.Holds);
+        if (list.Contains(PermissionCatalog.All, StringComparer.Ordinal))
+        {
+            return Member.HoldsAll;
+        }
+
+        return catalog.Expand(list).All(Member.Holds)
+            && (Member.HoldsAll || list.Where(name => !catalog.Accepts(name)).All(name => Member.Stored.Contains(name, StringComparer.Ordinal)));
     }
 }

@@ -452,11 +452,11 @@ public sealed class OrgRoleTests(PostgresFixture postgres, KeyMaterialFixture ke
     [Fact]
     public async Task A_caller_edits_and_deletes_roles_that_hold_what_they_hold_or_less()   // criterion 15
     {
-        var (company, token) = await CompanyWithCallerAsync("roles:manage", "reports:read");
+        var (company, token) = await CompanyWithCallerAsync("roles:manage", "reports:read", "left:the-catalog");   // spec 0023 A12: a stored name that left the catalog counts, so the caller stores it too
         var equal = await AddRoleAsync(company, "equal", "roles:manage", "reports:read");
         var fewer = await AddRoleAsync(company, "fewer", "reports:read");
         var nothing = await AddRoleAsync(company, "nothing");
-        var gone = await AddRoleAsync(company, "gone", "reports:read", "left:the-catalog");   // what left the catalog grants nothing
+        var gone = await AddRoleAsync(company, "gone", "reports:read", "left:the-catalog");   // a name that left the catalog: the caller stores it too
 
         using (var edit = await ReplaceAsync(token, equal, "equal", "reports:read"))
         {
