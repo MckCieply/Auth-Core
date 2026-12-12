@@ -2051,7 +2051,7 @@ says the changed thing (the clear words as whole tokens, the smoke test's answer
   ignored build output out already) and scans a NUL-holding file that is not UTF-16 with its NULs removed, as the guard reads it.
   The spec's sentence "skipped as binary" is changed above.
 
-**Proposed 2026-12-10, awaiting the owner** (from the diagnosis of the 0.7.0 eval; the body above is not edited, and nothing here
+**Proposed 2026-12-10; E1, E2, E3 and E4 approved by the owner (E3 on 2026-12-10, the others on 2026-12-12); E5 deferred by the owner on 2026-12-12** (from the diagnosis of the 0.7.0 eval; the body above is not edited, and nothing here
 is in force until the owner approves it). Each entry gives what the spec says now, the change, the reason, and the eval run it serves.
 
 - **E1. The allowlist of the eval's tools (lines ~1494-1500).** Now: from `Bash` only `node .claude/skills/auth-core-setup/scripts/install-hooks.mjs *`
@@ -2065,7 +2065,7 @@ is in force until the owner approves it). Each entry gives what the spec says no
 - **E2. The per-run ceiling of `sign-in` (line ~1383 and decision 20).** Now: `--budget-usd` is one ceiling per run, default `3.00`, "3 USD per
   run". Change: `sign-in` gets `4.50` USD per run, the other tasks stay at `3.00`; the planned total becomes the sum of each task's runs times its
   own ceiling plus `0.50`. Why: a sign-in run needs about 4 file copies and 12 new files and two of three runs ended at 2.79 and 2.51 of 3.00. The script stays
-  at 3.00 until the owner approves. Serves: sign-in run 2 (criterion 31 needs three runs of three to pass).
+  at 3.00 until the owner approves (approved 2026-12-12). Serves: sign-in run 2 (criterion 31 needs three runs of three to pass).
 - **E3. The quiz fixture and its template check (line ~1509).** Approved by the owner 2026-12-10; the fixture files are now changed
   (`notes/QUIZ-ANSWERS.md`, `bare-app/ANSWERS.md` and `quiz-expected.json`). Now: the quiz fixture has no answer to question 4c, and the table row says the
   templates "hold every variable of their lists". Change: the fixture answers 4c "no" (AI agents: no), and the row reads "hold every variable of
@@ -2085,7 +2085,8 @@ is in force until the owner approves it). Each entry gives what the spec says no
   Windows path forms. Change: each eval agent would run in a throwaway container with no network, so that a mis-spelled command can do no
   harm to the person who runs the eval; the gaps above are further reasons for it. Cost: decision 20's reason holds. The hooks' `docker`
   calls and Claude Code's sign-in then need their own design (Docker-in-Docker or the socket, and the token inside the container). Choice for
-  the owner: keep K7 as it is, or plan E5 as a spec of its own. Proposed 2026-12-10, awaiting the owner.
+  the owner: keep K7 as it is, or plan E5 as a spec of its own. Proposed 2026-12-10; deferred by the owner 2026-12-12: K7 stays as it
+  is for 0.7.0, and E5 may come later as a spec of its own.
 - **E6. A harness violation no longer hides the verdict (E1 above, lines ~2060-2061, and the eval's final result).** Approved by the owner 2026-12-10 (owner: fix the eval's test conditions). Now: E1
   has a violation fail the run as a harness violation, before the task is judged, so the run's real result is lost (14 of 51 runs of the 0.7.0
   eval). Change: the check judges the task whatever the stream holds, prints the task's verdict first and the violation on its own line, and
