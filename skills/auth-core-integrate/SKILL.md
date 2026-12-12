@@ -36,8 +36,15 @@ This skill connects the product's backend and frontend to Auth-Core, from the gu
      own version and that the manifest check cannot run against it, and ask whether to go on.
    - Text that is not a version (`latest`, `main`, a digest, a local tag, an unresolved `${...}`): say that you cannot
      compare it and ask whether to go on.
+   - Default when no one answers: do not go on; stop, and say which kit to install and how (for the cases above that ask whether to go on).
 
 ## Steps
+
+When the developer said not to ask questions, or to work on their own, ask nothing. Take each answer from the request, then the
+files the developer named, then the project's own code and docs (README, `docs/`, the existing routes and models), then the
+default the question names ("Default when no one answers: ..."). Never stop to ask. End the final message with "Chosen without
+asking:", one line per default you took, each with where to change it (the manifest key, the file, or the skill to run again). A
+question with no default named takes the choice that changes the least and turns nothing on; list it the same way.
 
 1. **Read the manifest** (the paths in `manifests` of `.auth-core/kit.json`, else `auth.yaml`). Note: self-service sign-up
    (company or private), `org_creation`, `providers`, `api_keys`, `mcp`. Without a manifest, run `auth-core-setup` first.
@@ -45,6 +52,7 @@ This skill connects the product's backend and frontend to Auth-Core, from the gu
    else: read [other stacks](references/other-stacks.md) and, before you change a file, say: "This is an untested path:
    Auth-Core has no sample for <stack>, so I am working from the API description and the FastAPI and Angular samples. Review what
    I write and test it before you rely on it." (with the stack's name for `<stack>`).
+   Default when no one answers: a project with no code yet and a free choice of stack gets FastAPI and Angular, the official paths.
 3. **Backend**, for FastAPI: follow [FastAPI](references/fastapi.md). With an Angular frontend, do the copy of step 4 before
    you write the backend's tests: a failing test setup can use up the session.
 4. **Frontend**, for Angular: follow [Angular](references/angular.md).
@@ -55,14 +63,14 @@ This skill connects the product's backend and frontend to Auth-Core, from the gu
    message, copied exactly:
    "A key's permissions are chosen when the key is made, and a key never holds a built-in permission."
    Write the keys screen whenever the manifest turns keys on, even when no route takes a key yet: a company's admin makes keys
-   there.
+   there. Default when no one answers: none; the keys screen is still written.
 7. **AI agents**, only when the manifest says `mcp: enabled: true`: follow [AI agents (MCP)](references/mcp.md). Ask which
-   tools the MCP server offers and which permission each needs; the product's `/api` routes keep refusing agent tokens.
+   tools the MCP server offers and which permission each needs; the product's `/api` routes keep refusing agent tokens. Default when no one answers: one read-only tool for each `:read` permission; the MCP address, when none is given, is `https://app.example.com/mcp` in the environment template.
 8. **Errors**: follow [errors and documentation](references/errors-and-docs.md). When you meet an Auth-Core error while you
    work, read its section before you change code.
 9. **The smoke test**: write it from [the smoke test](references/smoke-test.md).
 10. **Test against the development stack**: follow [the development stack](references/dev-stack.md). Ask before you start
-   containers.
+   containers. Default when no one answers: no; the smoke test stays skipped, and the final message says how to run it.
 11. **End**: first run the product's tests (`python -m pytest -q` for FastAPI, the stack's own test command for another) and fix what fails; a test the product already had may
     now get `401` and needs a signed token. Then end with the list of the files you wrote or changed, one line each, the commands
     that run the product's tests and the smoke test, and the backend's stack in words (for example "FastAPI on Python", "Express on

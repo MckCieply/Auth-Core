@@ -66,6 +66,9 @@ An AI-agent kit for products built on Auth-Core, and the server command `validat
   tests to import the conftest as `from conftest import ...`, never `from tests.conftest import ...`.
 - The kit's skills, after the third eval: the integration skill writes the keys screen whenever the manifest turns keys on, even when no
   route takes a key yet, and carries the sentence "This is an untested path: ..." in its own step for a stack with no sample.
+- The kit has a default for every question. A developer who says to work on their own gets no question: each answer comes from the request, the
+  files named, the project's own code and docs, or the default next to the question, and the final message ends with "Chosen without
+  asking:", one line per default taken and where to change it.
 
 ### Fixed
 

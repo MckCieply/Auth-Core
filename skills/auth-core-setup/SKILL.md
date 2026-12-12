@@ -37,8 +37,15 @@ manifest after each edit. Every reason the server gives for refusing a manifest 
      own version and that the manifest check cannot run against it, and ask whether to go on.
    - Text that is not a version (`latest`, `main`, a digest, a local tag, an unresolved `${...}`): say that you cannot
      compare it and ask whether to go on.
+   - Default when no one answers: do not go on; stop, and say which kit to install and how (for the cases above that ask whether to go on).
 
 ## Steps
+
+When the developer said not to ask questions, or to work on their own, ask nothing. Take each answer from the request, then the
+files the developer named, then the project's own code and docs (README, `docs/`, the existing routes and models), then the
+default the question names ("Default when no one answers: ..."). Never stop to ask. End the final message with "Chosen without
+asking:", one line per default you took, each with where to change it (the manifest key, the file, or the skill to run again). A
+question with no default named takes the choice that changes the least and turns nothing on; list it the same way.
 
 1. **Find the manifest.** The project's manifest is, in this order: the paths in `manifests` of `.auth-core/kit.json`; else a
    file named `auth.yaml` that has `default_roles`; else none. If one exists, follow "Re-run" below instead of the quiz.
@@ -60,6 +67,8 @@ manifest after each edit. Every reason the server gives for refusing a manifest 
    `.gitignore`, and say why: the secret guard refuses a secret value in any file git does not ignore, `.env` included. To ask is
    to ask and then wait for the answer: write nothing to `.gitignore` before a yes, and write the line when the yes comes. Do not
    let the question stop the work: go on to step 7, and when no answer has come by the end, ask again in your final message.
+   Default when no one answers: add the line `.env` to `.gitignore`. This replaces the wait for a yes only when the developer
+   said not to ask or to work on their own.
 7. **Run the installer** from the project's root, as one command on its own, in the form relative to the project that this
    line prints, where `<skill>` is the folder this `SKILL.md` was loaded from, relative to the project root, or its absolute
    path when it lies outside the project (for Claude Code `.claude/skills/auth-core-setup`):
@@ -71,7 +80,7 @@ manifest after each edit. Every reason the server gives for refusing a manifest 
    - When the project has a `CLAUDE.md` without the line `@AGENTS.md`, ask whether to add it, and say why: Claude Code
      reads `CLAUDE.md`, not `AGENTS.md`, and the import line brings `AGENTS.md` in (https://code.claude.com/docs/en/memory).
      Pass `--claude-md add` only on a yes. Do not stop the other steps while you wait: run the installer without the flag, and
-     on a yes run it again with the flag.
+     on a yes run it again with the flag. Default when no one answers: add it.
    - It copies the hooks into `.auth-core/hooks/`, writes `.auth-core/kit.json`, merges the hook configuration of each tool,
      writes the Auth-Core section of `AGENTS.md`, and prints one line per file and one per tool. Exit 1 or 2: show its last
      line and stop.
@@ -84,7 +93,7 @@ manifest after each edit. Every reason the server gives for refusing a manifest 
 10. **End** with the list of the files you wrote or changed, one line each on what it is, then what the installer printed about
     each tool. Ask "Shall I connect your backend and frontend now?" and start `auth-core-integrate` on a yes. When the request
     was to add sign-in (or another request to connect the app, not only to configure it), do not ask: say that you go on with
-    the integration, and start it.
+    the integration, and start it. Default when no one answers: yes when the request was to add sign-in or to connect the app; no when it was only to configure.
 
 ## Rules
 
