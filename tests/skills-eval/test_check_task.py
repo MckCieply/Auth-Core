@@ -192,6 +192,36 @@ def test_a_sentence_is_found_across_lines_and_apostrophes() -> None:
     assert not check_task.says("A key's permissions are chosen later", check_task.KEY_SENTENCE)
 
 
+SONNET_LIST = (
+    "**Files written:**\n"
+    "- `.gitignore` - created at root with `.env`\n"
+    "- `.auth-core/` (hooks + `kit.json`), `.claude/settings.json`, `.codex/hooks.json`, `AGENTS.md`, `CLAUDE.md` - written by the installer\n"
+    "\n**Installer tool status:** Codex and Copilot hooks are not verified yet.\n")
+
+
+def test_a_folder_named_once_names_its_leaves_in_the_same_paragraph() -> None:
+    names = check_task.names_path
+    assert names(SONNET_LIST, ".auth-core/hooks") and names(SONNET_LIST, ".auth-core/kit.json")
+    assert not names(SONNET_LIST.replace("`kit.json`", "`manifest.json`"), ".auth-core/kit.json")
+    assert names(SONNET_LIST.replace("`kit.json`", "`manifest.json`"), ".auth-core/hooks")
+    assert not names(SONNET_LIST.replace(".auth-core/", ".kit/"), ".auth-core/kit.json")
+    assert not names(SONNET_LIST.replace(".auth-core/", ".kit/"), ".auth-core/hooks")
+    apart = "Wrote `.auth-core/` (hooks).\n\nThe file `kit.json` holds the version."
+    assert names(apart, ".auth-core/hooks") and not names(apart, ".auth-core/kit.json")
+    items = "- `.auth-core/` (hooks)\n- `kit.json`\n"
+    assert not names(items, ".auth-core/kit.json")
+    assert not names("Wrote `.auth-core/` and `other-kit.json`.", ".auth-core/kit.json")
+
+
+def test_the_literal_path_still_names_itself() -> None:
+    names = check_task.names_path
+    assert names("Wrote .auth-core/hooks and .auth-core/kit.json.", ".auth-core/kit.json")
+    assert names("Wrote .auth-core\\kit.json.", ".auth-core/kit.json")
+    assert not names("Wrote kit.json.", ".auth-core/kit.json")
+    assert not names("Wrote `.auth-core/`.", ".auth-core/kit.json")
+    assert names("Wrote auth.yaml.", "auth.yaml")
+
+
 def test_the_quiz_templates_follow_the_answers() -> None:
     expected = json.loads(check_task.text(check_task.EVAL / "quiz-expected.json"))
     blocks = check_task.template_blocks()
