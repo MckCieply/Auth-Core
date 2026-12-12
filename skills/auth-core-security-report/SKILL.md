@@ -34,6 +34,12 @@ line of `.gitignore`, until the developer asks for a fix.
 
 ## Steps
 
+When the developer said not to ask questions, or to work on their own, ask nothing. Take each answer from the request, then the
+files the developer named, then the project's own code and docs (README, `docs/`, the existing routes and models), then the
+default the question names ("Default when no one answers: ..."). Never stop to ask. End the final message with "Chosen without
+asking:", one line per default you took, each with where to change it (the manifest key, the file, or the skill to run again). A
+question with no default named takes the choice that changes the least and turns nothing on; list it the same way.
+
 1. **Git.** Run `git status --porcelain=v2 --branch`. Its line `# branch.oid <hash>` gives the commit (write the first 12
    characters; `(initial)` means no commit yet). When git says the folder is not a git work tree: say that you add no
    `.gitignore` line and cannot run the secret scan, put checks 1, 2 and 14 under "Not checked" with that reason, and go on

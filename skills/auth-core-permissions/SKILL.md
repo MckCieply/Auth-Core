@@ -37,8 +37,15 @@ may approve invoices, and guard the approve endpoint".
      own version and that the manifest check cannot run against it, and ask whether to go on.
    - Text that is not a version (`latest`, `main`, a digest, a local tag, an unresolved `${...}`): say that you cannot
      compare it and ask whether to go on.
+   - Default when no one answers: do not go on; stop, and say which kit to install and how (for the cases above that ask whether to go on).
 
 ## Steps
+
+When the developer said not to ask questions, or to work on their own, ask nothing. Take each answer from the request, then the
+files the developer named, then the project's own code and docs (README, `docs/`, the existing routes and models), then the
+default the question names ("Default when no one answers: ..."). Never stop to ask. End the final message with "Chosen without
+asking:", one line per default you took, each with where to change it (the manifest key, the file, or the skill to run again). A
+question with no default named takes the choice that changes the least and turns nothing on; list it the same way.
 
 Do the steps the request needs, in this order. "Add a role" needs steps 1 to 4; "guard this endpoint" needs steps 1 to 7
 when the permission is new (step 4 only when step 2 changed a role's `default_roles`, which giving the permission to a role
@@ -51,7 +58,7 @@ does), and steps 5 to 7 when it is in the manifest already.
    - A new permission joins `permissions`. It is 1-64 characters of lowercase letters, digits, `_`, `-` and `:`, starting with
      a letter; name it `resource:action`; at most 500. Never list a built-in permission there: `members:manage`,
      `roles:manage`, `org:manage`, `org:delete`, and `keys:manage` while keys are on.
-   - Give a new permission to the roles the developer names; when they named none, ask which. A role that holds `"*"` has it
+   - Give a new permission to the roles the developer names; when they named none, ask which. Default when no one answers: no role other than the ones that hold `"*"`. A role that holds `"*"` has it
      already.
    - A new or changed role goes under `default_roles`, as `name: [permission, ...]`. A role name is unique without regard to
      case, 1-100 characters, with no space at its start or end and no control, format or invisible character (the server:

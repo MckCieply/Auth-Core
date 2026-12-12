@@ -194,7 +194,7 @@ if (mcp.Enabled && mcp.Option.DynamicRegistration)
         .WithTags("Agents")
         .WithDescription(
             "Dynamic client registration (RFC 7591) for an agent, anonymous, a JSON body of at most 8 KiB (spec 0023). Mapped only while "
-            + "MCP authorization is on and registration is dynamic. The answers are OAuth's own error shape.")
+            + "the manifest turns AI agents on (mcp.enabled) and registration is dynamic. The answers are OAuth's own error shape.")
         .ReadsJson<RegistrationRequest>()
         .Produces<RegistrationResponse>(StatusCodes.Status201Created)
         .ProducesOAuthError(StatusCodes.Status400BadRequest, AgentErrors.InvalidRedirectUri, AgentErrors.InvalidClientMetadata)

@@ -64,8 +64,27 @@ public sealed class AgentClientStore(AuthDbContext db, IOpenIddictApplicationMan
         // and an entry the operator typed with the dot blocks both. The list is the operator's own and short.
         var wanted = NormalizeHost(host);
         var blocked = await db.AgentClientHostBlocks.AsNoTracking().Select(b => b.Host).ToListAsync(cancellationToken);
-        return blocked.Any(entry => NormalizeHost(entry) == wanted);
+        return blocked.Any(entry => Covers(entry, wanted));
     }
+
+    /// <summary>
+    /// Spec 0023, A10: whether a host block entry covers a host. The entry covers itself and every name that ends in ".entry"; an IP address
+    /// (the entry or the host) is compared exactly and covers nothing else. Both sides are normalized here.
+    /// </summary>
+    public static bool Covers(string entry, string host)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(host);
+
+        var block = NormalizeHost(entry);
+        var wanted = NormalizeHost(host);
+        return wanted == block || (!IsAddress(block) && !IsAddress(wanted) && wanted.EndsWith("." + block, StringComparison.Ordinal));
+    }
+
+    private static bool IsAddress(string host) => System.Net.IPAddress.TryParse(host.Trim('[', ']'), out _);
+
+    /// <summary>A host of one label (<c>com</c>, <c>internal</c>) cannot be blocked: it would cover every name under it. An address has no labels to count.</summary>
+    public static bool IsSingleLabel(string normalizedHost) => !IsAddress(normalizedHost) && !normalizedHost.Contains('.', StringComparison.Ordinal);
 
     /// <summary>The one form of a host every comparison uses: lower case, one trailing dot removed (what <see cref="Uri.IdnHost"/> gives otherwise).</summary>
     public static string NormalizeHost(string host)
@@ -236,27 +255,22 @@ public sealed class AgentClientStore(AuthDbContext db, IOpenIddictApplicationMan
     /// <summary>
     /// Spec 0023, Operator commands: the application ids of the clients a host block covers (<see cref="CoveredUris"/>), in id order so two
     /// concurrent blocks lock client rows in the same order. <paramref name="host"/> is normalized, as <see cref="TryNormalizeHost"/> gives it.
-    /// The database narrows the rows by text, so a block reads only the rows that name the host; the exact host is decided after parsing.
+    /// Every client is read and the host is decided after parsing, so any spelling the registration accepts is covered.
     /// </summary>
     public async Task<IReadOnlyList<string>> ClientsOnHostAsync(string host, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(host);
 
-        // ILIKE with the host's own LIKE characters escaped (backslash is PostgreSQL's default escape): the match is a plain, case-blind substring.
-        // An IPv6 host sits in brackets in a URI.
-        var escaped = host.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal)
-            .Replace("_", "\\_", StringComparison.Ordinal);
-        var pattern = host.Contains(':', StringComparison.Ordinal) ? "%//[" + escaped + "]%" : "%//" + escaped + "%";
+        // No text pre-filter: a host can be spelled in forms Uri.TryCreate accepts and a text match misses (a soft hyphen, fullwidth letters, an
+        // ideographic full stop, Unicode IDN, a hex IP), and the block must revoke those grants too. block-client is a rare operator command, so
+        // it reads every agent client and decides in memory, on the parsed IdnHost, through CoveredHosts and Covers.
         var rows = await (from c in db.AgentClients.AsNoTracking()
                 join a in db.Set<OpenIddictEntityFrameworkCoreApplication>().AsNoTracking() on c.ApplicationId equals a.Id
-                where (a.ClientId != null && EF.Functions.ILike(a.ClientId, pattern))
-                    || (a.RedirectUris != null && EF.Functions.ILike(a.RedirectUris, pattern))
-                    || (c.ClientUri != null && EF.Functions.ILike(c.ClientUri, pattern))
                 select new { Client = c, a.RedirectUris })
             .ToListAsync(cancellationToken);
         return [.. rows
             .Where(r => CoveredHosts(r.Client, r.RedirectUris is null ? [] : JsonSerializer.Deserialize<string[]>(r.RedirectUris)!)
-                .Contains(host, StringComparer.Ordinal))
+                .Any(covered => Covers(host, covered)))
             .Select(r => r.Client.ApplicationId)
             .Order(StringComparer.Ordinal)];
     }

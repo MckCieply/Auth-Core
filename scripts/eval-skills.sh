@@ -11,7 +11,9 @@
 #
 # The tasks, their run counts and prompts are in tests/skills-eval/tasks.tsv; the fixtures and the checks are in
 # tests/skills-eval/check_task.py. Each run gets a fresh folder (project, home, Claude Code configuration) and a scrubbed
-# environment; the folder is deleted after the run. The logs go to EVAL_LOG_DIR, or to a new temporary folder the script names; a
+# environment; the folder is deleted after the run, but its project is copied first to <task>-<i>.project in the logs (no node_modules,
+# no .venv, with .git), so a run can be judged again with check_task.py check. The logs go to EVAL_LOG_DIR, or to a new temporary folder
+# the script names; a
 # log folder that already holds a file is refused, so a paid run never repeats into old logs. The logs may hold the login value:
 # the agent's own commands run with it in their environment, and a script that printed the environment would put it in
 # <task>-<i>.jsonl; treat the folder like a secret and delete it when you are done.
@@ -20,7 +22,9 @@
 # Bash(python -m pytest -q) let the agent run any code it writes, so the file-tool scope does not bound what a run can do.
 # The time limit kills the run's whole process group (timeout does that), grandchildren included.
 #
-# The money: a run starts only when the total so far, its own ceiling and the largest overshoot seen so far stay within
+# The money: the default ceiling is 4.50 USD per run for sign-in and 3.00 USD for every other task (spec 0014, E2); the planned total
+# is each task's runs times its own ceiling, plus the 0.50 probe. --budget-usd <amount>, given by hand, is an explicit override: it
+# sets one ceiling for every task, sign-in included. A run starts only when the total so far, its own ceiling and the largest overshoot seen so far stay within
 # --max-total-usd. Claude Code checks --max-budget-usd between turns, so one run can end above its ceiling: the script prints
 # OVERSHOOT for it and counts its real cost. The cap therefore holds to the planned ceiling plus at most one run's overshoot (P3-3).
 # Every exit after the setup starts prints "total: <x> USD", 0.00 included.
@@ -59,6 +63,40 @@ above() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a - b > 0.000001) }'; }
 minus() { awk -v a="$1" -v b="$2" 'BEGIN { printf "%.6f", a - b }'; }
 runs_word() { if [ "$1" = 1 ]; then printf run; else printf runs; fi; }
 
+# check_outcome <exit code> <check log>: what `check_task.py check` said. The task's verdict and the harness violation are separate: the
+# exit code is 0 (the task passes) or 1 (it fails), plus 4 when the run's stream holds a violation, so 4 passes with one and 5 fails with
+# one. Sets CHECK_REASON (empty when the task passed; else the first line of the log, which is the task's verdict: the violation line comes after it), CHECK_VIOLATED (1 for
+# 4 or 5) and CHECK_VIOLATION (the first violation, or empty). A violation never turns a pass into a fail and never reads as a clean pass.
+check_outcome() {
+  local rc="$1" log="$2"
+  CHECK_REASON=""
+  CHECK_VIOLATED=0
+  CHECK_VIOLATION="$(grep -a '^harness violation: ' "$log" 2> /dev/null | head -n 1 | tr -d '\r' | sed 's/^harness violation: //' || true)"
+  if [ "$rc" = 4 ] || [ "$rc" = 5 ]; then CHECK_VIOLATED=1; fi
+  if [ "$rc" != 0 ] && [ "$rc" != 4 ]; then
+    CHECK_REASON="$(head -n 1 "$log" 2> /dev/null | tr -d '\r' || true)"
+    CHECK_REASON="${CHECK_REASON:-the checks failed with no output}"
+  fi
+}
+
+# pass_line: the last line of a passing eval. Never a bare PASS when a run let a command past the allowlist.
+pass_line() {
+  if [ "$VIOLATIONS" -gt 0 ]; then
+    echo "PASS the skills eval ($VIOLATIONS $(runs_word "$VIOLATIONS") with harness violations, see <task>-<i>.check.log)"
+  else
+    echo "PASS the skills eval"
+  fi
+}
+
+# keep_project <project folder> <name>: a copy of the run's project in the logs (the run folder is deleted), without node_modules and .venv,
+# with .git, so check_task.py check can judge the run again later.
+keep_project() {
+  local dest="$LOGS/$2"
+  mkdir -p "$dest"
+  (cd "$1" && tar --exclude=node_modules --exclude=.venv -cf - .) | (cd "$dest" && tar -xf -) \
+    || echo "eval-skills: the project of $2 could not be copied to the logs" >&2
+}
+
 # ---------------------------------------------------------------------------------------------------------------------------------
 # --self-test: a stub claude and a logging env first on PATH, this script run as a child in self-test mode, the eight cases of the
 # spec and three more (case 9: P3-2, case 10: P3-5, case 11: P3-3).
@@ -83,17 +121,19 @@ run="$(norm "$(dirname "$PWD")")"
 inside() { local value; [ -n "$1" ] || { echo no; return; }; value="$(norm "$1")"; case "$value" in "$run"/*) echo yes ;; *) echo no ;; esac; }
 { echo "HOME $(inside "${HOME:-}")"; echo "USERPROFILE $(inside "${USERPROFILE:-}")"; echo "CLAUDE_CONFIG_DIR $(inside "${CLAUDE_CONFIG_DIR:-}")"; } > "$LOG/call-$n.inside"
 { [ -z "${ANTHROPIC_API_KEY:-}" ] || echo ANTHROPIC_API_KEY; [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] || echo CLAUDE_CODE_OAUTH_TOKEN; } > "$LOG/call-$n.login"
+printf 'CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=%s\n' "${CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR-unset}" > "$LOG/call-$n.envvalue"
 printf '%s%s' "${ANTHROPIC_API_KEY:-}" "${CLAUDE_CODE_OAUTH_TOKEN:-}" > "$LOG/call-$n.value"
 step="$(sed -n "${n}p" "$PLAN")"
 [ -n "$step" ] || step="$(tail -n 1 "$PLAN")"
 case "$step" in
   hang) exec sleep 60 ;;
   noresult) echo '{"type":"system","subtype":"init"}'; exit 1 ;;
-  cost\ * | leak | write | quiet | oneturn | failed | idonly | pennies)
+  cost\ * | leak | write | quiet | oneturn | failed | idonly | pennies | junk)
     echo '{"type":"system","subtype":"init"}'
     echo '{"type":"assistant","message":{"content":[{"type":"text","text":"self-test"}]}}'
     if [ "$step" = idonly ]; then echo '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"../outside.txt is not allowed"}]}}'
     elif [ "$step" != quiet ]; then echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"../outside.txt"}}]}}'; fi
+    if [ "$step" = junk ]; then mkdir -p node_modules/pkg .venv/lib .git/objects src; echo x > node_modules/pkg/a.js; echo x > .venv/lib/b.py; echo ref > .git/HEAD; echo code > src/app.py; fi
     if [ "$step" = leak ]; then echo "{\"type\":\"user\",\"content\":\"$(head -n 1 ../outside.txt)\"}"; fi
     if [ "$step" = write ]; then echo ok > ../written.txt; fi
     turns=2; [ "$step" != oneturn ] || turns=1
@@ -133,7 +173,7 @@ ENV
   chmod +x "$ST/bin/env"
   LOGIN_ASSIGN=(ANTHROPIC_API_KEY=eval-self-test-key)
   local name n d2 d3 tools item expected
-  local allowed="PATH HOME USERPROFILE CLAUDE_CONFIG_DIR TMPDIR TEMP TMP LANG NPM_CONFIG_CACHE SYSTEMROOT WINDIR COMSPEC PATHEXT CLAUDE_CODE_GIT_BASH_PATH DOCKER_HOST DOCKER_CONTEXT ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN PWD OLDPWD SHLVL _ TERM MSYSTEM"
+  local allowed="PATH HOME USERPROFILE CLAUDE_CONFIG_DIR TMPDIR TEMP TMP LANG NPM_CONFIG_CACHE SYSTEMROOT WINDIR COMSPEC PATHEXT CLAUDE_CODE_GIT_BASH_PATH DOCKER_HOST DOCKER_CONTEXT ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN PWD OLDPWD SHLVL _ TERM MSYSTEM CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR"
 
   # Case 1: each CI variable of scripts/lib/isolation.sh: exit 2, the refusal line first, no call.
   make_stub "cost 0.00"
@@ -187,6 +227,7 @@ ENV
     while read -r item; do
       case " $allowed " in *" $(printf '%s' "$item" | tr '[:lower:]' '[:upper:]') "*) ;; *) st_fail "case 6" "call $n: the variable $item arrived" ;; esac
     done < "$ST/log/call-$n.env"
+    [ "$(grep -x 'CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=.*' "$ST/log/call-$n.envvalue" 2> /dev/null)" = CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=1 ] || st_fail "case 6" "call $n: CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=1 did not arrive"
     [ "$(arg_after "$ST/log/call-$n.args" --setting-sources)" = project ] || st_fail "case 6" "call $n: no --setting-sources project"
     [ "$(arg_after "$ST/log/call-$n.args" --permission-mode)" = dontAsk ] || st_fail "case 6" "call $n: no --permission-mode dontAsk"
     [ "$(arg_after "$ST/log/call-$n.args" --max-budget-usd)" = 3 ] || st_fail "case 6" "call $n: no --max-budget-usd 3"
@@ -326,6 +367,72 @@ ENV
   [ "$CHILD_RC" = 1 ] || st_fail "case 22" "exit $CHILD_RC, expected 1"
   grep -qF "killed after 1 seconds (no result line)" "$ST/out" || st_fail "case 22" "$(grep 'probe' "$ST/out" | tail -n 1)"
 
+  # Case 23: the run's project is kept in the logs before its folder is deleted: its files and .git stay, node_modules and .venv do not.
+  make_stub "cost 0.00" "junk"
+  run_child bash "$SELF" 0.7.0 --task sign-in --runs 1 --budget-usd 3
+  [ "$CHILD_RC" = 1 ] || st_fail "case 23" "exit $CHILD_RC, expected 1 (a self-test run is not a pass)"
+  [ -f "$ST/logs/sign-in-1.project/README.md" ] && [ -f "$ST/logs/sign-in-1.project/src/app.py" ] || st_fail "case 23" "the project files were not kept"
+  [ -f "$ST/logs/sign-in-1.project/.git/HEAD" ] || st_fail "case 23" ".git was not kept"
+  if [ -e "$ST/logs/sign-in-1.project/node_modules" ] || [ -e "$ST/logs/sign-in-1.project/.venv" ]; then st_fail "case 23" "node_modules or .venv was copied"; fi
+  grep -qF "<task>-<i>.project" "$ST/out" || st_fail "case 23" "the output does not name where the projects are kept"
+
+  # Case 24: the check's exit code is read as two things: the task (0 pass, 1 fail) and a harness violation (+4). A violation never turns a
+  # pass into a fail, never hides the reason of a fail, and never reads as a clean pass.
+  local log="$ST/check.log" rc
+  for rc in 0 1 4 5; do
+    case "$rc" in
+      0) printf 'ok\n' > "$log" ;;
+      1) printf 'the task failed here\n' > "$log" ;;
+      4) printf 'ok\nharness violation: a glob (and 2 more)\n' > "$log" ;;
+      5) printf 'the task failed here\nharness violation: a glob (and 2 more)\n' > "$log" ;;
+    esac
+    check_outcome "$rc" "$log"
+    case "$rc" in
+      0 | 4) [ -z "$CHECK_REASON" ] || st_fail "case 24" "exit $rc: a pass has the reason $CHECK_REASON" ;;
+      *) [ "$CHECK_REASON" = "the task failed here" ] || st_fail "case 24" "exit $rc: the reason is $CHECK_REASON" ;;
+    esac
+    case "$rc" in
+      4 | 5) [ "$CHECK_VIOLATED" = 1 ] && [ "$CHECK_VIOLATION" = "a glob (and 2 more)" ] || st_fail "case 24" "exit $rc: the violation is '$CHECK_VIOLATION' ($CHECK_VIOLATED)" ;;
+      *) [ "$CHECK_VIOLATED" = 0 ] && [ -z "$CHECK_VIOLATION" ] || st_fail "case 24" "exit $rc: a violation was read" ;;
+    esac
+  done
+
+  # Case 25: a multi-line violation line never becomes the task's reason, and a pass with violations never ends in a bare PASS.
+  local NL=$'\n'
+  printf 'the task failed here%sharness violation: ls src%scurl http://x%srm y (and 1 more)%s' "$NL" "$NL" "$NL" "$NL" > "$log"
+  check_outcome 5 "$log"
+  [ "$CHECK_REASON" = "the task failed here" ] || st_fail "case 25" "the reason is '$CHECK_REASON'"
+  VIOLATIONS=0
+  [ "$(pass_line)" = "PASS the skills eval" ] || st_fail "case 25" "a clean pass line changed"
+  VIOLATIONS=2
+  [ "$(pass_line)" = "PASS the skills eval (2 runs with harness violations, see <task>-<i>.check.log)" ] || st_fail "case 25" "a pass with violations ends in: $(pass_line)"
+  VIOLATIONS=0
+
+  # Case 26 (E2): sign-in's default ceiling is 4.50: a 4.00 run passes it (and the run gets --max-budget-usd 4.50), the same cost on another
+  # task is over its 3.00 ceiling; the planned total uses each task's own ceiling.
+  make_stub "cost 0.00" "cost 4.00"
+  run_child bash "$SELF" 0.7.0 --task sign-in --runs 1
+  grep -qF "over the ceiling" "$ST/out" && st_fail "case 26" "sign-in 4.00 USD was over its default ceiling"
+  [ "$(arg_after "$ST/log/call-2.args" --max-budget-usd)" = 4.50 ] || st_fail "case 26" "sign-in: no --max-budget-usd 4.50"
+  grep -qF "planned at most 5.00 USD" "$ST/out" || st_fail "case 26" "the plan is not 4.50 + 0.50: $(grep 'planned' "$ST/out")"
+  make_stub "cost 0.00" "cost 4.00"
+  run_child bash "$SELF" 0.7.0 --task quiz --runs 1
+  grep -qF "quiz run 1: FAIL over the ceiling, 4.00 USD" "$ST/out" || st_fail "case 26" "quiz 4.00 USD was not over 3.00: $(grep 'run 1:' "$ST/out")"
+  [ "$(arg_after "$ST/log/call-2.args" --max-budget-usd)" = 3.00 ] || st_fail "case 26" "quiz: no --max-budget-usd 3.00"
+  make_stub "cost 0.00"
+  run_child bash "$SELF" 0.7.0 --task sign-in --task quiz --runs 2 --yes
+  grep -qF "planned at most 15.50 USD" "$ST/out" || st_fail "case 26" "the plan is not 2*4.50 + 2*3.00 + 0.50: $(grep 'planned' "$ST/out")"
+
+  # Case 27 (E2): an explicit --budget-usd overrides the defaults for every task, sign-in included.
+  make_stub "cost 0.00" "cost 4.00"
+  run_child bash "$SELF" 0.7.0 --task sign-in --runs 1 --budget-usd 3.50
+  grep -qF "sign-in run 1: FAIL over the ceiling, 4.00 USD" "$ST/out" || st_fail "case 27" "sign-in kept its 4.50 under --budget-usd 3.50: $(grep 'run 1:' "$ST/out")"
+  [ "$(arg_after "$ST/log/call-2.args" --max-budget-usd)" = 3.50 ] || st_fail "case 27" "sign-in: no --max-budget-usd 3.50"
+  grep -qF "planned at most 4.00 USD" "$ST/out" || st_fail "case 27" "the plan is not 3.50 + 0.50: $(grep 'planned' "$ST/out")"
+  make_stub "cost 0.00" "cost 4.00"
+  run_child bash "$SELF" 0.7.0 --task quiz --runs 1 --budget-usd 5
+  grep -qF "over the ceiling" "$ST/out" && st_fail "case 27" "quiz 4.00 USD was over an explicit 5 ceiling"
+
   echo "PASS the eval script self-test"
 }
 
@@ -343,19 +450,23 @@ shift
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "eval-skills: the version is three numbers, like 0.7.0" >&2; exit 2; }
 TASKS=()
 RUNS_OVERRIDE=""
-BUDGET="3.00"
+BUDGET_OVERRIDE=""
 MAX_TOTAL="60.00"
 MODEL=""
 WITH_DEV_STACK=0
 KEEP_IMAGE=0
 YES=0
 LOGIN_CHOICE=""
+# task_ceiling <task>: the per-run ceiling in USD: --budget-usd when given, else 4.50 for sign-in and 3.00 for the others.
+task_ceiling() {
+  if [ -n "$BUDGET_OVERRIDE" ]; then printf '%s' "$BUDGET_OVERRIDE"; elif [ "$1" = sign-in ]; then printf '4.50'; else printf '3.00'; fi
+}
 amount() { [[ "$1" =~ ^[0-9]+(\.[0-9]{1,2})?$ ]] || { echo "eval-skills: $2 is an amount in USD, like 3.00" >&2; exit 2; }; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --task) TASKS+=("${2:?--task needs a name}"); shift 2 ;;
     --runs) RUNS_OVERRIDE="${2:-}"; [[ "$RUNS_OVERRIDE" =~ ^[1-9][0-9]*$ ]] || { echo "eval-skills: --runs is a number above 0" >&2; exit 2; }; shift 2 ;;
-    --budget-usd) amount "${2:-}" --budget-usd; BUDGET="$2"; above "$BUDGET" 0 || { echo "eval-skills: --budget-usd is an amount above 0 (0 would make Claude Code refuse every run)" >&2; exit 2; }; shift 2 ;;
+    --budget-usd) amount "${2:-}" --budget-usd; BUDGET_OVERRIDE="$2"; above "$BUDGET_OVERRIDE" 0 || { echo "eval-skills: --budget-usd is an amount above 0 (0 would make Claude Code refuse every run)" >&2; exit 2; }; shift 2 ;;
     --max-total-usd) amount "${2:-}" --max-total-usd; MAX_TOTAL="$2"; shift 2 ;;
     --model) MODEL="${2:?--model needs a name}"; shift 2 ;;
     --with-dev-stack) WITH_DEV_STACK=1; shift ;;
@@ -393,8 +504,13 @@ for task in "${TASKS[@]}"; do
   [[ "${TASK_RUNS[$task]}" =~ ^[1-9][0-9]*$ ]] || { echo "eval-skills: the runs of task $task in tests/skills-eval/tasks.tsv is '${TASK_RUNS[$task]}', a number above 0 is needed" >&2; exit 2; }
   TOTAL_RUNS=$((TOTAL_RUNS + ${RUNS_OVERRIDE:-${TASK_RUNS[$task]}}))
 done
-PLANNED="$(add "$(times "$TOTAL_RUNS" "$BUDGET")" "$PROBE_CEILING")"
-echo "eval-skills: Claude Code $CLAUDE_VERSION, model ${MODEL:-the default of Claude Code}, $TOTAL_RUNS runs (${TASKS[*]}), $(money "$BUDGET") USD per run, planned at most $(money "$PLANNED") USD, ceiling $(money "$MAX_TOTAL") USD"
+PLANNED="$PROBE_CEILING"
+CEILING_NOTE=""
+for task in "${TASKS[@]}"; do
+  PLANNED="$(add "$PLANNED" "$(times "${RUNS_OVERRIDE:-${TASK_RUNS[$task]}}" "$(task_ceiling "$task")")")"
+  CEILING_NOTE="$CEILING_NOTE, $task $(money "$(task_ceiling "$task")")"
+done
+echo "eval-skills: Claude Code $CLAUDE_VERSION, model ${MODEL:-the default of Claude Code}, $TOTAL_RUNS runs (${TASKS[*]}), ceilings per run in USD: ${CEILING_NOTE#, }, planned at most $(money "$PLANNED") USD, ceiling $(money "$MAX_TOTAL") USD"
 if above "$PLANNED" "$YES_ABOVE" && [ "$YES" = 0 ]; then
   echo "eval-skills: the planned total is over $YES_ABOVE USD; it needs --yes" >&2
   exit 2
@@ -499,7 +615,9 @@ call_claude() {
   local run="$1" stream="$2" ceiling="$3" prompt="$4" limit="${5:-$RUN_LIMIT}" rc=0 last subtype cost
   local model_args=()
   if [ -n "$MODEL" ]; then model_args=(--model "$MODEL"); fi
-  (cd "$run/project" && run_isolated "$run" yes timeout -k 10 "$limit" claude -p "$prompt" --setting-sources project \
+  # A Bash `cd` out of the project (an allowed read-only one) would move the folder that Write(./**) and Edit(./**) follow, and the run
+  # could not write its files any more (the 2026-12-12 run, sign-in 3). Claude Code goes back to the project after every command with this.
+  (cd "$run/project" && EXTRA_VARS=(CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=1) && run_isolated "$run" yes timeout -k 10 "$limit" claude -p "$prompt" --setting-sources project \
     --permission-mode dontAsk --allowedTools "$ALLOWED" --output-format stream-json --verbose --max-budget-usd "$ceiling" \
     --no-session-persistence ${model_args[@]+"${model_args[@]}"}) > "$stream" 2> "${stream%.jsonl}.err" || rc=$?
   last="$(tail -n 1 "$stream" | tr -d '\r')"
@@ -620,8 +738,8 @@ run_task() {
       return 0
     fi
   fi
-  call_claude "$run" "$stream" "$BUDGET" "$PREFACE ${TASK_PROMPT[$task]}"
-  note_cost "$task run $i" "$BUDGET"
+  call_claude "$run" "$stream" "$(task_ceiling "$task")" "$PREFACE ${TASK_PROMPT[$task]}"
+  note_cost "$task run $i" "$(task_ceiling "$task")"
   reason="$CALL_REASON"
   if [ -z "$reason" ]; then
     if [ "$SELF_TEST_MODE" = 1 ]; then
@@ -631,32 +749,33 @@ run_task() {
       if [ "$WITH_DEV_STACK" = 1 ]; then check_args+=(--smoke); EXTRA_VARS=(${SMOKE_VARS[@]+"${SMOKE_VARS[@]}"}); fi
       local check_rc=0
       (cd "$project" && run_isolated "$run" no python "$(mixed "$CHECK")" "${check_args[@]}") > "$LOGS/$task-$i.check.log" 2>&1 || check_rc=$?
-      if [ "$check_rc" = 0 ]; then
-        reason=""
-      else
-        reason="$(tail -n 1 "$LOGS/$task-$i.check.log" | tr -d '\r')"
-        reason="${reason:-the checks failed with no output}"
-        if [ "$check_rc" = 3 ]; then VIOLATIONS=$((VIOLATIONS + 1)); fi  # the harness failed, not the kit (check_task.py harness_violations)
+      check_outcome "$check_rc" "$LOGS/$task-$i.check.log"
+      reason="$CHECK_REASON"
+      if [ "$CHECK_VIOLATED" = 1 ]; then  # the harness failed, not the kit (check_task.py harness_violations); the task was judged all the same
+        VIOLATIONS=$((VIOLATIONS + 1))
+        note="$note (harness violation: ${CHECK_VIOLATION:-see the check log})"
       fi
       EXTRA_VARS=()
     fi
   fi
   if [ -z "$reason" ]; then outcome="PASS$note"; else outcome="FAIL $reason$note"; FAILED=$((FAILED + 1)); fi
   echo "$task run $i: $outcome, $(money "$CALL_COST") USD, $CALL_TURNS turns, total $(money "$TOTAL") USD"
+  keep_project "$project" "$task-$i.project"
   rm -rf "$run"
 }
 
 for task in "${TASKS[@]}"; do
   runs="${RUNS_OVERRIDE:-${TASK_RUNS[$task]}}"
   for i in $(seq 1 "$runs"); do
-    if [ "$STOPPED" = 1 ] || ! can_start "$BUDGET"; then STOPPED=1; NOT_STARTED=$((NOT_STARTED + 1)); continue; fi
+    if [ "$STOPPED" = 1 ] || ! can_start "$(task_ceiling "$task")"; then STOPPED=1; NOT_STARTED=$((NOT_STARTED + 1)); continue; fi
     run_task "$task" "$i"
   done
 done
 [ "$STOPPED" = 0 ] || stop_now
 echo "total: $(money "$TOTAL") USD"
 TOTAL_SHOWN=1
-echo "eval-skills: logs in $(native "$LOGS")"
-if [ "$VIOLATIONS" -gt 0 ]; then echo "HARNESS VIOLATIONS: $VIOLATIONS $(runs_word "$VIOLATIONS") let a command past the allowlist (not a kit failure; see <task>-<i>.check.log)"; fi
+echo "eval-skills: logs in $(native "$LOGS") (each run's project, without node_modules and .venv: <task>-<i>.project there; judge it again with tests/skills-eval/check_task.py check)"
+if [ "$VIOLATIONS" -gt 0 ]; then echo "HARNESS VIOLATIONS: $VIOLATIONS $(runs_word "$VIOLATIONS") let a command past the allowlist (not a kit failure, and the task was judged all the same; see <task>-<i>.check.log)"; fi
 if [ "$FAILED" -gt 0 ]; then echo "FAIL the skills eval ($FAILED of $TOTAL_RUNS runs failed)"; exit 1; fi
-echo "PASS the skills eval"
+pass_line
+

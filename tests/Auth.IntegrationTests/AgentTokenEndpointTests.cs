@@ -323,26 +323,22 @@ public sealed class AgentTokenEndpointTests(PostgresFixture postgres, KeyMateria
     }
 
     [Fact]
-    public async Task A_scope_beyond_the_grant_is_invalid_scope_even_when_the_authorization_is_wider()
+    public async Task A_name_the_grant_lost_after_approval_is_dropped_from_the_token_not_refused()
     {
+        // Spec 0023 A11 over A9: the authorization keeps what the person approved, the grant narrows; a client that resends its
+        // original scope gets 200 and a token without the lost name. A name never approved is invalid_scope (the next test).
         var (company, _, session) = await PersonAsync("member@acme.test", "reports:read", "reports:approve");
         var coded = await CodeAsync(session, company, null, "reports:read", "reports:approve");
         using var first = await TokenAsync(CodeForm(coded));
         var body = await first.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
         await InDbAsync(db => db.AgentGrants.ExecuteUpdateAsync(
             s => s.SetProperty(g => g.Permissions, ReadOnlyPermissions), TestContext.Current.CancellationToken));
-        var before = await InDbAsync(db => db.AgentGrants.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken));
 
-        using var widened = await RefreshAsync(body.GetProperty("refresh_token").GetString()!, coded.Started.ClientId, scope: "reports:read reports:approve");
+        using var resent = await RefreshAsync(body.GetProperty("refresh_token").GetString()!, coded.Started.ClientId, scope: "reports:read reports:approve");
 
-        Assert.Equal(HttpStatusCode.BadRequest, widened.StatusCode);
-        Assert.Equal("invalid_scope", AgentFlows.ErrorOf(widened));
-        var grant = await InDbAsync(db => db.AgentGrants.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken));
-        Assert.Null(grant.RevokedAt);
-        Assert.Equal(before.LastUsedAt, grant.LastUsedAt);
-        // The refused refresh left the grant working: a narrower scope still refreshes.
-        using var narrower = await RefreshAsync(body.GetProperty("refresh_token").GetString()!, coded.Started.ClientId, scope: "reports:read");
-        Assert.Equal(HttpStatusCode.OK, narrower.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, resent.StatusCode);
+        var answer = await resent.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        Assert.Equal("reports:read", answer.GetProperty("scope").GetString());
     }
 
     [Theory]

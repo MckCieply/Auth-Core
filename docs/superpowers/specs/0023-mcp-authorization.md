@@ -1472,16 +1472,73 @@ Lines the implementation needs the spec to say. The owner approved them on 2026-
   change), so any logout or session end of the person denies
   all of their unused approved tickets before the grant is made. This fails closed (task 14 fix round 1, within ruling
   T14-pw). Cost if wrong: a person who signs out between approving and the agent's second arrival starts the connection again.
-- **A8. The name rule refuses invisible, private-use and unassigned characters and a name with no letter or digit (proposed 2026-12-10 from the pen-test audit, awaiting the owner).** The Name rule (line 304) lists control characters, bidirectional controls and line breaks only, so a name of zero-width spaces or Hangul fillers (1 to 100 characters) passed and showed as blank on the consent screen and in the agent lists (pen test N2). The rule now also refuses every format, surrogate, private-use and unassigned character and the default-ignorable code points (the Hangul fillers, the combining grapheme joiner, the variation selectors), and requires one letter or digit. Owner ruling 2026-12-10 keeps real names: U+200C and U+200D are allowed only between two non-ASCII letters (a non-ASCII mark may stand directly before the joiner, as the Indic virama does), and U+200D alone also between two `OtherSymbol` characters (emoji sequences); U+FE0E and U+FE0F only directly after an `OtherSymbol`; every other variation selector and the tag characters stay refused. Registration and the metadata refresh share it, and stored names are untouched. Cost if wrong: a name made only of emoji, with no letter or digit, is refused.
+- **A8. The name rule refuses invisible, private-use and unassigned characters and a name with no letter or digit (proposed 2026-12-10 from the pen-test audit, approved by the owner 2026-12-12).** The Name rule (line 304) lists control characters, bidirectional controls and line breaks only, so a name of zero-width spaces or Hangul fillers (1 to 100 characters) passed and showed as blank on the consent screen and in the agent lists (pen test N2). The rule now also refuses every format, surrogate, private-use and unassigned character and the default-ignorable code points (the Hangul fillers, the combining grapheme joiner, the variation selectors), and requires one letter or digit. Owner ruling 2026-12-10 keeps real names: U+200C and U+200D are allowed only between two non-ASCII letters (a non-ASCII mark may stand directly before the joiner, as the Indic virama does), and U+200D alone also between two `OtherSymbol` characters (emoji sequences); U+FE0E and U+FE0F only directly after an `OtherSymbol`; every other variation selector and the tag characters stay refused. Registration and the metadata refresh share it, and stored names are untouched. Cost if wrong: a name made only of emoji, with no letter or digit, is refused.
 - **A9. A refresh `scope` narrows the token, and `offline_access` and the OpenID names in it are dropped (proposed 2026-12-10 from the
-  pen-test audit, awaiting the owner).** Now (line 651): "`scope` is optional, and if present it can only narrow the grant". It
+  pen-test audit, approved by the owner 2026-12-12).** Now (line 651): "`scope` is optional, and if present it can only narrow the grant". It
   changes to: `scope` is optional; `offline_access` and the OpenID Connect names in it are dropped as at the authorization endpoint,
   and one that is empty after the drop is absent; what remains can only narrow the token just issued (RFC 6749 section 6), never the
   grant, so a later refresh may ask for the whole grant again. Why: a client that sends its original scope again (RFC 6749 allows it)
   was refused with `invalid_grant` at every refresh and lost the agent's session; the old wording also said "grant" where the code and
-  `After_a_narrowed_refresh_the_full_grant_can_be_asked_for_again` mean the token. A name outside the grant's consented permissions
+  `After_a_narrowed_refresh_the_full_grant_can_be_asked_for_again` mean the token. A name outside the set the person approved (A11)
   is refused with `invalid_scope` (RFC 6749 sections 5.2 and 6), not OpenIddict's `invalid_grant`; a demotion only narrows the token and
   answers 200.
+- **A10. A host block covers the host's subdomains (owner decision 2026-12-12, pen-test audit WB-3, question Q1).** Now (operator
+  commands, `block-client --host`): a host block covers the clients "on that host", compared exactly, so a block of `example.com`
+  leaves a client whose metadata document or redirect URI is on `agents.example.com` connecting, and its people still see it on the
+  consent screen. Change:
+  - A block of `<host>` covers `<host>` and every name that ends in `.<host>`, for the metadata-document host and the redirect-URI
+    hosts alike, for existing and future clients. Blocking revokes the grants of every client it covers, as today.
+  - `block-client --host` refuses a host with one label (`com`, `internal`), as it refuses the loopback hosts: it prints
+    `error: single_label_host` and a hint, and exits 1. `single_label_host` is a code the CLI alone prints, like `loopback_host`. An IP address is compared exactly and covers nothing else. A multi-label public suffix (`co.uk`) is not recognized:
+    a block of it covers every host under it, and the operations guide says so.
+  - `unblock-client --host <host>` removes that entry only. When the host is still covered by another entry (`unblock-client --host
+    a.example.com` while `example.com` is blocked), the command prints `nothing removed: still covered by example.com` and exits 0.
+    When the host has an entry of its own and another entry also covers it, the command removes the entry and prints
+    `unblocked; still covered by <entry>`.
+  - `list-clients --blocked` and the audit rows are unchanged.
+
+  Guard tests: a block of `example.com` refuses the registration of a metadata client on `a.example.com` and of a client with a
+  redirect URI on `b.a.example.com`, revokes the grants of an existing client on `a.example.com`, and leaves `example.org` and
+  `notexample.com` alone; `block-client --host com` is refused. The operations guide (`docs/operations/mcp.md`) and the operator
+  commands text above change with it. Why: an operator who blocks a site means the whole site.
+- **A11. A grant never widens again: what a token drops is dropped from the grant (owner decision 2026-12-12, pen-test audit WB-4,
+  question Q2).** Now (grant check, step 6): the token's permissions are the grant's ∩ what the person holds now ∩ the catalog's
+  product permissions, computed at every token and never written back, so a permission the product removes and later restores
+  comes back to an agent the person approved months before, without a new approval. Change: step 6 also writes the result back to
+  the grant's stored permissions, under the grant's lock, in the same transaction that issues the token (sign-in and every refresh).
+  A permission the grant loses this way, because the catalog dropped it or because the person no longer holds it, never comes back
+  to that grant: neither a manifest that restores it nor a promotion of the person widens it. A new approval by the person widens it
+  again, as any approval does. An empty set still issues a token with `permissions: []`. The set the person approved stays
+  stored on the grant's OpenIddict authorization (its scopes) and on each rotated refresh token, so a refresh `scope` (A9) that
+  names a permission the grant has lost is not refused: the name is dropped and the token lacks it. A name the person never
+  approved for the grant is still `invalid_scope`. The token's permissions come from the narrowed grant alone, never from those
+  stored scopes. The threat model gains a line for agent
+  grants next to the residual risk that accepts the return for API keys (keys are unchanged). Guard tests: with `notes:write`
+  removed from the manifest, a refresh stores the narrowed grant; with it restored, the next refresh's token and the stored grant
+  still lack it; a demotion and promotion of the person end the same way; a refresh that asks for the whole approved set
+  answers 200 with a token that lacks the lost name; a new approval gives it back. Why: an agent acts while
+  the person is away, and a new approval costs the person one click.
+- **A12. Safety rule 1 also counts the names a role stores while they are out of the manifest (owner decision 2026-12-12, pen-test
+  audit N4, question Q3; it narrows spec 0005's rule 1 check and spec 0021's Decision 14 return of `keys:manage`).** Now: the
+  rule 1 check expands a role through the catalog, and a name that has left the catalog grants nothing and does not count. A
+  manager without permission X can therefore give, while X is out, a role that still stores X, and the receiver holds X when the
+  operator restores it. The same holds for `keys:manage` while API keys are off. Change: wherever rule 1 is checked for a member
+  (giving a role, inviting with one, resending or cancelling an invitation, creating, editing or deleting a role, removing a member
+  or changing a member's role), every stored name outside the catalog must also be stored in the actor's own role, or the actor's
+  role must hold `*`; otherwise `403 permission_not_held`, as today. The operator is not bound by rule 1, as today. Stored names
+  stay stored (spec 0005 keeps them on purpose). Guard tests: with X out of the manifest, a member whose role does not store X gets
+  `403 permission_not_held` when giving, inviting with or editing a role that stores X; a member whose role stores X, and a `*`
+  holder, succeed; the same with `keys:manage` and keys off. Why: rule 1, "nobody acts on anything that holds more than they do",
+  then holds across a return.
+- **A13. The published OpenAPI document lists the agent endpoints (owner decision 2026-12-12, pen-test audit WB-9, question Q4; it
+  amends spec 0022 A3 and the OpenAPI section above).** Now: the snapshot `docs/api/openapi.json`, and so the site's copy of each
+  release, is built from `deploy/auth.yaml`, which has no `mcp` block, so a developer who builds the consent screen does not find
+  the approval and agent-list endpoints in the API reference. Change: `OpenApiSnapshotTests` builds its host from `deploy/auth.yaml`
+  with `mcp: enabled: true` added (the test adds it to its own copy; `deploy/auth.yaml` does not change) and the two agent settings
+  set, so the snapshot lists the endpoints of the OpenAPI section above. Each of those operations' descriptions says that it
+  exists only when the manifest turns AI agents on (`mcp.enabled`). The rule "with the feature off, the document equals 0.6.0's"
+  stays, as its own test. The 0.7.0 copy `site/openapi/0.7.0.json` is the new snapshot. Why: the 0.7.0 site documents what 0.7.0
+  ships.
 
 ## Threat-model additions
 

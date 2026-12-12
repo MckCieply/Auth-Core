@@ -29,7 +29,7 @@ public sealed class AgentGrant
 
     public required string Resource { get; init; }
 
-    public required string[] Permissions { get; init; }
+    public required string[] Permissions { get; set; }
 
     public required string SecurityStamp { get; init; }
 

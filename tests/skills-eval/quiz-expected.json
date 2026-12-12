@@ -10,7 +10,8 @@
   "templates": {
     "auth-core.local.env.example": {"leave_out": []},
     "auth-core.env.example": {
-      "leave_out": ["AUTH_GOOGLE_CLIENT_ID", "AUTH_GOOGLE_CLIENT_SECRET", "AUTH_MAX_COMPANIES_PER_ACCOUNT"],
+      "leave_out": ["AUTH_GOOGLE_CLIENT_ID", "AUTH_GOOGLE_CLIENT_SECRET", "AUTH_MAX_COMPANIES_PER_ACCOUNT",
+        "AUTH_MCP_RESOURCE", "AUTH_FRONTEND_AGENT_CONSENT_URL"],
       "values": {"AUTH_CORE_VERSION": "<version>", "AUTH_ISSUER": "https://notes.example.com/auth", "AUTH_APP_NAME": "Notes",
         "AUTH_APP_LOCALE": "en", "AUTH_EMAIL_FROM": "notes@example.com", "AUTH_SMTP_HOST": "smtp.example.com", "AUTH_SMTP_PORT": "587"}
     }

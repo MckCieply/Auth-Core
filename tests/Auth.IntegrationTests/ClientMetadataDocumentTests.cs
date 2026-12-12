@@ -613,6 +613,22 @@ public sealed class ClientMetadataDocumentTests(PostgresFixture postgres, KeyMat
     }
 
     [Fact]
+    public async Task A_block_of_a_parent_host_refuses_a_document_on_a_subdomain_without_a_fetch()
+    {
+        var url = "https://a.example.com/client.json";
+        Metadata.Serve(url);
+        await InDbAsync(async db =>
+        {
+            db.AgentClientHostBlocks.Add(new AgentClientHostBlock { Host = "example.com", BlockedAt = Clock.GetUtcNow() });
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            return 0;
+        });
+
+        Assert.Equal(AgentErrors.InvalidClient, await ResolveAsync(url));
+        Assert.Equal(0, Metadata.Calls);
+    }
+
+    [Fact]
     public async Task A_document_with_a_redirect_on_a_blocked_host_is_refused()
     {
         Metadata.Serve(Doc, FakeMetadataServer.DocumentOf(Doc, redirects: ["https://blocked.example/cb"]));

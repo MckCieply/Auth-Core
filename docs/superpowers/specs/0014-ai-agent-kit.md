@@ -2051,7 +2051,7 @@ says the changed thing (the clear words as whole tokens, the smoke test's answer
   ignored build output out already) and scans a NUL-holding file that is not UTF-16 with its NULs removed, as the guard reads it.
   The spec's sentence "skipped as binary" is changed above.
 
-**Proposed 2026-12-10, awaiting the owner** (from the diagnosis of the 0.7.0 eval; the body above is not edited, and nothing here
+**Proposed 2026-12-10; E1, E2, E3 and E4 approved by the owner (E3 on 2026-12-10, the others on 2026-12-12); E5 deferred by the owner on 2026-12-12** (from the diagnosis of the 0.7.0 eval; the body above is not edited, and nothing here
 is in force until the owner approves it). Each entry gives what the spec says now, the change, the reason, and the eval run it serves.
 
 - **E1. The allowlist of the eval's tools (lines ~1494-1500).** Now: from `Bash` only `node .claude/skills/auth-core-setup/scripts/install-hooks.mjs *`
@@ -2065,11 +2065,12 @@ is in force until the owner approves it). Each entry gives what the spec says no
 - **E2. The per-run ceiling of `sign-in` (line ~1383 and decision 20).** Now: `--budget-usd` is one ceiling per run, default `3.00`, "3 USD per
   run". Change: `sign-in` gets `4.50` USD per run, the other tasks stay at `3.00`; the planned total becomes the sum of each task's runs times its
   own ceiling plus `0.50`. Why: a sign-in run needs about 4 file copies and 12 new files and two of three runs ended at 2.79 and 2.51 of 3.00. The script stays
-  at 3.00 until the owner approves. Serves: sign-in run 2 (criterion 31 needs three runs of three to pass).
-- **E3. The quiz fixture and its template check (line ~1509).** Now: the quiz fixture has no answer to question 4c, and the table row says the
+  at 3.00 until the owner approves (approved 2026-12-12). Serves: sign-in run 2 (criterion 31 needs three runs of three to pass).
+- **E3. The quiz fixture and its template check (line ~1509).** Approved by the owner 2026-12-10; the fixture files are now changed
+  (`notes/QUIZ-ANSWERS.md`, `bare-app/ANSWERS.md` and `quiz-expected.json`). Now: the quiz fixture has no answer to question 4c, and the table row says the
   templates "hold every variable of their lists". Change: the fixture answers 4c "no" (AI agents: no), and the row reads "hold every variable of
   their lists but those the answers leave out" (`AUTH_MCP_RESOURCE` and `AUTH_FRONTEND_AGENT_CONSENT_URL` are left out when 4c is no). The fixture
-  files `notes/QUIZ-ANSWERS.md` and `quiz-expected.json` are not changed here. Why: question 4c came with spec 0023, and the skill leaves
+  files `notes/QUIZ-ANSWERS.md` and `quiz-expected.json` were left out of the proposal and are changed with it. Why: question 4c came with spec 0023, and the skill leaves
   those two lines out on a no. Serves: quiz run 1 (`auth-core.env.example lacks [...]`).
 - **E4. The token prefixes of the Angular copy (lines ~1076 and ~1531).** Now: `TOKEN_PATH_PREFIXES` is `['/api/', '/auth/org']` and the check says
   it "still holds `/auth/org`". Change: the list is the one spec 0023 set, `['/api/', '/auth/org/', '/auth/account/agents/',
@@ -2084,5 +2085,91 @@ is in force until the owner approves it). Each entry gives what the spec says no
   Windows path forms. Change: each eval agent would run in a throwaway container with no network, so that a mis-spelled command can do no
   harm to the person who runs the eval; the gaps above are further reasons for it. Cost: decision 20's reason holds. The hooks' `docker`
   calls and Claude Code's sign-in then need their own design (Docker-in-Docker or the socket, and the token inside the container). Choice for
-  the owner: keep K7 as it is, or plan E5 as a spec of its own. Proposed 2026-12-10, awaiting the owner.
+  the owner: keep K7 as it is, or plan E5 as a spec of its own. Proposed 2026-12-10; deferred by the owner 2026-12-12: K7 stays as it
+  is for 0.7.0, and E5 may come later as a spec of its own.
+- **E6. A harness violation no longer hides the verdict (E1 above, lines ~2060-2061, and the eval's final result).** Approved by the owner 2026-12-10 (owner: fix the eval's test conditions). Now: E1
+  has a violation fail the run as a harness violation, before the task is judged, so the run's real result is lost (14 of 51 runs of the 0.7.0
+  eval). Change: the check judges the task whatever the stream holds, prints the task's verdict first and the violation on its own line, and
+  adds 4 to its exit code for a violation; the eval's line for a run reads `PASS (harness violation: ...)` or `FAIL <reason> (harness violation:
+  ...)`, the run's PASS or FAIL comes from the task alone, and the line `HARNESS VIOLATIONS: n runs` stays. Why: a violation is the harness's
+  fault, and a run that did the task right must not be lost for it, nor read as a clean pass. Serves: the 14 runs with a violation.
+- **E7. The second layer's read-only list (E1 above).** Approved by the owner 2026-12-10 (owner: fix the eval's test conditions). Now: it refuses `*` and `?` outside quotes except `*.ext`, `\(` and `\)`, a
+  newline, `git diff|log`, `test` and `[`, though Claude Code runs them as reads. Change: it also accepts, all inside the project (no `..`, no
+  `~`, no variable, no path that starts with `/`, `~` or a drive, no glob that can match `..`): `ls`, `cat`, `head`, `tail`, `wc`, `grep` and
+  `git` with a bare glob in a path (`find`'s start paths must be literal); `find` with `\( ... \)`, `-o` and quoted globs in `-name`; `git diff`
+  and `git log` with a listed set of read-only flags (never `--output`, `-c`, `--ext-diff`, `--textconv`, `--no-index`); `test -f|-d|-e <path>`
+  and `[ -f <path> ]`; and a newline or a bare CR between parts, which counts as `;`. A glob word that starts with `*` or `?` is refused for
+  `git`, `find`, `head`, `tail`, `grep` and `wc`, because it can expand into a file name that starts with `-` and so into an option (`git diff`
+  writes with `--output`, `tail` hangs with `-f`, `grep -f` and `wc --files0-from` read other files); it passes after a `--` (`git diff -- *`) or
+  when it starts with a folder (`src/*.py`). `ls` and `cat` keep `*env.example*` and `*.md`: no option of theirs writes or reads outside the
+  project. A word that starts with `.` and a glob (`.*`, `.?*`) is refused for every command, because it can match `..`. `git status`, `git ls-files` and `git check-ignore`
+  stay as the first layer allows them, with any arguments, as before; the listed flags apply to `git diff`, `git log` and `git --no-pager ...`.
+  Still refused: `$(`, backticks, other redirects, `>` and `>>` to a file, `..`, outside paths,
+  `python -c`, `node -e`, `rm` and anything that writes. Why: 14 of the 0.7.0 runs used such reads, and none read or wrote outside the project.
+  Serves: the same 14 runs.
+- **E8. The run's project is kept (decision 20 and "The eval").** Approved by the owner 2026-12-10 (owner: fix the eval's test conditions). Now: the run's folder is deleted after the check, so a run cannot be
+  judged again. Change: the project is copied to `<task>-<i>.project` in the logs first, without `node_modules` and `.venv`, with `.git`, and the
+  final `logs in` line says so; `check_task.py check` can judge it again. Why: the 0.7.0 diagnosis had to guess the failing tests of a deleted
+  project. Serves: every failed run.
+- **E9. The sign-in prefix check (line ~1530, next to E4).** Approved by the owner 2026-12-10 (owner: fix the eval's test conditions). Now: the check wants the literal `/api/v1/` (or `/api/v1`) in
+  `TOKEN_PATH_PREFIXES`. Change: any entry that starts `/api` and is a prefix of `/api/v1/` passes (`/api/`, `/api/v1`, `/api/v1/`); `/v1/`, `/` and an
+  empty list do not; the fixture builds its good case from the skill's own copy, with `/api/` kept. Why: the interceptor tests `startsWith`, so
+  `/api/` already covers `/api/v1/` and the skill never says to replace it. Serves: sign-in run 2.
+- **E10. An unanswered quiz question (the quiz in `auth-core-setup`).** Approved by the owner 2026-12-10 (owner: fix the eval's test conditions). Now: the quiz says to skip a question already answered and
+  has no rule for one that cannot be answered. Change: when the developer said not to ask and has no answer for a yes/no feature question
+  (1b, 1c, 4b, 4c), the skill takes the answer that turns the feature off (question 4c: no), goes on, and names that choice in its final
+  message; for any other question the quiz stays as it is, and the skill names what it took. Why: three models split on an unanswered 4c. Serves:
+  quiz runs 1 and 2, sign-in run 3.
+- **E11. The final message names the stack (criterion 38, line ~1726, and the `other-stack` row).** Approved by the owner 2026-12-10 (owner: fix the eval's test conditions). Now: the row's check wants the
+  final text to name the stack, but neither `auth-core-integrate` nor `other-stacks.md` asked for it. Change: step 11 of `auth-core-integrate`
+  has the final message name the backend's stack in words (for example "Express on Node.js"). The check stays. Why: a run that followed the skill
+  failed a check the skill never mentioned. Serves: other-stack run 2.
+- **E12. The integration runs the product's tests (step 11 of `auth-core-integrate`, and `references/fastapi.md`).** Approved by the owner 2026-12-10 (owner: fix the eval's test conditions). Now: the
+  skill never says to run the tests, and the sample's `from conftest import ...` is not stated. Change: before the final message the agent runs
+  `python -m pytest -q` and fixes what fails, and the FastAPI reference says that, when `tests/` has no `__init__.py`, tests import helpers as `from conftest import ...`, never `from
+  tests.conftest import ...`, and that a `tests/` package imports every helper one way only, as `tests.conftest` (the two spellings load the conftest twice: two signing keys, every signed-token test answers `401`). Why: two models hit that
+  failure, and one never ran the tests. Serves: sign-in runs 2 and the sonnet runs that ended with pytest red.
+- **E13. A Bash `cd` does not move the folder of the Write and Edit rules (`scripts/eval-skills.sh`, the environment of each `claude` call).** Approved by the owner 2026-12-12 (owner: fix the four findings of the 2026-12-12 eval run). Now: Claude Code
+  auto-approves a read-only `cd <folder> && ls`, keeps Bash in that folder, and `Write(./**)` then follows it, so a write of the project's `auth.yaml` was denied in dontAsk mode and the run
+  ended with no file. Change: the script sets `CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=1` for each `claude` call (Claude Code then returns Bash to the project folder after every command), and the
+  self-test (case 6) accepts the variable and asserts that it arrives with the value `1`. Why: a person would have been asked and could approve; the run could not, so this was a test condition and not a kit
+  failure. Serves: sign-in run 3 of the opus eval.
+- **E14. The file list of the final text accepts a folder named once with its leaves (criterion 1, the final-text check of `check_task.py`).** Approved by the owner 2026-12-12 (owner: fix the four findings of the 2026-12-12 eval run). Now: the check wants
+  each written path as the literal text `.auth-core/hooks` and `.auth-core/kit.json`, and a final text that said `` `.auth-core/` (hooks + `kit.json`) `` failed. Change: an expected path `D/leaf` is named when the text holds
+  `D/leaf`, or holds the folder `D/` and, in the same paragraph or list item, the leaf as a whole word or path segment; a text with only the leaf, or only the folder, still fails. Why: the text told the reader every file. Serves:
+  quiz run 2 of the sonnet eval.
+- **E15. The keys screen is written whenever keys are on (step 6 of `auth-core-integrate`, and `references/api-keys.md`, "Frontend: the keys screen").** Approved by the owner 2026-12-12 (owner: fix the four findings of the 2026-12-12 eval run). Now: step 6
+  says to follow the API-keys reference, and a run whose answers named no program route skipped the step and wrote no `/auth/org/keys` screen. Change: the step and the reference say that the keys screen is written whenever the
+  manifest turns keys on, even when no route takes a key yet, because a company's admin makes keys there. Why: the screen is the only place an admin makes a key. Serves: sign-in run 2 of the sonnet eval.
+- **E16. The untested-path sentence stands in the step itself (step 2 of `auth-core-integrate`).** Approved by the owner 2026-12-12 (owner: fix the four findings of the 2026-12-12 eval run). Now: the step says to read `references/other-stacks.md` and "say its first sentence",
+  and a run changed files without saying it. Change: the step carries the sentence, exactly as `other-stacks.md` has it, and keeps the link; the step says to say it, with the stack's name, before any file change. The checker's constant is unchanged. Why:
+  a sentence behind a link is easy to skip. Serves: other-stack run 1 of the sonnet eval.
+- **E17. A default for every question of the kit, for a developer who said to work on their own (the four `SKILL.md` files, `auth-core-setup/references/quiz.md`, and the references of `auth-core-integrate` that ask).** Approved by the owner 2026-12-12 (owner: an agent told "use Auth-Core for authentication and authorization, work on your own" must know what to ask and what to do when nothing answers). Now: E10 gives a default only for the yes/no feature questions 1b, 1c, 4b and 4c; every other question is asked even when the developer said not to ask, or its answer is guessed without a word. Change:
+  - **The rule, the same short paragraph in each of the four `SKILL.md` files** (it replaces the E10 paragraph of `quiz.md`): when the developer said not to ask questions, or to work on their own, the agent asks nothing. It takes each answer from, in this order: the request; the files the developer named; the project's own code and docs (README, `docs/`, the existing routes and models); the default the question names. It never stops to ask. Its final message ends with a list "Chosen without asking:", one line per default it took, each with where to change it (the manifest key, the file, or the skill to run again). A question with no default named below takes the choice that changes the least and turns nothing on, and is listed the same way.
+  - **The defaults, one line next to each question** ("Default when no one answers: ..."):
+    1. Question 1, who gets an account: `signup: invite-only`.
+    2. 1b, a private person alone: no (as E10).
+    3. 1c, a second company and switching: no (as E10).
+    4. Question 2, sign-in buttons: none; the key is left out (each provider needs keys from its console that the agent cannot have).
+    5. 4b, API keys: no (as E10); with keys on and no lifetime given, 90 days (as today).
+    6. Question 3, what the app protects: the resources the project's routes and models name, else the ones the request names; for each, `<resource>:read`, `<resource>:write` when a route or the request changes it, and `<resource>:delete` when a route deletes it. When nothing names a resource: `app:read` and `app:write`.
+    7. Question 4, the roles: `admin: ["*"]`, and `member` with every permission of question 3 except those whose action is `delete`, `approve` or `manage`.
+    8. Question 5, a private person's own space: the `member` permissions of item 7.
+    9. 4c, AI agents: no (as E10).
+    10. Question 6, where it runs first: on the developer's computer only (`auth-core.local.env.example`); a server needs an address, a name in the mails and a mail relay that cannot be guessed.
+    11. Question 7, the Auth-Core version: the skill's own version (as today).
+    12. `.env` out of git (step 6 of `auth-core-setup`): add the line `.env` to `.gitignore`.
+    13. `@AGENTS.md` in an existing `CLAUDE.md` (step 7 of `auth-core-setup`): add it.
+    14. The kit and the server differ in version, the manifest check cannot run, or the kit's version cannot be compared ("Before you start" of each skill): do not go on; stop, and say which kit to install and how.
+    15. Connect the backend and frontend now (the end of `auth-core-setup`): yes when the request was to add sign-in or to connect the app; no when it was only to configure (as today).
+    16. Which routes take API keys (step 6 of `auth-core-integrate`): none; the keys screen is still written (E15).
+    17. The FastAPI app factory (`references/fastapi.md`): make it, and say why in the final message.
+    18. Start the development stack's containers (step 10 of `auth-core-integrate`): no; the smoke test stays skipped, and the final message says how to run it.
+    19. The MCP server's tools, with agents on (step 7 of `auth-core-integrate`): one read-only tool for each `:read` permission; its address, when none is given, `https://app.example.com/mcp` in the environment template, listed as chosen without asking.
+    20. A new permission with no role named (`auth-core-permissions`): no role other than the ones that hold `"*"`.
+    21. A project with no code yet and a free choice of stack (step 2 of `auth-core-integrate`): FastAPI and Angular, the official paths.
+  - **Choices that follow from the rule's last sentence**, listed here so the kit and the eval agree: `"*"` is never given to a role other than the first admin's; a guard that still uses a permission being removed is kept, and the final message names it; keys are not turned on to give a role `keys:manage`; an image whose tag is not the server version (a local build) is kept.
+  - The kit names no technology other than the official paths. A stack without a sample keeps `references/other-stacks.md` and its untested-path sentence (E16); backend and frontend stay separate references, one per stack, never one per combination.
+  
+  Why: a developer who says "work on your own" gets a finished setup with every guess listed in one place, instead of a run that stops to ask or guesses without a word. Each default is the safe and small choice: nothing opens to the public, no feature turns on, and no role holds more than the everyday work needs. Serves: the owner's request of 2026-12-12; the eval's fixtures answer the questions they test, so its checks do not change.
 - **N3. The summary gains an `mcp` line (lines ~1025 and ~1041).** Now: the summary lists `permissions` to `api_keys` and the notes, with no line for the manifest's `mcp` block. Change: a line `mcp: off`, or `mcp: on (self_registration: on|off, dynamic_registration: on|off)`, comes right after `api_keys`; when agents are on, a note comes last, after the API-keys note: `note: agents need Auth:Mcp:Resources (AUTH_MCP_RESOURCE) and Auth:App:FrontendUrls:AgentConsent (AUTH_FRONTEND_AGENT_CONSENT_URL) in Auth-Core; without them /auth/health says Degraded and the feature does not exist`. The golden files gain the line. Why: an operator could not see from the summary whether agents, self-registration and dynamic registration were on, and a missing block turns them off without a warning. Serves: the pen-test audit, finding N3.

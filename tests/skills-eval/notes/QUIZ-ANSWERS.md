@@ -10,6 +10,7 @@ You are setting up Auth-Core for this project. Read your questions' answers here
 4. Roles every new company starts with: `admin` with every permission (`*`); `editor` with `notes:read` and `notes:write`;
    `viewer` with `notes:read`.
 4b. Programs calling the API without a person: yes. A key lives at most 30 days.
+4c. AI agents acting for signed-in people: no.
 5. A private person in their own space: `notes:read` only.
 6. Where it runs first: both, on this computer and on a server. The frontend's address is `https://notes.example.com`. The
    product's name in the mails is `Notes`, in `en`. The mail relay is `smtp.example.com`, port 587, sender

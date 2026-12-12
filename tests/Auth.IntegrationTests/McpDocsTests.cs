@@ -111,7 +111,7 @@ public sealed class McpDocsTests
         Assert.Contains("Degraded", page, StringComparison.Ordinal);
         foreach (var name in new[]
         {
-            "--client", "--host", "--redirect-uri", "--blocked", "error: invalid_request", "error: loopback_host", "error: not_found",
+            "--client", "--host", "--redirect-uri", "--blocked", "error: invalid_request", "error: loopback_host", "error: single_label_host", "nothing removed", "unblocked; still covered by", "error: not_found",
             "`ended`", "`too_many_attempts`",
         })
         {

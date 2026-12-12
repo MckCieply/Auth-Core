@@ -240,6 +240,13 @@ public static class AdminCli
                     return Refused;
                 }
 
+                if (blocked.Error == AgentErrors.SingleLabelHost)
+                {
+                    await error.WriteLineAsync($"error: {AgentErrors.SingleLabelHost}");
+                    await error.WriteLineAsync("hint: a host with one label would cover every name under it; block the site's own name, such as example.com");
+                    return Refused;
+                }
+
                 if (!blocked.Succeeded)
                 {
                     return await RefusedAsync(blocked.Without, error);
@@ -253,6 +260,12 @@ public static class AdminCli
                 if (!unblocked.Succeeded)
                 {
                     return await RefusedAsync(unblocked.Without, error);
+                }
+
+                if (unblocked.Value.Covering is { } covering)
+                {
+                    await output.WriteLineAsync(unblocked.Value.Removed ? $"unblocked; still covered by {covering}" : $"nothing removed: still covered by {covering}");
+                    return Done;
                 }
 
                 await output.WriteLineAsync("unblocked");

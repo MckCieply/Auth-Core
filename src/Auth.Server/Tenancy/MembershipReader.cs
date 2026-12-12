@@ -12,6 +12,12 @@ public sealed record TenantContext(
     Guid UserId, Guid CompanyId, string CompanyName, Guid RoleId, string RoleName, IReadOnlyList<string> Permissions, bool HoldsAll,
     CompanyKind Kind, DateTimeOffset JoinedAt)
 {
+    /// <summary>
+    /// The names the role stores, whether or not the catalog still has them (spec 0023 A12): safety rule 1 counts a stored name that
+    /// has left the catalog, so it holds across the name's return. Empty for a context built without it.
+    /// </summary>
+    public IReadOnlyList<string> Stored { get; init; } = [];
+
     public bool Holds(string permission) => Permissions.Contains(permission, StringComparer.Ordinal);
 }
 
@@ -112,6 +118,9 @@ public sealed class MembershipReader(AuthDbContext db, ManifestHolder manifest)
             current.Catalog.Expand(stored),
             !personal && row.Permissions.Contains(PermissionCatalog.All, StringComparer.Ordinal),
             row.Kind,
-            row.JoinedAt);
+            row.JoinedAt)
+        {
+            Stored = [.. stored],
+        };
     }
 }

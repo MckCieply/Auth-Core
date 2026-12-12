@@ -64,6 +64,14 @@ token for one MCP server and one company ([spec 0023](docs/superpowers/specs/002
 - The Angular guide and the README say four files to copy: `account-api.ts` goes with the three files of `auth/`, because the
   service imports it.
 - With `mcp.enabled` off (the default) the service answers as before, byte for byte; the OpenAPI document does not change.
+- The kit's skills, after the second eval: with no one to ask, the setup skill takes the answer that turns a feature off (AI agents: no)
+  and says so in its final message; the integration skill runs the product's tests before it ends, names the backend's stack, and tells
+  tests to import the conftest as `from conftest import ...`, never `from tests.conftest import ...`.
+- The kit's skills, after the third eval: the integration skill writes the keys screen whenever the manifest turns keys on, even when no
+  route takes a key yet, and carries the sentence "This is an untested path: ..." in its own step for a stack with no sample.
+- The kit has a default for every question. A developer who says to work on their own gets no question: each answer comes from the request, the
+  files named, the project's own code and docs, or the default next to the question, and the final message ends with "Chosen without
+  asking:", one line per default taken and where to change it.
 
 ### Fixed
 

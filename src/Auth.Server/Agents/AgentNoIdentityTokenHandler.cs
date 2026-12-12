@@ -36,7 +36,7 @@ public sealed class AgentNoIdentityTokenHandler : IOpenIddictServerHandler<OpenI
 }
 
 /// <summary>
-/// The principal carries the grant's whole consented set as its scopes, so OpenIddict lets a later refresh ask for any of it again (a token
+/// The principal carries the set the person approved (the authorization's scopes, not the grant's narrowed permissions) as its scopes, so OpenIddict lets a later refresh ask for any of it again (a token
 /// narrowed once can be widened back to the grant). The access token itself holds only the permissions of the token just issued: its scope
 /// claim is the principal's scope claim, which a refresh narrowed by scope and a demotion have already cut down. Runs after OpenIddict has
 /// prepared the access token's own copy of the principal.

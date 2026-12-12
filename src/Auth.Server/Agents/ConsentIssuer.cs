@@ -101,16 +101,22 @@ public sealed class ConsentIssuer(
         }
 
         var now = StorableTime.Now(clock);
-        var authorization = await authorizations.CreateAsync(
-            new OpenIddictAuthorizationDescriptor
-            {
-                ApplicationId = request.ApplicationId,
-                CreationDate = now,
-                Status = OpenIddictConstants.Statuses.Valid,
-                Subject = userId.ToString(),
-                Type = OpenIddictConstants.AuthorizationTypes.Permanent,
-            },
-            cancellationToken);
+        var descriptor = new OpenIddictAuthorizationDescriptor
+        {
+            ApplicationId = request.ApplicationId,
+            CreationDate = now,
+            Status = OpenIddictConstants.Statuses.Valid,
+            Subject = userId.ToString(),
+            Type = OpenIddictConstants.AuthorizationTypes.Permanent,
+        };
+        // The set the person approved (spec 0023 A11). A refresh reads it as what a request may name and as the refresh token's scopes;
+        // the grant's own permissions narrow over time, this set does not.
+        foreach (var name in granted)
+        {
+            descriptor.Scopes.Add(name);
+        }
+
+        var authorization = await authorizations.CreateAsync(descriptor, cancellationToken);
         var authorizationId = await authorizations.GetIdAsync(authorization, cancellationToken)
             ?? throw new InvalidOperationException("The authorization of a grant has no id.");
 
