@@ -4965,13 +4965,13 @@
         "targetBlob": "9605a4d964ed4c5c8eadbd38dfbd78e478b2759b"
       },
       "pl": {
-        "by": "machine",
-        "date": "2026-12-10",
+        "by": "human",
+        "date": "2026-12-12",
         "from": "472a7ae93dd96b055a07523cd781d51725f3ba5d183b1531a0a803903d5ee784",
         "fromBlob": "94e5d077fcc5a94c280231c6e8d6f0a79eee567f",
-        "reviewed": "agent",
-        "target": "95143296e063d550d6f528d42abaa3470ae4d704efc166f22a43e62869c9a707",
-        "targetBlob": "d4ef0bb8f071dd81ad83c4f08cfab195c0055228"
+        "reviewed": "owner",
+        "target": "f4dee2ae1fbd193d59918a51d23c896b8872afab9b4ff14113da931890f8c585",
+        "targetBlob": "2afbda2b3a698286a25039cd7db23e76d0d9cf14"
       },
       "uk": {
         "by": "machine",
