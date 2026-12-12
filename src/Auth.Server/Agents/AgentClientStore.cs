@@ -255,23 +255,17 @@ public sealed class AgentClientStore(AuthDbContext db, IOpenIddictApplicationMan
     /// <summary>
     /// Spec 0023, Operator commands: the application ids of the clients a host block covers (<see cref="CoveredUris"/>), in id order so two
     /// concurrent blocks lock client rows in the same order. <paramref name="host"/> is normalized, as <see cref="TryNormalizeHost"/> gives it.
-    /// The database narrows the rows by text, so a block reads only the rows that name the host; the exact host is decided after parsing.
+    /// Every client is read and the host is decided after parsing, so any spelling the registration accepts is covered.
     /// </summary>
     public async Task<IReadOnlyList<string>> ClientsOnHostAsync(string host, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(host);
 
-        // ILIKE with the host's own LIKE characters escaped (backslash is PostgreSQL's default escape): the match is a plain, case-blind substring.
-        // An IPv6 host sits in brackets in a URI. A name also covers its subdomains (A10), so its pattern has no "//" in front: "a.host" holds
-        // "host"; the exact decision is made after parsing, so "nothost" read here is dropped there. An address covers nothing else.
-        var escaped = host.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal)
-            .Replace("_", "\\_", StringComparison.Ordinal);
-        var pattern = host.Contains(':', StringComparison.Ordinal) ? "%//[" + escaped + "]%" : IsAddress(host) ? "%//" + escaped + "%" : "%" + escaped + "%";
+        // No text pre-filter: a host can be spelled in forms Uri.TryCreate accepts and a text match misses (a soft hyphen, fullwidth letters, an
+        // ideographic full stop, Unicode IDN, a hex IP), and the block must revoke those grants too. block-client is a rare operator command, so
+        // it reads every agent client and decides in memory, on the parsed IdnHost, through CoveredHosts and Covers.
         var rows = await (from c in db.AgentClients.AsNoTracking()
                 join a in db.Set<OpenIddictEntityFrameworkCoreApplication>().AsNoTracking() on c.ApplicationId equals a.Id
-                where (a.ClientId != null && EF.Functions.ILike(a.ClientId, pattern))
-                    || (a.RedirectUris != null && EF.Functions.ILike(a.RedirectUris, pattern))
-                    || (c.ClientUri != null && EF.Functions.ILike(c.ClientUri, pattern))
                 select new { Client = c, a.RedirectUris })
             .ToListAsync(cancellationToken);
         return [.. rows

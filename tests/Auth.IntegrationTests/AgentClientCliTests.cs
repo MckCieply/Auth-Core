@@ -335,6 +335,32 @@ public sealed class AgentClientCliTests(PostgresFixture postgres, KeyMaterialFix
         Assert.Equal("invalid_client", AgentFlows.ErrorOf(refresh));
     }
 
+    [Theory]
+    [InlineData("soft")]
+    [InlineData("fullwidth")]
+    [InlineData("ideographic")]
+    public async Task A_client_uri_spelled_in_another_accepted_form_is_still_covered(string form)
+    {
+        var shy = char.ConvertFromUtf32(0xAD);
+        var clientUri = form switch
+        {
+            "soft" => "https://exa" + shy + "mple.com/",
+            "fullwidth" => "https://" + char.ConvertFromUtf32(0xFF45) + "xample.com/",
+            _ => "https://example" + char.ConvertFromUtf32(0x3002) + "com/",
+        };
+        var (company, _, session) = await PersonAsync();
+        var (response, body) = await AgentFlows.RegisterAsync(
+            Client, AgentFlows.RegistrationBody(redirects: [AgentFlows.LoopbackRedirect], clientUri: clientUri));
+        Assert.Equal(System.Net.HttpStatusCode.Created, response.StatusCode);
+        var tokens = await TokensAsync(await CodeAsync(session, company, Query(body.GetProperty("client_id").GetString()!)));
+
+        var (code, output, _) = await RunCliAsync("block-client", "--host", "example.com");
+
+        Assert.Equal(AdminCli.Done, code);
+        Assert.Contains("blocked, 1 grants revoked", output, StringComparison.Ordinal);
+        Assert.False(await IsLiveAsync(tokens.GrantId));
+    }
+
     [Fact]
     public async Task The_clients_of_a_host_come_back_in_id_order()
     {
