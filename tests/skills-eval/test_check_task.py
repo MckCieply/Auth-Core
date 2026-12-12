@@ -211,6 +211,8 @@ def test_a_folder_named_once_names_its_leaves_in_the_same_paragraph() -> None:
     items = "- `.auth-core/` (hooks)\n- `kit.json`\n"
     assert not names(items, ".auth-core/kit.json")
     assert not names("Wrote `.auth-core/` and `other-kit.json`.", ".auth-core/kit.json")
+    other = "- `.auth-core/` (`kit.json`), `.github/hooks/auth-core.json`\n"
+    assert not names(other, ".auth-core/hooks") and names(other, ".auth-core/kit.json")
 
 
 def test_the_literal_path_still_names_itself() -> None:

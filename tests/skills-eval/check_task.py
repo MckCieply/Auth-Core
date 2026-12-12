@@ -946,13 +946,13 @@ def final_text(events: list[dict]) -> str:
 
 def names_path(final: str, rel: str) -> bool:
     """The text names the expected path rel: it holds rel itself (with / or \\), or it holds the folder of rel and, in the same
-    paragraph or list item, the last part of rel as a whole word or path segment (`.auth-core/` (hooks + `kit.json`))."""
+    paragraph or list item, the last part of rel as a whole word that is not part of another path (`.auth-core/` (hooks + `kit.json`))."""
     if rel in final or rel.replace("/", "\\") in final:
         return True
     if "/" not in rel:
         return False
     folder, leaf = rel.rsplit("/", 1)
-    word = re.compile(r"(?<![\w.-])" + re.escape(leaf) + r"(?![\w-]|\.\w)")
+    word = re.compile(r"(?<![\w./\\-])" + re.escape(leaf) + r"(?![\w-]|\.\w)")
     blocks = re.split(r"\n\s*\n|\n(?=[ \t]*(?:[-*+]|\d+[.)])[ \t])", final)
     return any((folder + "/") in block and word.search(block.replace(folder + "/", " ")) for block in blocks)
 
