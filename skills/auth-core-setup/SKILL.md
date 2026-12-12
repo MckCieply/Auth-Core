@@ -67,7 +67,8 @@ question with no default named takes the choice that changes the least and turns
    `.gitignore`, and say why: the secret guard refuses a secret value in any file git does not ignore, `.env` included. To ask is
    to ask and then wait for the answer: write nothing to `.gitignore` before a yes, and write the line when the yes comes. Do not
    let the question stop the work: go on to step 7, and when no answer has come by the end, ask again in your final message.
-   Default when no one answers: add the line `.env` to `.gitignore`.
+   Default when no one answers: add the line `.env` to `.gitignore`. This replaces the wait for a yes only when the developer
+   said not to ask or to work on their own.
 7. **Run the installer** from the project's root, as one command on its own, in the form relative to the project that this
    line prints, where `<skill>` is the folder this `SKILL.md` was loaded from, relative to the project root, or its absolute
    path when it lies outside the project (for Claude Code `.claude/skills/auth-core-setup`):

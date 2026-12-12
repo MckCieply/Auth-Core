@@ -12,10 +12,11 @@ in `/auth`.
 
 ## Settings
 
-Ask for the MCP server's exact address (`https`, no trailing slash, for example `https://app.example.com/mcp`). Default when no one answers: `https://app.example.com/mcp` in the environment template. It is
+Ask for the MCP server's exact address (`https`, no trailing slash, for example `https://app.example.com/mcp`). It is
 `AUTH_MCP_RESOURCE` in Auth-Core and the audience of the MCP server's token check. It is never the product's person audience.
 `AUTH_FRONTEND_AGENT_CONSENT_URL` is the consent screen's address, on the issuer's origin. Write both into the environment
-templates of `auth-core-setup`, with no secret value.
+templates of `auth-core-setup`, with no secret value. Default when no one answers: `https://app.example.com/mcp` as the MCP
+server's address in the environment template.
 
 ## Backend (FastAPI)
 
