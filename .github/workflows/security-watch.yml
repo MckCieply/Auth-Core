@@ -1,0 +1,127 @@
+# Watches for new security advisories that touch the .NET side of Auth-Core (issue #41). Dependabot cannot alarm on .NET here:
+# GitHub's dependency graph shows the NuGet packages without versions (central package management), and the .NET runtime inside
+# the Docker image is not a NuGet package at all. So three checks run every 2 hours: the NuGet packages (direct and transitive),
+# the runtime of the pinned base image against Microsoft's release metadata, and a Trivy scan of the published image.
+# A FAILED RUN IS THE ALARM: GitHub mails the owner when a scheduled run fails. It gates no merge (docs/operations/security-watch.md).
+# By hand: gh workflow run security-watch.yml -f ref=v0.6.0 (checks only that ref; the image scan is skipped).
+name: security-watch
+
+on:
+  schedule:
+    - cron: '17 */2 * * *'
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Tag, branch or commit to check instead of main and the latest release (the image scan is skipped)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  refs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      refs: ${{ steps.refs.outputs.refs }}
+      tag: ${{ steps.refs.outputs.tag }}
+    steps:
+      - id: refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_REF: ${{ inputs.ref }}
+        run: |
+          if [ -n "$INPUT_REF" ]; then
+            echo "refs=$(python3 -c 'import json,sys; print(json.dumps([sys.argv[1]]))' "$INPUT_REF")" >> "$GITHUB_OUTPUT"
+            echo "tag=" >> "$GITHUB_OUTPUT"
+          else
+            tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)
+            echo "refs=$(python3 -c 'import json,sys; print(json.dumps(["main", sys.argv[1]]))' "$tag")" >> "$GITHUB_OUTPUT"
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
+
+  nuget:
+    needs: refs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ${{ fromJSON(needs.refs.outputs.refs) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Self-test
+        run: python3 scripts/security-watch.py --self-test
+      - name: NuGet packages of ${{ matrix.ref }}
+        env:
+          REF: ${{ matrix.ref }}
+        run: |
+          set +e
+          python3 scripts/security-watch.py nuget . | tee findings.txt
+          status=${PIPESTATUS[0]}
+          {
+            echo "### NuGet packages of \`$REF\` (exit $status)"
+            echo '```'
+            cat findings.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+  runtime:
+    needs: refs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ${{ fromJSON(needs.refs.outputs.refs) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - name: Self-test
+        run: python3 scripts/security-watch.py --self-test
+      - name: .NET runtime of the base image at ${{ matrix.ref }}
+        env:
+          REF: ${{ matrix.ref }}
+        run: |
+          set +e
+          python3 scripts/security-watch.py runtime . | tee findings.txt
+          status=${PIPESTATUS[0]}
+          {
+            echo "### .NET runtime of the base image at \`$REF\` (exit $status)"
+            echo '```'
+            cat findings.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+  image:
+    needs: refs
+    if: ${{ inputs.ref == '' && needs.refs.outputs.tag != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Trivy scan of the published image of ${{ needs.refs.outputs.tag }}
+        env:
+          TAG: ${{ needs.refs.outputs.tag }}
+        run: |
+          set +e
+          image="ghcr.io/mckcieply/auth-core:${TAG#v}"
+          docker run --rm aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress "$image" | tee findings.txt
+          status=${PIPESTATUS[0]}
+          {
+            echo "### Trivy scan of \`$image\` (exit $status)"
+            echo '```'
+            cat findings.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
