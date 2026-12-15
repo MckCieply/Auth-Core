@@ -11,6 +11,7 @@ project's text; a lesson about a product goes to that project's own lessons file
 - 2026-12-01 (auth-core-site): "Auth" in a headline or a description is "autoryzacja"; "logowanie" is only signing in. Why: the owner rejected a headline that narrowed it.
 - 2026-12-04 (auth-core-site): The users of an app are "użytkownicy"; where a text sets people against programs, "ludzie" is right. Why: the owner approved "ludzi" next to keys for programs, after an earlier lesson had banned it.
 - 2026-12-06 (auth-core-site): A limit that covers two nouns joined by "lub" goes after both as a phrase that agrees with both ("nie starsze niż …"), not as a trailing prepositional phrase. Why: the reviewer read a time limit as covering only the second noun.
+- 2026-12-15 (auth-core-site): Something that affects every item of a set reads more naturally with "wszystkich" and a plural noun than with "każdego" and a singular one. Why: the reviewer marked "każdego" in a sentence about earlier releases.
 
 ## de
 
@@ -33,6 +34,7 @@ project's text; a lesson about a product goes to that project's own lessons file
 - 2026-12-04 (auth-core-site): "One" that means exactly one is "une seule", and a qualifier such as "admin" stays ("d'administration"); a bare "une" reads as any. Why: the reviewer found both lost in a version summary.
 - 2026-12-06 (auth-core-site): A time limit after "X ou Y" attaches to the nearest noun, and "toutes deux" reads as both being required; a plural adjective ("récentes") covers either one. Why: two review rounds read the limit first as covering only the confirmation, then as requiring both.
 - 2026-12-06 (auth-core-site): "Admins" is clipped jargon; write "administrateurs". Why: the reviewer marked it as a must-fix next to the plain register of the neighbouring entries.
+- 2026-12-15 (auth-core-site): A defect that affects something is "touche", not "présent dans", when the defect sits elsewhere. Why: the reviewer read "présentes" as placing the flaws inside the images.
 
 ## es
 
@@ -40,6 +42,7 @@ project's text; a lesson about a product goes to that project's own lessons file
 - 2026-12-01 (auth-core-site): The users of an app are "usuarios", not "gente" or "personas". Why: a reader who saw only the Spanish asked whether they differ.
 - 2026-12-06 (auth-core-site): A limit after "X o Y" is best given as a plural participle ("hechos en …"); "ambos" after "o" reads as both being required. Why: two review rounds read the limit first as covering only "confirmación", then as requiring both.
 - 2026-12-06 (auth-core-site): "su" plus a role ("su administrador") reads as whoever holds that role in general; name the person by what they do ("el administrador que la crea"). Why: a must-fix that changed whose permissions limit a key.
+- 2026-12-15 (auth-core-site): Where a bug sits takes "en", not "de"; "de" reads as the owner of the thing named before it. Why: the reviewer found an ambiguous "de" after "denegación de servicio".
 
 ## uk
 
@@ -53,3 +56,4 @@ project's text; a lesson about a product goes to that project's own lessons file
 - 2026-12-06 (auth-core-site): A limit that covers two nouns goes in a plural participle agreeing with both ("виконані …"). Why: the reviewer read a time limit as covering only "підтвердження".
 - 2026-12-06 (auth-core-site): A verbal noun without its object ("для створення") leaves the reader guessing; write "щоб створити" plus the object. Why: the reviewer asked what was being created.
 - 2026-12-06 (auth-core-site): "Автор" for whoever makes a technical object is stiff; use a relative clause ("який його створює"). Why: the re-reviewer marked it.
+- 2026-12-15 (auth-core-site): An English "bug" is "помилка"; "вразливість" says more (a security flaw) and is right only where the English says vulnerability. Why: the reviewer marked "вразливості" as stronger than the English.
