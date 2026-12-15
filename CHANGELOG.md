@@ -1,7 +1,22 @@
 # Changelog
 
 All notable changes to Auth-Core. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are those of the tags
-(`v0.6.0` for the service and its image; `python-v0.2.0` for the Python package in `clients/python/`).
+(`v0.6.1` for the service and its image; `python-v0.2.0` for the Python package in `clients/python/`).
+
+## 0.6.1 - 2026-12-15
+
+A patch release of `0.6.0`: the same code, on the patched .NET 10.0.16. Every earlier image runs a .NET runtime with the
+denial-of-service bugs below; moving to `0.6.1` is a change of the image tag.
+
+### Security
+
+- The image runs .NET and ASP.NET Core 10.0.16: both base images in `src/Auth.Server/Dockerfile` (`sdk:10.0` and
+  `aspnet:10.0-noble-chiseled`) move to digests built on 10.0.16. Microsoft's advisories of 2026-12-10 (CVE-2026-128145,
+  CVE-2026-133289, CVE-2026-136581; GHSA-jhxf-6qff-p2jg, GHSA-fq9x-gv3c-8fxr, GHSA-47j5-f64q-w7xc) cover runtimes 10.0.0 to 10.0.15,
+  so every image up to `0.6.0` is affected ([#41](https://github.com/MckCieply/Auth-Core/issues/41)).
+- The Microsoft 10.0.x packages move to 10.0.16, and `Directory.Packages.props` pins `Microsoft.Bcl.Cryptography` (transitive, at
+  10.0.2) to 10.0.16. NuGet audit reported the same advisories for them, and the build treats warnings as errors, so `0.6.0` no
+  longer restored from source.
 
 ## 0.6.0 - 2026-12-06
 
