@@ -1,5 +1,5 @@
-# Builds the project site (site/) and publishes it to GitHub Pages (spec 0018, Workflow). The only workflow of the
-# repository: it gates no merge (docs/workflow.md). withastro/action runs npm install and
+# Builds the project site (site/) and publishes it to GitHub Pages (spec 0018, Workflow). It gates no merge (docs/workflow.md);
+# the other workflow, security-watch.yml, only watches for new advisories. withastro/action runs npm install and
 # npm run build in site/, so the prebuild (the translation kit's and the site's tests, the i18n check) and the postbuild checks
 # run here as they do locally.
 name: site

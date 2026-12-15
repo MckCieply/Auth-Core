@@ -45,3 +45,7 @@ gh release edit v0.5.0 --notes-file /tmp/notes.md
 ```
 
 Run the script again first if the changelog changed.
+
+## After the release
+
+The [security watch](security-watch.md) scans the image of the latest release every 2 hours, so a new advisory against it mails the owner.
