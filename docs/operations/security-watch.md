@@ -17,6 +17,10 @@ A failed run is the alarm. GitHub mails the owner when a scheduled run fails. Th
 
 To clear an alarm, fix it: move the package or the base image digest to the patched version, then release. Waiting does not clear a real finding. A run broken by a network error (exit 2) clears itself on the next run.
 
+## Accepting a finding for a limited time
+
+When a finding has no fix yet (for example the base image is not rebuilt), the alarm would fire every 2 hours with nothing to do. Then add the finding to [`.trivyignore.yaml`](../../.trivyignore.yaml) with a `statement` that says why it is safe and an `expired_at` date, one week ahead at most. The image scan reads that file. On the `expired_at` date the entry stops working, the alarm returns by itself, and the finding must be fixed or accepted again on purpose. This covers the Trivy scan only; the NuGet and runtime checks have no such file.
+
 ## Run it by hand
 
 ```
