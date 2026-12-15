@@ -8,7 +8,7 @@
 # Both base images are pinned by digest: the tag says which release, the digest says which bytes, so the image cannot change under
 # the tag. Updating them is a deliberate commit (docker buildx imagetools inspect <image:tag> prints the index digest).
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:e70cdb7f80b0348f5cb85f19a8f670fca061f033d57eed12fa003d58b0e06317 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS build
 WORKDIR /src
 
 # Restore first, from project files only, so the package layer is cached until a dependency changes.
@@ -20,7 +20,7 @@ RUN dotnet restore src/Auth.Server/Auth.Server.csproj
 COPY src/ src/
 RUN dotnet publish src/Auth.Server/Auth.Server.csproj -c Release -o /app --no-restore
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled@sha256:48e51f2f6798897be7ac4e775c049ed8fe60d3190f637e1f9c9dc7513efa659c AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled@sha256:2721816bf06e13da5a162a9e3ee759ae475697f75730e25cca647976034896e0 AS runtime
 ARG VERSION=dev
 ARG REVISION=unknown
 LABEL org.opencontainers.image.source="https://github.com/MckCieply/Auth-Core" \
