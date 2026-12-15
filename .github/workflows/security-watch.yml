@@ -50,13 +50,18 @@ jobs:
       matrix:
         ref: ${{ fromJSON(needs.refs.outputs.refs) }}
     steps:
+      # The tooling comes from the workflow's own commit; the ref to check goes into target/ (older tags have no scripts/security-watch.py).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ matrix.ref }}
+          path: target
           persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          global-json-file: global.json
+          global-json-file: target/global.json
       - name: Self-test
         run: python3 scripts/security-watch.py --self-test
       - name: NuGet packages of ${{ matrix.ref }}
@@ -64,7 +69,7 @@ jobs:
           REF: ${{ matrix.ref }}
         run: |
           set +e
-          python3 scripts/security-watch.py nuget . | tee findings.txt
+          python3 scripts/security-watch.py nuget target | tee findings.txt
           status=${PIPESTATUS[0]}
           {
             echo "### NuGet packages of \`$REF\` (exit $status)"
@@ -83,9 +88,14 @@ jobs:
       matrix:
         ref: ${{ fromJSON(needs.refs.outputs.refs) }}
     steps:
+      # The tooling comes from the workflow's own commit; the ref to check goes into target/ (older tags have no scripts/security-watch.py).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ matrix.ref }}
+          path: target
           persist-credentials: false
       - name: Self-test
         run: python3 scripts/security-watch.py --self-test
@@ -94,7 +104,7 @@ jobs:
           REF: ${{ matrix.ref }}
         run: |
           set +e
-          python3 scripts/security-watch.py runtime . | tee findings.txt
+          python3 scripts/security-watch.py runtime target | tee findings.txt
           status=${PIPESTATUS[0]}
           {
             echo "### .NET runtime of the base image at \`$REF\` (exit $status)"
@@ -110,13 +120,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Trivy scan of the published image of ${{ needs.refs.outputs.tag }}
         env:
           TAG: ${{ needs.refs.outputs.tag }}
         run: |
           set +e
           image="ghcr.io/mckcieply/auth-core:${TAG#v}"
-          docker run --rm aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress "$image" | tee findings.txt
+          docker run --rm -v "$PWD:/work:ro" aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress --ignorefile /work/.trivyignore.yaml "$image" | tee findings.txt
           status=${PIPESTATUS[0]}
           {
             echo "### Trivy scan of \`$image\` (exit $status)"
