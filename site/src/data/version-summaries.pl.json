@@ -1,4 +1,5 @@
 {
+  "0.6.2": "Poprawka: ten sam kod na przebudowanych obrazach bazowych .NET 10.0.16, które usuwają groźny błąd w systemowej bibliotece glibc. Dotyczy on wszystkich wcześniejszych obrazów.",
   "0.6.1": "Poprawka: ten sam kod na poprawionym .NET 10.0.16, który usuwa trzy błędy pozwalające zablokować serwer (DoS) w .NET i ASP.NET Core. Dotyczą one wszystkich wcześniejszych obrazów.",
   "0.6.0": "W aplikacji z włączonymi kluczami API administrator firmy sam wydaje, przegląda i unieważnia klucze firmy, z ekranu, bez operatora. Klucz nie ma więcej uprawnień niż administrator, który go tworzy, a do utworzenia potrzebne jest logowanie lub potwierdzenie tożsamości nie starsze niż pięć minut.",
   "0.5.0": "Klucze API dla programów: operator wydaje firmie klucz z wiersza poleceń, a aplikacja przyjmuje go tam, gdzie sama zdecyduje, obok zwykłego logowania ludzi. Domyślnie wyłączone: aplikacja włącza je w swoim manifeście.",

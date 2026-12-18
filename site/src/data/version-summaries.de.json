@@ -1,4 +1,5 @@
 {
+  "0.6.2": "Ein Patch: derselbe Code auf neu gebauten Basis-Images mit .NET 10.0.16, die einen schwerwiegenden Fehler in der Systembibliothek glibc beheben, der jedes frühere Image betrifft.",
   "0.6.1": "Ein Patch: derselbe Code auf dem gepatchten .NET 10.0.16, das drei Denial-of-Service-Fehler in .NET und ASP.NET Core behebt, die jedes frühere Image betreffen.",
   "0.6.0": "Schaltet eine App API-Schlüssel ein, können Admins die Schlüssel ihres Unternehmens auf einer Seite selbst ausstellen, auflisten und widerrufen, ohne den Betreiber. Kein Schlüssel darf mehr als sein Aussteller. Zum Ausstellen braucht es eine Anmeldung oder Bestätigung, je höchstens fünf Minuten alt.",
   "0.5.0": "API-Schlüssel für Programme: Ein Betreiber stellt über die Admin-Befehlszeile einen Schlüssel für ein Unternehmen aus, und das Backend der App nimmt ihn auf den Routen an, die es dafür wählt, neben der Anmeldung von Nutzern. Die Funktion ist ausgeschaltet, bis die App sie im Manifest einschaltet.",

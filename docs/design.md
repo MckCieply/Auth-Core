@@ -60,7 +60,7 @@ maintenance. Versions are pinned in `Directory.Packages.props` at bootstrap.
 | Admin CLI           | Eight hand-parsed subcommands of the same binary (no library; spec 0005) | One image: `auth-server admin create-org ...`        |
 | API docs            | Built-in `Microsoft.AspNetCore.OpenApi` + `Scalar.AspNetCore` (dev only) | OpenAPI document for typed clients later                        |
 | Logging and health  | Built-in `ILogger` (JSON console), built-in health checks     | OpenTelemetry comes after the MVP                              |
-| Container           | `mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled@sha256:2721816bf06e13da5a162a9e3ee759ae475697f75730e25cca647976034896e0` chiseled image, non-root (pinned by digest in the Dockerfile) | Small image, no shell, smaller attack surface                  |
+| Container           | `mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled@sha256:b0d2fb5222beaf8dd6501192a8cafbef42a04fcfcc72602ecd4c4e756aacc2fb` chiseled image, non-root (pinned by digest in the Dockerfile) | Small image, no shell, smaller attack surface                  |
 
 **Tests and tooling**
 

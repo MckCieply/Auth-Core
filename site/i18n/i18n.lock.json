@@ -4935,6 +4935,53 @@
         "target": "57f2f9c1f2e66ed3491b1f0d2a557893f072a8417a6d8716141e978b9255c58a",
         "targetBlob": "344ba0a1a2fe23e6288935ffc4dc40bc7993805e"
       }
+    },
+    "summaries:/0.6.2": {
+      "de": {
+        "by": "machine",
+        "date": "2026-12-17",
+        "from": "6f3df02310e0fcfffc1d0397e6e34ad0abf01e3ccb7ba27b0667b0d6f1f9a8fe",
+        "fromBlob": "542c9c4779e7416fd30891eb4d4f8c7088d9fe66",
+        "reviewed": "agent",
+        "target": "35bd15d6e0c28ba8c80d34758647d5be48996d6e5d536ed50029c2b41c226ab8",
+        "targetBlob": "284c97d16bb15b37de48926a43cd7578cbd416a5"
+      },
+      "es": {
+        "by": "machine",
+        "date": "2026-12-17",
+        "from": "6f3df02310e0fcfffc1d0397e6e34ad0abf01e3ccb7ba27b0667b0d6f1f9a8fe",
+        "fromBlob": "542c9c4779e7416fd30891eb4d4f8c7088d9fe66",
+        "reviewed": "agent",
+        "target": "c6c9ba892fd0ad9f77ebb30fe74659e5e29d3ea9768755dd8a65f7819a9d756d",
+        "targetBlob": "44cdd1f10c3ce7e14e45526cb542b2136f1c090c"
+      },
+      "fr": {
+        "by": "machine",
+        "date": "2026-12-17",
+        "from": "6f3df02310e0fcfffc1d0397e6e34ad0abf01e3ccb7ba27b0667b0d6f1f9a8fe",
+        "fromBlob": "542c9c4779e7416fd30891eb4d4f8c7088d9fe66",
+        "reviewed": "agent",
+        "target": "57af1b5eaf7ada508b2b5cf408a4620adb14f0cfc7b5d5e88db3704f7c60ca11",
+        "targetBlob": "a2baf06aebac602ac527da1b0a5428f2441ebe07"
+      },
+      "pl": {
+        "by": "machine",
+        "date": "2026-12-18",
+        "from": "6f3df02310e0fcfffc1d0397e6e34ad0abf01e3ccb7ba27b0667b0d6f1f9a8fe",
+        "fromBlob": "542c9c4779e7416fd30891eb4d4f8c7088d9fe66",
+        "reviewed": "owner",
+        "target": "04f9c80ee622f11292b4c433082c8e9004112a4a52aff8899c078985599a1cfa",
+        "targetBlob": "1ae4f899c54ce8cdc3dbf3196f43a677ea62c177"
+      },
+      "uk": {
+        "by": "machine",
+        "date": "2026-12-17",
+        "from": "6f3df02310e0fcfffc1d0397e6e34ad0abf01e3ccb7ba27b0667b0d6f1f9a8fe",
+        "fromBlob": "542c9c4779e7416fd30891eb4d4f8c7088d9fe66",
+        "reviewed": "agent",
+        "target": "aa2033d16b84535ded852a7b80603717be50b46eab6f9dcc88930e0bf7d6891d",
+        "targetBlob": "1e3ddb8670a1395e5d96bd9417b1ca9543bf57c9"
+      }
     }
   }
 }
