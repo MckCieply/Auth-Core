@@ -1,7 +1,18 @@
 # Changelog
 
 All notable changes to Auth-Core. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are those of the tags
-(`v0.6.1` for the service and its image; `python-v0.2.0` for the Python package in `clients/python/`).
+(`v0.6.2` for the service and its image; `python-v0.2.0` for the Python package in `clients/python/`).
+
+## 0.6.2 - 2026-12-18
+
+A patch release of `0.6.1`: the same code, on the same .NET 10.0.16, in rebuilt base images. Every earlier image carries the
+glibc bug below; moving to `0.6.2` is a change of the image tag.
+
+### Security
+
+- CVE-2026-136270, a high-severity privilege escalation in glibc (`libc6` 2.39-0ubuntu8.12, fixed in 2.39-0ubuntu8.13): both base
+  images in `src/Auth.Server/Dockerfile` (`sdk:10.0` and `aspnet:10.0-noble-chiseled`) move to the digests Microsoft rebuilt with
+  the fixed library. Every image up to `0.6.1` is affected. The [security watch](docs/operations/security-watch.md) found it.
 
 ## 0.6.1 - 2026-12-15
 

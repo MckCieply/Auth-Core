@@ -1,9 +1,2 @@
 # Findings accepted for a limited time (docs/operations/security-watch.md). The entry stops working on expired_at, so the alarm returns.
-vulnerabilities:
-  - id: CVE-2026-136270
-    statement: >-
-      glibc privilege escalation in the AT_SECURE path (libc6 2.39-0ubuntu8.12, fixed in 2.39-0ubuntu8.13). There is no patched
-      base image yet: the digest of mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled was unchanged on 2026-12-15. The chiseled
-      runtime image has no setuid programs and runs as non-root, so the AT_SECURE path is not reachable. When Microsoft publishes
-      a rebuilt digest, move the Dockerfile digest and release a patch.
-    expired_at: 2026-12-22
+vulnerabilities: []
