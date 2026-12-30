@@ -411,13 +411,26 @@ def footer():
     return "<sub>security-watch · @%s</sub>" % alarm.OWNER
 
 
-def pr_body(plan, run_url):
-    numbers = ", ".join("#%d" % n for n in [plan["issue"]] + plan["others"])
+def closed_by_merge(plan, states):
+    """The issues that the merge may close: every finding in them is fixed by the plan. GitHub closes on a merge to `main` only."""
+    ids = set(plan["ids"])
+    return [n for n in sorted(states) if plan["base"] == "main" and all(ids & set(f["ids"]) for f in states[n]["findings"])]
+
+
+def pr_body(plan, run_url, closes=()):
+    """An issue in `closes` gets a closing keyword: the owner's merge then closes it, and GitHub sends no mail about what the
+    owner did. When the workflow closes an issue, the owner gets one more mail."""
+    later = [n for n in [plan["issue"]] + plan["others"] if n not in closes]
+    issues = []
+    if closes:
+        issues.append("**Zgłoszenie:** zamknie się samo przy merge (%s)" % ", ".join("closes #%d" % n for n in closes))
+    if later:
+        issues.append("**Zgłoszenie:** %s, zamknie się samo, gdy zniknie ostatnia luka" % ", ".join("#%d" % n for n in later))
     return "\n".join([
         "**TLDR:** Testy przeszły, poprawka czeka na merge. Potem potrzebne jest nowe wydanie.", "",
         listed("Zmiana", change_lines(plan)), "",
-        "**Usuwa:** " + alarm.shown_ids(plan["ids"]),
-        "**Zgłoszenie:** %s, zamknie się samo po wydaniu" % numbers, "",
+        "**Usuwa:** " + alarm.shown_ids(plan["ids"]), "",
+        "\n\n".join(issues), "",
         "[przebieg testów](%s)" % run_url, "",
         footer(), ""])
 
@@ -662,7 +675,7 @@ def command_test(root, stages=None):
     return 0
 
 
-def open_pr(root, plan, repo, run_url):
+def open_pr(root, plan, repo, run_url, closes=()):
     """Pushes the branch of the plan and opens its pull request, or finds them. Returns ("pr", number) or ("branch", None).
     Nothing of the checkout is built or run."""
     branch = branch_of(plan)
@@ -680,7 +693,7 @@ def open_pr(root, plan, repo, run_url):
     if found:
         return "pr", found[0]["number"]
     created = run(["gh", "pr", "create", "--repo", repo, "--base", plan["base"], "--head", branch, "--title", pr_title(plan),
-                   "--body-file", "-"], text=pr_body(plan, run_url))
+                   "--body-file", "-"], text=pr_body(plan, run_url, closes))
     if created.returncode != 0:
         if "not permitted to create" in created.stderr:
             return "branch", None
@@ -704,7 +717,7 @@ def command_pr(root):
     pr = None
     if result == "pass":
         try:
-            result, pr = open_pr(pathlib.Path(root).resolve(), plan, repo, run_url)
+            result, pr = open_pr(pathlib.Path(root).resolve(), plan, repo, run_url, closed_by_merge(plan, states))
         except NotApplicable as error:
             print("ERROR: %s" % error)
             result, stage = "error", "apply"
@@ -1014,10 +1027,17 @@ def self_test():
     expect("title", pr_title(direct), "Poprawka gotowa: YamlDotNet 18.1.2")
     expect("title of more", pr_title(together), "Poprawka gotowa: Microsoft.A 10.0.16 i 2 inne")
     expect("title of images", pr_title(moved), "Poprawka gotowa: obraz bazowy .NET")
-    expect("body", pr_body(direct, run_url),
+    expect("body", pr_body(direct, run_url, [7]),
            "**TLDR:** Testy przeszły, poprawka czeka na merge. Potem potrzebne jest nowe wydanie.\n\n"
-           "**Zmiana:** YamlDotNet 18.1.0 na 18.1.2\n\n**Usuwa:** %s\n**Zgłoszenie:** #7, zamknie się samo po wydaniu\n\n"
+           "**Zmiana:** YamlDotNet 18.1.0 na 18.1.2\n\n**Usuwa:** %s\n\n**Zgłoszenie:** zamknie się samo przy merge (closes #7)\n\n"
            "[przebieg testów](%s)\n\n<sub>security-watch · @MckCieply</sub>\n" % (cve[0], run_url))
+    expect("an issue that stays open", [line for line in pr_body(joint, run_url, [4]).splitlines() if "Zgłoszenie" in line],
+           ["**Zgłoszenie:** zamknie się samo przy merge (closes #4)",
+            "**Zgłoszenie:** #9, zamknie się samo, gdy zniknie ostatnia luka"])
+    fixed_one, other_one = {"ids": [direct["ids"][0], "GHSA-zzzz-zzzz-zzzz"]}, {"ids": ["CVE-2020-1"]}
+    held = {9: {"findings": [fixed_one, other_one]}, 7: {"findings": [fixed_one]}}
+    expect("only an issue that is fixed whole", closed_by_merge(direct, held), [7])
+    expect("only a merge to main closes", closed_by_merge(dict(direct, base="release/1"), held), [])
     expect("failed comment", failed_comment(direct, "tests", run_url),
            "**TLDR:** Automatyczna poprawka się nie udała, trzeba ją zrobić ręcznie.\n\n**Próba:** YamlDotNet 18.1.0 na 18.1.2\n\n"
            "**Zatrzymała się na etapie:** testy\n\n[przebieg](%s)\n\n<sub>security-watch · @MckCieply</sub>\n" % run_url)

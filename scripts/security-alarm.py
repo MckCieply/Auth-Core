@@ -444,16 +444,6 @@ def ending(state, tag):
     return "Naprawione: security-watch nie widzi już %s w main, %s ani w obrazie %s." % (gap, clean(tag), version)
 
 
-def closing_title(state):
-    """The title before the issue is closed. GitHub mails about every closing and that mail has no text of ours, so the title
-    says it all, with the word that the owner's mail filter looks for. A comment would be a second mail."""
-    only_image = state["ending"].startswith("Koniec")
-    groups = components(state["findings"])
-    rest = len(groups) - 1
-    return "%s: %s%s (security-watch)" % ("Koniec alarmu" if only_image else "Naprawione", groups[0][0]["component"],
-                                          " i %d %s" % (rest, others_word(rest)) if rest else "")
-
-
 def plan(places, complete, mode, issues, run_url="", tag=""):
     """The actions for one run. `places` is [(where, [finding])], `complete` whether every check of the run gave a result, `mode`
     `full` or `open-only`, `issues` the issues of the label as the REST API gives them."""
@@ -499,7 +489,7 @@ def plan(places, complete, mode, issues, run_url="", tag=""):
             state["resolved"] = True
             if is_open:  # closed before the edit: a resolved state on an open issue would never be closed
                 state["ending"] = ending(state, tag)
-                actions.append({"type": "close", "number": number, "title": closing_title(state)})
+                actions.append({"type": "close", "number": number})
             actions.append({"type": "edit", "number": number, "body": body_of(state)})
             continue
         if state != record["before"]:
@@ -612,7 +602,7 @@ def apply(action, repo):
     elif action["type"] == "comment":
         gh(["issue", "comment", str(action["number"]), "--body-file", "-"] + target, action["body"])
     else:
-        gh(["issue", "edit", str(action["number"]), "--title", action["title"]] + target)
+        # No comment (a second mail) and no new title (mail programs would start a new thread).
         gh(["issue", "close", str(action["number"]), "--reason", "completed"] + target)
 
 
@@ -688,7 +678,7 @@ def self_test():
 
     gone = run_plan([], [opened])
     expect("complete and clean resolves and closes", types(gone), ["close", "edit"])
-    expect("the closing is one mail", gone[0], {"type": "close", "number": 1, "title": "Naprawione: YamlDotNet (security-watch)"})
+    expect("closing adds no comment and no title", gone[0], {"type": "close", "number": 1})
     expect("the ending in the issue", gone[1]["body"].split("\n\n")[0],
            "**Naprawione: security-watch nie widzi już tej luki w main, v0.6.2 ani w obrazie 0.6.2.**")
     back = run_plan([raw([ghsa])], [issue(gone[1]["body"], state="closed")])
@@ -811,12 +801,9 @@ def self_test():
     expect("still unread is silent", run_plan([unread], [issue(failed_body)]), [])
     expect("fix found later", types(run_plan([rich], [issue(failed_body)])), ["edit", "comment"])
 
-    titles = []
-
     def closing(places):
         opened_here = issue(plan(places, True, "full", [], "", "v0.6.2")[0]["body"])
         done = plan([], True, "full", [opened_here], "", "v0.6.2")
-        titles.append(done[0]["title"])
         return state_in(done[1])["ending"]
 
     image_one = raw([cve], kind="image-os", component="libc6")
@@ -830,8 +817,6 @@ def self_test():
     expect("seen elsewhere too", closing([("main", [raw([ghsa])]), ("obraz 0.6.2", [image_one])]),
            "Naprawione: security-watch nie widzi już tych luk w main, v0.6.2 ani w obrazie 0.6.2.")
 
-    expect("closing titles", titles, ["Koniec alarmu: libc6 (security-watch)", "Koniec alarmu: libc6 i 1 inny (security-watch)",
-                                      "Naprawione: libc6 i 1 inny (security-watch)"])
     single, double = run_plan([raw([ghsa])])[0]["body"], run_plan([raw([ghsa]), raw([cve2], component="Other")])[0]["body"]
     expect("parted", (single.count("---\n"), double.count("\n\n---\n\n")), (0, 1))
 
