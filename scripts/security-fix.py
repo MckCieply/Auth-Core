@@ -54,7 +54,7 @@ ALLOWED = (PROPS, SERVER_DOCKERFILE, FAKE_DOCKERFILE, DESIGN)
 # The same scanner as the image job of security-watch.yml (a self-test compares them).
 TRIVY = "aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
 NUGET_INDEX = "https://api.nuget.org/v3-flatcontainer/%s/index.json"
-ATTEMPTS = 3
+ATTEMPTS = alarm.ATTEMPTS
 FINAL = ("pr", "branch", "failed")
 BOT_NAME = "github-actions[bot]"
 BOT_MAIL = "41898282+github-actions[bot]@users.noreply.github.com"
@@ -393,11 +393,10 @@ def change_lines(plan):
 
 
 def pr_title(plan):
-    lines = change_lines(plan)
-    first = lines[0] if plan["packages"] else "obrazu " + short_image(plan["images"][0]["name"])
-    title = "security-watch: poprawka " + first
-    if len(lines) > 1:
-        title += " i %d %s" % (len(lines) - 1, alarm.others_word(len(lines) - 1))
+    parts = ["%s %s" % (p["name"], p["to"]) for p in plan["packages"]] + (["obraz bazowy .NET"] if plan["images"] else [])
+    title = "Poprawka gotowa: " + parts[0]
+    if len(parts) > 1:
+        title += " i %d %s" % (len(parts) - 1, alarm.others_word(len(parts) - 1))
     return title
 
 
@@ -407,38 +406,40 @@ def listed(label, lines):
     return "**%s:**\n%s" % (label, "\n".join("- " + line for line in lines))
 
 
+def footer():
+    """`security-watch` must be in every text: the owner's mail filter lets those through to the inbox."""
+    return "<sub>security-watch dla @%s</sub>" % alarm.OWNER
+
+
 def pr_body(plan, run_url):
     numbers = ", ".join("#%d" % n for n in [plan["issue"]] + plan["others"])
     return "\n".join([
-        "@%s, poprawka od security-watch jest gotowa do przejrzenia." % alarm.OWNER, "",
-        listed("Zmiany", change_lines(plan)),
-        "",
+        "**Testy przeszły, poprawka czeka na merge.** Potem potrzebne jest nowe wydanie.", "",
+        listed("Zmiana", change_lines(plan)), "",
         "**Usuwa:** " + alarm.shown_ids(plan["ids"]),
-        "**Sprawdzone:** build, wszystkie testy, ponowny security-watch, budowa obrazu ([przebieg](%s))" % run_url,
-        "**Dotyczy:** " + numbers, "",
-        "Merge nie wydaje nowej wersji. Zgłoszenie zamknie się samo po wydaniu.", ""])
+        "**Zgłoszenie:** %s, zamknie się samo po wydaniu" % numbers, "",
+        "[przebieg testów](%s)" % run_url, "",
+        footer(), ""])
 
 
 def failed_comment(plan, stage, run_url):
     return "\n".join([
-        "@%s, automatyczna poprawka z security-watch się nie udała." % alarm.OWNER, "",
-        listed("Próba", change_lines(plan)),
-        "",
-        "**Etap:** " + STAGES.get(stage, "nieznany"),
-        "**Szczegóły:** [przebieg](%s)" % run_url, "",
-        "Trzeba ją zrobić ręcznie.", ""])
+        "**Automatyczna poprawka się nie udała, trzeba ją zrobić ręcznie.**", "",
+        listed("Próba", change_lines(plan)), "",
+        "**Zatrzymała się na etapie:** " + STAGES.get(stage, "nieznany"), "",
+        "[przebieg](%s)" % run_url, "",
+        footer(), ""])
 
 
 def branch_comment(plan, repo, run_url):
     link = "https://github.com/%s/compare/%s...%s?expand=1" % (repo, plan["base"], branch_of(plan))
     return "\n".join([
-        "@%s, poprawka od security-watch jest gotowa i sprawdzona, ale GitHub nie pozwolił workflow otworzyć pull requesta."
-        % alarm.OWNER, "",
-        listed("Zmiany", change_lines(plan)),
+        "**Testy przeszły, poprawka jest gotowa.** GitHub nie pozwolił automatowi otworzyć pull requesta: [otwórz go tutaj](%s)." % link,
         "",
-        "**Usuwa:** " + alarm.shown_ids(plan["ids"]),
-        "**Otwórz pull request:** [porównanie](%s)" % link,
-        "**Szczegóły:** [przebieg](%s)" % run_url, ""])
+        listed("Zmiana", change_lines(plan)), "",
+        "**Usuwa:** " + alarm.shown_ids(plan["ids"]), "",
+        "[przebieg testów](%s)" % run_url, "",
+        footer(), ""])
 
 
 def commit_message(plan):
@@ -1010,16 +1011,16 @@ def self_test():
                                                   for path, text in files.items()})
 
     run_url = "https://github.com/o/r/actions/runs/1"
-    expect("title", pr_title(direct), "security-watch: poprawka YamlDotNet 18.1.0 na 18.1.2")
-    expect("title of more", pr_title(together), "security-watch: poprawka Microsoft.A 10.0.12 na 10.0.16 i 2 inne")
-    expect("title of images", pr_title(moved), "security-watch: poprawka obrazu aspnet:10.0-noble-chiseled i 1 inny")
+    expect("title", pr_title(direct), "Poprawka gotowa: YamlDotNet 18.1.2")
+    expect("title of more", pr_title(together), "Poprawka gotowa: Microsoft.A 10.0.16 i 2 inne")
+    expect("title of images", pr_title(moved), "Poprawka gotowa: obraz bazowy .NET")
     expect("body", pr_body(direct, run_url),
-           "@MckCieply, poprawka od security-watch jest gotowa do przejrzenia.\n\n**Zmiany:** YamlDotNet 18.1.0 na 18.1.2\n\n"
-           "**Usuwa:** %s\n**Sprawdzone:** build, wszystkie testy, ponowny security-watch, budowa obrazu ([przebieg](%s))\n"
-           "**Dotyczy:** #7\n\nMerge nie wydaje nowej wersji. Zgłoszenie zamknie się samo po wydaniu.\n" % (cve[0], run_url))
+           "**Testy przeszły, poprawka czeka na merge.** Potem potrzebne jest nowe wydanie.\n\n"
+           "**Zmiana:** YamlDotNet 18.1.0 na 18.1.2\n\n**Usuwa:** %s\n**Zgłoszenie:** #7, zamknie się samo po wydaniu\n\n"
+           "[przebieg testów](%s)\n\n<sub>security-watch dla @MckCieply</sub>\n" % (cve[0], run_url))
     expect("failed comment", failed_comment(direct, "tests", run_url),
-           "@MckCieply, automatyczna poprawka z security-watch się nie udała.\n\n**Próba:** YamlDotNet 18.1.0 na 18.1.2\n\n"
-           "**Etap:** testy\n**Szczegóły:** [przebieg](%s)\n\nTrzeba ją zrobić ręcznie.\n" % run_url)
+           "**Automatyczna poprawka się nie udała, trzeba ją zrobić ręcznie.**\n\n**Próba:** YamlDotNet 18.1.0 na 18.1.2\n\n"
+           "**Zatrzymała się na etapie:** testy\n\n[przebieg](%s)\n\n<sub>security-watch dla @MckCieply</sub>\n" % run_url)
     expect("compare link", "https://github.com/o/r/compare/main...security-watch/%s?expand=1" % key
            in branch_comment(direct, "o/r", run_url), True)
     expect("commit", commit_message(direct), "fix(deps): YamlDotNet 18.1.2 (%s)" % cve[0])
@@ -1030,7 +1031,7 @@ def self_test():
         texts = [pr_title(plan), pr_body(plan, run_url), commit_message(plan), failed_comment(plan, "tests", run_url),
                  branch_comment(plan, "o/r", run_url)]
         expect("no closing keyword, " + name, [t for t in texts if closing.search(t)], [])
-        expect("the mail filter word, " + name, all("security-watch" in t for t in [texts[0], texts[1]]), True)
+        expect("the mail filter word, " + name, all("security-watch dla" in t for t in [texts[1], texts[3], texts[4]]), True)
         expect("commit without trailer, " + name, "\n" in texts[2], False)
 
     expect("tests passed", verdict("success", "checks", "passed"), ("pass", None))

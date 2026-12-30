@@ -38,7 +38,11 @@ GHSA = re.compile(r"^GHSA(?:-[0-9a-z]{4}){3}$", re.IGNORECASE)
 VERSION = re.compile(r"^\d[0-9A-Za-z.+:~_-]{0,80}$")
 URL = re.compile(r"^https://[A-Za-z0-9.-]+(?:/[A-Za-z0-9._~/%?=&#+-]*)?$")
 SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN")
-NU_CODES = {"LOW": "NU1901", "MEDIUM": "NU1902", "HIGH": "NU1903", "CRITICAL": "NU1904"}
+# How the owner reads a severity: `Poważna luka`, `ma poważną lukę`, `w tym poważne`. Nothing for UNKNOWN.
+WORDS = {"CRITICAL": ("krytyczna", "krytyczną", "krytyczne"), "HIGH": ("poważna", "poważną", "poważne"),
+         "MEDIUM": ("średnia", "średnią", "średnie"), "LOW": ("drobna", "drobną", "drobne"), "UNKNOWN": ("", "", "")}
+ATTEMPTS = 3  # how often security-fix.py tries a plan that a broken tool stopped
+RELEASE = re.compile(r"^(?:obraz |v\d)")  # where a finding was seen: the published image or a release tag, not a branch
 KINDS = ("nuget", "runtime", "image-os", "image-app")
 BODY_LIMIT = 60000
 STATE_PLAIN_LIMIT = 20000  # a longer state is compressed: GitHub refuses a body over 65536 characters
@@ -198,30 +202,79 @@ def shown_ids(ids):
 
 
 def effect(entry_list):
+    kinds = {kind for entry in entry_list for kind in entry["kinds"]}
+    image = bool(kinds & {"image-os", "image-app"})
     texts = []
-    for entry in entry_list:
-        for kind in entry["kinds"]:
-            if kind == "nuget":
-                code = NU_CODES.get(severity_of(entry_list), "NU190x")
-                texts.append("build ze źródeł nie działa (błąd %s), a biblioteka może być też w obrazie" % code)
-            elif kind == "runtime":
-                texts.append("obraz działa na .NET bez poprawki bezpieczeństwa")
-            else:
-                texts.append("opublikowany obraz zawiera wadliwy pakiet")
-    return "; ".join(dict.fromkeys(texts))
+    if "nuget" in kinds:
+        texts.append("projekt nie buduje się ze źródeł" + ("" if image else ", biblioteka może też być w obrazie"))
+    if "runtime" in kinds:
+        texts.append("obraz działa na .NET bez poprawki bezpieczeństwa")
+    if image:
+        texts.append("opublikowany obraz zawiera wadliwy pakiet")
+    return ", ".join(texts)
 
 
 def fix_key(text):
     return version_key(text.split(",")[0]) or ((0, 0, 0, 0), 0, ())
 
 
-def fix_line(entry_list):
-    fixes = [e["fixed"] for e in entry_list if e["fixed"]]
-    unread = any(e.get("unchecked") for e in entry_list)
+def fix_note(group, state):
+    """One sentence on the fix of a component. `state` tells what the automatic fix (security-fix.py) has done so far."""
+    fixes = [e["fixed"] for e in group if e["fixed"]]
+    unread = any(e.get("unchecked") for e in group)
+    if state.get("resolved"):
+        return "Zgłoszenie zakończone."
     if not fixes:
-        return "nie udało się sprawdzić, zobacz ogłoszenie" if unread else "jeszcze nie ma"
-    partly = "" if len(fixes) == len(entry_list) else " (nie udało się sprawdzić wszystkich luk)" if unread else " (nie dla wszystkich luk)"
-    return "jest, %s %s%s" % (entry_list[0]["component"], max(fixes, key=fix_key), partly)
+        return ("Nie udało się sprawdzić, czy jest poprawka." if unread
+                else "Poprawki jeszcze nie ma, mail przyjdzie, gdy się pojawi.")
+    fix = "oprawka (%s)" % max(fixes, key=fix_key)
+    if len(fixes) < len(group):
+        return "P%s jest, ale %s." % (fix, "nie wszystkie luki udało się sprawdzić" if unread else "tylko dla części luk")
+    if all(RELEASE.match(place) for e in group for place in e["where"]):
+        return "P%s istnieje, potrzebne jest nowe wydanie." % fix
+    records = state.get("fix")
+    tried = [r for r in (records.values() if isinstance(records, dict) else ())
+             if isinstance(r, dict) and all_ids(group) & set(r.get("ids") or [])]
+    numbers = [r["pr"] for r in tried if r.get("result") == "pr" and type(r.get("pr")) is int]
+    if numbers:
+        return "P%s czeka w #%d." % (fix, max(numbers))
+    if any(r.get("result") == "branch" for r in tried):
+        return "P%s jest gotowa, link jest w komentarzu." % fix
+    if any(r.get("result") == "failed" or (r.get("result") == "error" and (r.get("attempts") or 0) >= ATTEMPTS) for r in tried):
+        return "Automatyczna p%s się nie udała, trzeba ją zrobić ręcznie." % fix
+    return "P%s jest już przygotowywana." % fix
+
+
+def gaps_word(count):
+    """`luka`, `luki` or `luk`, as Polish counts them."""
+    return "luka" if count == 1 else "luki" if count % 10 in (2, 3, 4) and count % 100 not in (12, 13, 14) else "luk"
+
+
+def lead(group):
+    """`YamlDotNet 18.1.0 ma poważną lukę.` or `.NET 10.0.12 ma 84 luki, w tym poważne.`"""
+    count, words = vulnerabilities(group), WORDS[severity_of(group)]
+    if count == 1:
+        what = (words[1] + " lukę").strip()
+    else:
+        what = "%d %s" % (count, gaps_word(count)) + (", w tym " + words[2] if words[2] else "")
+    return "%s %s ma %s." % (group[0]["component"], group[0]["version"], what)
+
+
+def sources(group, run):
+    """The line with the ids and the links."""
+    links = list(dict.fromkeys(e["url"] for e in group if e["url"]))
+    shown = shown_ids(alarm_ids(group))
+    if len(links) == 1 and ID.match(shown):
+        parts = ["[%s](%s)" % (shown, links[0])]
+    else:
+        parts = [shown] + ["[opis%s](%s)" % ("" if len(links) == 1 else " %d" % (n + 1), url) for n, url in enumerate(links[:5])]
+    if clean_url(run):
+        parts.append("[przebieg](%s)" % run)
+    return " · ".join(parts)
+
+
+def alarm_ids(group):
+    return list(dict.fromkeys(i for e in group for i in e["ids"]))
 
 
 def components(findings):
@@ -245,8 +298,10 @@ def others_word(count):
 def title_of(findings):
     groups = components(findings)
     first = groups[0]
-    title = "Alarm security-watch: %s %s (%s)" % (first[0]["component"], first[0]["version"], severity_of(first))
     others = len(groups) - 1
+    one = vulnerabilities(findings) == 1
+    words = WORDS[severity_of(first)]
+    title = ("%s luka" % words[0] if one else "%s luki" % words[2]).strip().capitalize() + ": " + first[0]["component"]
     if others:
         title += " i %d %s" % (others, others_word(others))
     return title
@@ -262,29 +317,23 @@ def state_comment(state):
 
 
 def body_of(state):
+    """The mail of the owner. `security-watch` must stay in every text: the owner's mail filter lets those through to the inbox."""
     several = vulnerabilities(state["findings"]) > 1
-    head = "@%s, security-watch znalazł %s w zależnościach Auth-Core." % (OWNER, "luki" if several else "lukę")
-    tail = ["security-watch nie ocenia, czy serwer da się tą luką zaatakować.",
-            "Ręczne zamknięcie tego zgłoszenia wyłącza dalsze maile o %s." % ("tych lukach" if several else "tej luce"), "",
-            state_comment(state)]
+    tail = ["<sub>security-watch dla @%s. Ręczne zamknięcie tego zgłoszenia wyłącza maile o %s.</sub>"
+            % (OWNER, "tych lukach" if several else "tej luce"), "", state_comment(state)]
     blocks = []
     groups = components(state["findings"])
-    for group in groups:
-        links = list(dict.fromkeys(e["url"] for e in group if e["url"]))
-        details = ["[ogłoszenie%s](%s)" % ("" if len(links) == 1 else " %d" % (n + 1), url) for n, url in enumerate(links[:5])]
-        if clean_url(state.get("run")):
-            details.append("[przebieg sprawdzenia](%s)" % state["run"])
-        block = ["### %s %s (%s)" % (group[0]["component"], group[0]["version"], severity_of(group)),
-                 "**Luka:** " + shown_ids([i for e in group for i in e["ids"]]),
-                 "**Skutek:** " + effect(group),
-                 "**Gdzie:** " + ", ".join(dict.fromkeys(p for e in group for p in e["where"])),
-                 "**Poprawka:** " + fix_line(group),
-                 "**Szczegóły:** " + (", ".join(details) or "brak"), ""]
-        if len("\n".join([head, ""] + blocks + block + tail)) > BODY_LIMIT:
+    for number, group in enumerate(groups):
+        block = ["---", ""] if number else []
+        block += ["**%s** %s" % (lead(group), fix_note(group, state)), "",
+                  "**Gdzie:** " + ", ".join(dict.fromkeys(p for e in group for p in e["where"])),
+                  "**Skutek:** " + effect(group), "",
+                  sources(group, state.get("run")), ""]
+        if len("\n".join(blocks + block + tail)) > BODY_LIMIT:
             blocks += ["Pozostałych komponentów (%d) nie pokazano, są w przebiegu." % (len(groups) - len(blocks)), ""]
             break
         blocks.append("\n".join(block))
-    return "\n".join([head, ""] + blocks + tail) + "\n"
+    return "\n".join(blocks + tail) + "\n"
 
 
 def read_state(body):
@@ -378,7 +427,7 @@ def plan(places, complete, mode, issues, run_url="", tag=""):
             for component, fixed, ids in record["news"]:
                 fixes.setdefault((component, fixed), []).extend(ids)
             text = ", ".join("%s %s (%s)" % (c, f, shown_ids(list(dict.fromkeys(ids)))) for (c, f), ids in fixes.items())
-            actions.append({"type": "comment", "number": number, "body": "Jest już poprawka: %s." % text[:BODY_LIMIT]})
+            actions.append({"type": "comment", "number": number, "body": "**Jest już poprawka:** %s.\n\n<sub>security-watch</sub>\n" % text[:BODY_LIMIT]})
 
     if pending:
         state = {"findings": pending, "resolved": False, "run": clean_url(run_url)}
@@ -495,8 +544,9 @@ def self_test():
 
     first = run_plan([raw([ghsa])])
     expect("new finding opens one", types(first), ["create"])
-    expect("title", first[0]["title"], "Alarm security-watch: YamlDotNet 18.1.0 (HIGH)")
-    for text in ("security-watch", "@MckCieply", "**Luka:** " + ghsa, "błąd NU1903", "**Gdzie:** main", "**Poprawka:** jeszcze nie ma"):
+    expect("title", first[0]["title"], "Poważna luka: YamlDotNet")
+    for text in ("security-watch", "@MckCieply", "[%s](%s)" % (ghsa, url), "**YamlDotNet 18.1.0 ma poważną lukę.** Poprawki jeszcze nie ma",
+                 "**Gdzie:** main\n", "projekt nie buduje się ze źródeł, biblioteka może też być w obrazie"):
         expect("body has " + text, text in first[0]["body"], True)
     expect("one mention", first[0]["body"].count("@MckCieply"), 1)
     opened = issue(first[0]["body"])
@@ -513,7 +563,7 @@ def self_test():
     expect("two dozen give one issue", (types(many), len(state_in(many[0])["findings"])), (["create"], 24))
     expect("many in the title", many[0]["title"].endswith(" i 23 inne"), True)
     one = run_plan([raw(dozens, component=".NET", kind="runtime", fixed="10.0.17", version="10.0.16")])
-    expect("first five and the count", "**Luka:** %s (razem 24)\n" % ", ".join(dozens[:5]) in one[0]["body"], True)
+    expect("first five and the count", "\n%s (razem 24) · [opis](" % ", ".join(dozens[:5]) in one[0]["body"], True)
 
     next_to = run_plan([raw([ghsa]), raw([cve2], component="Other")], [opened])
     expect("new id next to a covered one", [(types(next_to)), [e["ids"] for e in state_in(next_to[0])["findings"]]],
@@ -570,13 +620,13 @@ def self_test():
         raise ToolError("rate limit")
 
     worse = dict(raw([cve2], link=url), severity="MEDIUM")
-    expect("one build code per component", run_plan([raw([ghsa]), worse])[0]["body"].count("NU190"), 1)
+    expect("one effect per component", run_plan([raw([ghsa]), worse])[0]["body"].count("nie buduje się"), 1)
     failed = run_plan([enrich(raw([ghsa]), broken)])
     expect("failed enrichment still alarms", (types(failed), state_in(failed[0])["findings"][0]["fixed"]), (["create"], None))
 
     learned = run_plan([rich], [opened])
     expect("fix becoming known comments once", types(learned), ["edit", "comment"])
-    expect("fix comment", learned[1]["body"], "Jest już poprawka: YamlDotNet 18.1.2 (%s)." % cve)
+    expect("fix comment", learned[1]["body"], "**Jest już poprawka:** YamlDotNet 18.1.2 (%s).\n\n<sub>security-watch</sub>\n" % cve)
     expect("more ids are added", state_in(learned[0])["findings"][0]["ids"], [ghsa, cve])
     expect("and not again", run_plan([rich], [issue(learned[0]["body"])]), [])
     expect("no comment on a muted one", types(run_plan([rich], [muted])), ["edit"])
@@ -615,7 +665,7 @@ def self_test():
     expect("a shared CVE does not silence a release", (types(rest), [e["ids"] for a in rest for e in state_in(a)["findings"]]),
            (["create"], [[three[1]], [three[2]]]))
     block = run_plan([net(three)])[0]["body"]
-    expect("one block for the release", (block.count("### .NET"), "**Luka:** %s\n" % ", ".join(three) in block), (1, True))
+    expect("one block for the release", (block.count("**.NET"), "\n%s · " % ", ".join(three) in block), (1, True))
     bare = run_plan([net([])])
     expect("a release without ids is one entry", len(state_in(bare[0])["findings"]), 1)
 
@@ -638,13 +688,13 @@ def self_test():
         {"package": {"ecosystem": "nuget", "name": "YamlDotNet"}, "vulnerable_version_range": "<= 18.1.0",
          "first_patched_version": None}]})
     other = enrich(raw([ghsa]), lambda _: {"cve_id": cve, "vulnerabilities": []})
-    unsure = "**Poprawka:** nie udało się sprawdzić, zobacz ogłoszenie"
+    unsure = "Nie udało się sprawdzić, czy jest poprawka."
     failed_body = run_plan([unread])[0]["body"]
     expect("failed lookup says so", unsure in failed_body, True)
     expect("no matching range says so", unsure in run_plan([other])[0]["body"], True)
-    expect("read without a fix", "**Poprawka:** jeszcze nie ma" in run_plan([no_fix])[0]["body"], True)
+    expect("read without a fix", "Poprawki jeszcze nie ma" in run_plan([no_fix])[0]["body"], True)
     read_later = run_plan([no_fix], [issue(failed_body)])
-    expect("corrected silently", (types(read_later), "**Poprawka:** jeszcze nie ma" in read_later[0]["body"]), (["edit"], True))
+    expect("corrected silently", (types(read_later), "Poprawki jeszcze nie ma" in read_later[0]["body"]), (["edit"], True))
     expect("still unread is silent", run_plan([unread], [issue(failed_body)]), [])
     expect("fix found later", types(run_plan([rich], [issue(failed_body)])), ["edit", "comment"])
 
@@ -664,11 +714,37 @@ def self_test():
            "Naprawione: security-watch nie widzi już tych luk w main, v0.6.2 ani w obrazie 0.6.2.")
 
     single, double = run_plan([raw([ghsa])])[0]["body"], run_plan([raw([ghsa]), raw([cve2], component="Other")])[0]["body"]
-    expect("first line, one", "znalazł lukę w" in single, True)
-    expect("first line, two", "znalazł luki w" in double, True)
-    expect("last line, one", "Ręczne zamknięcie tego zgłoszenia wyłącza dalsze maile o tej luce." in single, True)
-    expect("last line, two", "Ręczne zamknięcie tego zgłoszenia wyłącza dalsze maile o tych lukach." in double, True)
-    expect("run link", "[przebieg sprawdzenia](https://github.com/o/r/actions/runs/1)" in single, True)
+    expect("parted", (single.count("---\n"), double.count("\n\n---\n\n")), (0, 1))
+
+    def note(places, fixed="18.1.2", **state):
+        built = plan([(p, [raw([ghsa], fixed=fixed)]) for p in places], True, "full", [])[0]
+        return body_of(dict(state_in(built), **state)).split("** ", 1)[1].split("\n", 1)[0]
+
+    def tried(result, pr=None, ids=(ghsa,), attempts=1):
+        return {"0123456789abcdef": {"result": result, "attempts": attempts, "pr": pr, "ids": list(ids)}}
+
+    expect("on main it is being prepared", note(["main", "v0.6.2"]), "Poprawka (18.1.2) jest już przygotowywana.")
+    expect("only in a release", note(["v0.6.2", "obraz 0.6.2"]), "Poprawka (18.1.2) istnieje, potrzebne jest nowe wydanie.")
+    expect("no fix", note(["main"], None), "Poprawki jeszcze nie ma, mail przyjdzie, gdy się pojawi.")
+    expect("pull request", note(["main"], fix=tried("pr", 7)), "Poprawka (18.1.2) czeka w #7.")
+    expect("branch", note(["main"], fix=tried("branch")), "Poprawka (18.1.2) jest gotowa, link jest w komentarzu.")
+    expect("failed fix", note(["main"], fix=tried("failed")),
+           "Automatyczna poprawka (18.1.2) się nie udała, trzeba ją zrobić ręcznie.")
+    expect("a broken tool is tried again", note(["main"], fix=tried("error")), "Poprawka (18.1.2) jest już przygotowywana.")
+    expect("until the last attempt", note(["main"], fix=tried("error", attempts=ATTEMPTS)),
+           "Automatyczna poprawka (18.1.2) się nie udała, trzeba ją zrobić ręcznie.")
+    expect("a fix of something else", note(["main"], fix=tried("pr", 7, [cve2])), "Poprawka (18.1.2) jest już przygotowywana.")
+    expect("resolved", note(["main"], resolved=True), "Zgłoszenie zakończone.")
+    several = run_plan([raw([ghsa], fixed="18.1.2"), raw([cve2])])[0]
+    expect("a fix for a part", "Poprawka (18.1.2) jest, ale tylko dla części luk." in several["body"], True)
+    expect("two in one component", (several["title"], "**YamlDotNet 18.1.0 ma 2 luki, w tym poważne.**" in several["body"]),
+           ("Poważne luki: YamlDotNet", True))
+    expect("counted", [gaps_word(n) for n in (1, 2, 5, 12, 22, 84)], ["luka", "luki", "luk", "luk", "luki", "luki"])
+    nothing = run_plan([dict(raw([ghsa]), severity="UNKNOWN")])[0]
+    expect("unknown severity", (nothing["title"], "YamlDotNet 18.1.0 ma lukę." in nothing["body"]), ("Luka: YamlDotNet", True))
+    expect("last line, one", "Ręczne zamknięcie tego zgłoszenia wyłącza maile o tej luce." in single, True)
+    expect("last line, two", "Ręczne zamknięcie tego zgłoszenia wyłącza maile o tych lukach." in double, True)
+    expect("run link", "[przebieg](https://github.com/o/r/actions/runs/1)" in single, True)
 
     for failure in failures:
         print("FAIL " + failure)
