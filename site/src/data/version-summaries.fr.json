@@ -1,4 +1,5 @@
 {
+  "0.6.3": "Un correctif : le même code avec la bibliothèque YAML YamlDotNet 18.1.2, qui répare un bogue grave de cette bibliothèque et permet à nouveau de compiler Auth-Core depuis les sources. Auth-Core n'utilise pas la partie touchée : les serveurs en service n'étaient donc pas exposés.",
   "0.6.2": "Un correctif : le même code sur des images de base .NET 10.0.16 reconstruites, qui réparent un bogue grave dans la bibliothèque système glibc, lequel touche toutes les images précédentes.",
   "0.6.1": "Un correctif : le même code sur le .NET 10.0.16 corrigé, qui répare trois failles de déni de service dans .NET et ASP.NET Core, qui touchent toutes les images précédentes.",
   "0.6.0": "Si l'application active les clés API, les administrateurs émettent, consultent et révoquent eux-mêmes les clés de leur entreprise via un écran, sans opérateur. Aucune clé n'a plus d'autorisations que son créateur ; la créer exige une connexion ou une confirmation récentes (moins de cinq minutes).",

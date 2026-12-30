@@ -1,4 +1,5 @@
 {
+  "0.6.3": "Un parche: el mismo código con la biblioteca YAML YamlDotNet 18.1.2, que corrige un error grave de la propia biblioteca y permite volver a compilar Auth-Core desde el código fuente. Auth-Core no usa la parte afectada, así que los servidores en marcha no estuvieron expuestos.",
   "0.6.2": "Un parche: el mismo código sobre imágenes base de .NET 10.0.16 reconstruidas, que corrigen un error grave en la biblioteca del sistema glibc, el cual afecta a todas las imágenes anteriores.",
   "0.6.1": "Un parche: el mismo código sobre el .NET 10.0.16 con parches, que corrige tres errores de denegación de servicio en .NET y ASP.NET Core, los cuales afectan a todas las imágenes anteriores.",
   "0.6.0": "Si la app activa las claves de API, los administradores emiten, consultan y revocan ellos mismos las claves de su empresa desde una pantalla, sin el operador. Ninguna clave da más permisos que quien la crea, y crearla exige un inicio de sesión o una confirmación hechos en los últimos cinco minutos.",
