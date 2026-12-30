@@ -16,7 +16,8 @@ What it does (docs/operations/security-watch.md):
   - a finding is covered when any of its ids is in an unresolved issue, open or closed; all uncovered findings of a run go into one
     new issue, in Polish, for the owner;
   - an issue closed by hand mutes its findings; an issue none of whose ids is found in a complete run is resolved (and closed);
-  - a fixed version that becomes known is written to the issue with one comment.
+  - a fixed version that becomes known is written to the issue with one comment;
+  - the mail says in one sentence what an attacker can do: ready Polish words, chosen by the impact and the type in the advisory.
 """
 import base64
 import copy
@@ -28,6 +29,7 @@ import re
 import subprocess
 import sys
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 
 LABEL = "security-watch"
 OWNER = "MckCieply"
@@ -38,9 +40,23 @@ GHSA = re.compile(r"^GHSA(?:-[0-9a-z]{4}){3}$", re.IGNORECASE)
 VERSION = re.compile(r"^\d[0-9A-Za-z.+:~_-]{0,80}$")
 URL = re.compile(r"^https://[A-Za-z0-9.-]+(?:/[A-Za-z0-9._~/%?=&#+-]*)?$")
 SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN")
-# How the owner reads a severity: `Poważna luka`, `ma poważną lukę`, `w tym poważne`. Nothing for UNKNOWN.
-WORDS = {"CRITICAL": ("krytyczna", "krytyczną", "krytyczne"), "HIGH": ("poważna", "poważną", "poważne"),
-         "MEDIUM": ("średnia", "średnią", "średnie"), "LOW": ("drobna", "drobną", "drobne"), "UNKNOWN": ("", "", "")}
+# A severity in the title: `Poważna luka`, `Poważne luki`. Nothing for UNKNOWN.
+WORDS = {"CRITICAL": ("krytyczna", "krytyczne"), "HIGH": ("poważna", "poważne"), "MEDIUM": ("średnia", "średnie"),
+         "LOW": ("drobna", "drobne"), "UNKNOWN": ("", "")}
+# What an attacker can do, the worst first: the words for the mail, the phrase of an advisory, and the CWE types that mean it.
+THREATS = {
+    "code": ("uruchomić własny kod", "remote code execution|arbitrary code|code injection",
+             "77 78 88 94 95 119 120 121 122 123 134 190 415 416 502 787 843 1321"),
+    "login": ("podszyć się pod kogoś innego", "spoofing|authentication bypass|impersonat", "287 288 289 290 294 295 306 345 347 384 640"),
+    "rights": ("zdobyć większe uprawnienia", "(?:elevation of|escalation of) privilege|privilege escalation",
+               "59 266 269 276 284 285 379 639 732 862 863"),
+    "bypass": ("obejść zabezpieczenie", "security feature bypass", "299 358 693"),
+    "leak": ("odczytać cudze dane", "information disclosure", "22 125 200 201 209 522 532 918"),
+    "script": ("uruchomić własny skrypt w przeglądarce użytkownika", "cross-site scripting", "79 80"),
+    "change": ("zmienić cudze dane", "data tampering", "352 915"),
+    "stop": ("wyłączyć aplikację", "denial of service|stack exhaustion", "130 248 400 401 405 407 409 476 674 770 772 776 789 833 834 835 1333"),
+}
+LOOKUPS = 150  # the most advisories read in one run; the rest is described in a later one
 ATTEMPTS = 3  # how often security-fix.py tries a plan that a broken tool stopped
 RELEASE = re.compile(r"^(?:obraz |v\d)")  # where a finding was seen: the published image or a release tag, not a branch
 KINDS = ("nuget", "runtime", "image-os", "image-app")
@@ -82,6 +98,9 @@ def normalise(raw, place):
         ids = ["NOID-" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]]
     entry = {"component": component, "version": version, "severity": severity, "ids": ids, "fixed": fixed, "url": url,
              "kinds": [kind], "where": [place]}
+    threats = [t for t in THREATS if t in (raw.get("threats") or [])]
+    if threats:
+        entry["threats"] = threats
     if raw.get("unchecked") and not fixed:  # the advisory was not read: nobody knows whether there is a fix
         entry["unchecked"] = True
     return entry
@@ -124,6 +143,8 @@ def merge(entries):
             if same_component(entry, other) and entry["version"] == other["version"] and set(entry["ids"]) & set(other["ids"]):
                 for key in ("ids", "kinds", "where"):
                     other[key] = union(other[key], entry[key])
+                if entry.get("threats"):
+                    other["threats"] = union(other.get("threats") or [], entry["threats"])
                 other["fixed"] = other["fixed"] or entry["fixed"]
                 other["url"] = other["url"] or entry["url"]
                 other["severity"] = min(other["severity"], entry["severity"], key=SEVERITIES.index)
@@ -190,6 +211,56 @@ def enrich(finding, fetch):
     return result
 
 
+def threat_of(advisory):
+    """What an attacker can do, as a key of THREATS, or None. The impact in the CVSS vector decides first when only one thing is
+    hurt, then the words of the summary, then the CWE type, then the words of the description."""
+    severities = advisory.get("cvss_severities") or {}
+    vectors = [(source or {}).get("vector_string") for source in
+               (advisory.get("cvss"), severities.get("cvss_v3"), severities.get("cvss_v4"))]
+    impact = {}
+    for vector in vectors:
+        impact = dict(re.findall(r"/V?([CIA]):([A-Z])", vector or ""))
+        if len(impact) == 3:
+            break
+    hurt = "".join(k for k in "CIA" if impact.get(k, "N") != "N")
+    if hurt == "A":
+        return "stop"
+
+    def said(text):
+        return next((t for t, (_, words, _) in THREATS.items() if re.search(words, str(text or ""), re.IGNORECASE)), None)
+
+    types = {str(cwe.get("cwe_id", "")).upper().replace("CWE-", "") for cwe in advisory.get("cwes") or []}
+    typed = next((t for t, (_, _, numbers) in THREATS.items() if types & set(numbers.split())), None)
+    return said(advisory.get("summary")) or typed or {"C": "leak", "I": "change"}.get(hurt) or said(advisory.get("description"))
+
+
+def advisory_id(finding):
+    """The id to look a finding up by: the GHSA id, otherwise the CVE id."""
+    ids = [i for i in finding.get("ids") or [] if isinstance(i, str) and ID.match(i)]
+    return next((i for i in ids if GHSA.match(i)), None) or next((i for i in ids if i.upper().startswith("CVE-")), None)
+
+
+def describe(finding, fetch):
+    """A finding with what an attacker can do. The severity of a .NET release is only assumed by the check, so it comes from here
+    too. A failure never costs an alarm: the mail then says that there is no description."""
+    runtime = finding.get("kind") == "runtime"
+    result = dict(finding, severity="UNKNOWN") if runtime else dict(finding)
+    identifier = advisory_id(finding)
+    if identifier is None:
+        return result
+    try:
+        advisory = fetch(identifier)
+        threat = threat_of(advisory)
+        if threat:
+            result["threats"] = [threat]
+        if runtime:
+            severity = str(advisory.get("severity") or "").upper().replace("MODERATE", "MEDIUM")
+            result["severity"] = severity if severity in SEVERITIES else "UNKNOWN"
+    except Exception as error:  # noqa: BLE001
+        print("note: no description of %s: %s" % (identifier, error))
+    return result
+
+
 # --- the issue -----------------------------------------------------------------------------------------------------------------
 
 def shown_ids(ids):
@@ -199,19 +270,6 @@ def shown_ids(ids):
     if len(named) <= 5:
         return ", ".join(named)
     return "%s (razem %d)" % (", ".join(named[:5]), len(named))
-
-
-def effect(entry_list):
-    kinds = {kind for entry in entry_list for kind in entry["kinds"]}
-    image = bool(kinds & {"image-os", "image-app"})
-    texts = []
-    if "nuget" in kinds:
-        texts.append("projekt nie buduje się ze źródeł" + ("" if image else ", biblioteka może też być w obrazie"))
-    if "runtime" in kinds:
-        texts.append("obraz działa na .NET bez poprawki bezpieczeństwa")
-    if image:
-        texts.append("opublikowany obraz zawiera wadliwy pakiet")
-    return ", ".join(texts)
 
 
 def fix_key(text):
@@ -250,27 +308,38 @@ def gaps_word(count):
     return "luka" if count == 1 else "luki" if count % 10 in (2, 3, 4) and count % 100 not in (12, 13, 14) else "luk"
 
 
-def lead(group):
-    """`YamlDotNet 18.1.0 ma poważną lukę.` or `.NET 10.0.12 ma 84 luki, w tym poważne.`"""
-    count, words = vulnerabilities(group), WORDS[severity_of(group)]
+def tldr(group):
+    """What the vulnerability lets an attacker do, in one or two short sentences."""
+    name = "%s %s" % (group[0]["component"], group[0]["version"])
+    count = vulnerabilities(group)
+    threats = [t for t in THREATS if any(t in (e.get("threats") or []) for e in group)]
+    if not threats:
+        return ("Luka w %s." % name if count == 1 else "%d %s w %s." % (count, gaps_word(count), name)) + " Brak krótkiego opisu."
     if count == 1:
-        what = (words[1] + " lukę").strip()
-    else:
-        what = "%d %s" % (count, gaps_word(count)) + (", w tym " + words[2] if words[2] else "")
-    return "%s %s ma %s." % (group[0]["component"], group[0]["version"], what)
+        if threats[0] == "stop":
+            return "Spreparowane dane mogą wyłączyć aplikację, która używa %s." % name
+        return "Atakujący może %s w aplikacji, która używa %s." % (THREATS[threats[0]][0], name)
+    return "%d %s w %s. Atakujący może: %s." % (count, gaps_word(count), name, ", ".join(THREATS[t][0] for t in threats))
 
 
-def sources(group, run):
-    """The line with the ids and the links."""
-    links = list(dict.fromkeys(e["url"] for e in group if e["url"]))
-    shown = shown_ids(alarm_ids(group))
-    if len(links) == 1 and ID.match(shown):
-        parts = ["[%s](%s)" % (shown, links[0])]
+def details(group, run):
+    """The line with the links. Without a link of the finding, the link of the run."""
+    links = {}
+    for entry in group:
+        if entry["url"]:
+            links.setdefault(entry["url"], []).append(entry)
+    count = vulnerabilities(group)
+    if len(links) > 1:
+        shown = ["[%s](%s)" % (shown_ids(alarm_ids(entries)), url) for url, entries in list(links.items())[:5]]
+        rest = len(links) - len(shown)
+        return "Szczegóły: " + ", ".join(shown) + (" i %d %s" % (rest, others_word(rest)) if rest else "")
+    url = next(iter(links), None) or clean_url(run)
+    if count > 1:
+        label = "Szczegóły %d luk" % count
     else:
-        parts = [shown] + ["[opis%s](%s)" % ("" if len(links) == 1 else " %d" % (n + 1), url) for n, url in enumerate(links[:5])]
-    if clean_url(run):
-        parts.append("[przebieg](%s)" % run)
-    return " · ".join(parts)
+        known = shown_ids(alarm_ids(group))
+        label = "Szczegóły luki" + (" " + known if ID.match(known) else "")
+    return "[%s](%s)" % (label, url) if url else label
 
 
 def alarm_ids(group):
@@ -301,7 +370,7 @@ def title_of(findings):
     others = len(groups) - 1
     one = vulnerabilities(findings) == 1
     words = WORDS[severity_of(first)]
-    title = ("%s luka" % words[0] if one else "%s luki" % words[2]).strip().capitalize() + ": " + first[0]["component"]
+    title = ("%s luka" % words[0] if one else "%s luki" % words[1]).strip().capitalize() + ": " + first[0]["component"]
     if others:
         title += " i %d %s" % (others, others_word(others))
     return title
@@ -318,17 +387,16 @@ def state_comment(state):
 
 def body_of(state):
     """The mail of the owner. `security-watch` must stay in every text: the owner's mail filter lets those through to the inbox."""
-    several = vulnerabilities(state["findings"]) > 1
-    tail = ["<sub>security-watch dla @%s. Ręczne zamknięcie tego zgłoszenia wyłącza maile o %s.</sub>"
-            % (OWNER, "tych lukach" if several else "tej luce"), "", state_comment(state)]
+    tail = ["<sub>security-watch · @%s</sub>" % OWNER, "", state_comment(state)]
     blocks = []
     groups = components(state["findings"])
     for number, group in enumerate(groups):
         block = ["---", ""] if number else []
-        block += ["**%s** %s" % (lead(group), fix_note(group, state)), "",
-                  "**Gdzie:** " + ", ".join(dict.fromkeys(p for e in group for p in e["where"])),
-                  "**Skutek:** " + effect(group), "",
-                  sources(group, state.get("run")), ""]
+        severity = severity_of(group)
+        block += ["**TLDR:** " + tldr(group), "",
+                  "**Severity:** " + ("nieznane" if severity == "UNKNOWN" else severity), "",
+                  fix_note(group, state), "",
+                  details(group, state.get("run")), ""]
         if len("\n".join(blocks + block + tail)) > BODY_LIMIT:
             blocks += ["Pozostałych komponentów (%d) nie pokazano, są w przebiegu." % (len(groups) - len(blocks)), ""]
             break
@@ -407,6 +475,8 @@ def plan(places, complete, mode, issues, run_url="", tag=""):
                     if not target.get("fixed") and entry["fixed"]:
                         target["fixed"] = entry["fixed"]
                         record["news"].append((target["component"], entry["fixed"], target["ids"]))
+                    if entry.get("threats") and not target.get("threats"):
+                        target["threats"] = entry["threats"]
                     if target.get("fixed") or not entry.get("unchecked"):
                         target.pop("unchecked", None)
 
@@ -481,8 +551,35 @@ def gh(arguments, text=None):
     return done.stdout
 
 
-def fetch_advisory(ghsa):
-    return json.loads(gh(["api", "advisories/" + ghsa]))
+def fetch_advisory(identifier):
+    """The advisory with this GHSA id, or the best one with this CVE id: not withdrawn, and reviewed by GitHub if there is one."""
+    if GHSA.match(identifier):
+        return json.loads(gh(["api", "advisories/" + identifier]))
+    found = [a for a in json.loads(gh(["api", "advisories?cve_id=" + identifier])) if not a.get("withdrawn_at")]
+    if not found:
+        raise LookupError("no advisory")
+    return min(found, key=lambda a: a.get("type") != "reviewed")
+
+
+def fetcher(findings):
+    """`fetch` over the advisories of these findings, read at the same time and once each. It raises for one that was not read."""
+    def read(identifier):
+        try:
+            return fetch_advisory(identifier)
+        except Exception as error:  # noqa: BLE001
+            return error
+
+    wanted = list(dict.fromkeys(i for i in map(advisory_id, findings) if i))[:LOOKUPS]
+    with ThreadPoolExecutor(8) as pool:
+        known = dict(zip(wanted, pool.map(read, wanted)))
+
+    def fetch(identifier):
+        advisory = known.get(identifier, LookupError("not read in this run"))
+        if isinstance(advisory, Exception):
+            raise advisory
+        return advisory
+
+    return fetch
 
 
 def list_issues(repo):
@@ -545,9 +642,11 @@ def self_test():
     first = run_plan([raw([ghsa])])
     expect("new finding opens one", types(first), ["create"])
     expect("title", first[0]["title"], "Poważna luka: YamlDotNet")
-    for text in ("security-watch", "@MckCieply", "[%s](%s)" % (ghsa, url), "**YamlDotNet 18.1.0 ma poważną lukę.** Poprawki jeszcze nie ma",
-                 "**Gdzie:** main\n", "projekt nie buduje się ze źródeł, biblioteka może też być w obrazie"):
-        expect("body has " + text, text in first[0]["body"], True)
+    told = run_plan([dict(raw([ghsa, cve], fixed="18.1.2"), threats=["stop"])])
+    expect("the whole mail", told[0]["body"].split("<!--")[0],
+           "**TLDR:** Spreparowane dane mogą wyłączyć aplikację, która używa YamlDotNet 18.1.0.\n\n**Severity:** HIGH\n\n"
+           "Poprawka (18.1.2) jest już przygotowywana.\n\n[Szczegóły luki %s](%s)\n\n<sub>security-watch · @MckCieply</sub>\n\n"
+           % (cve, url))
     expect("one mention", first[0]["body"].count("@MckCieply"), 1)
     opened = issue(first[0]["body"])
     expect("same again does nothing", run_plan([raw([ghsa])], [opened]), [])
@@ -563,7 +662,7 @@ def self_test():
     expect("two dozen give one issue", (types(many), len(state_in(many[0])["findings"])), (["create"], 24))
     expect("many in the title", many[0]["title"].endswith(" i 23 inne"), True)
     one = run_plan([raw(dozens, component=".NET", kind="runtime", fixed="10.0.17", version="10.0.16")])
-    expect("first five and the count", "\n%s (razem 24) · [opis](" % ", ".join(dozens[:5]) in one[0]["body"], True)
+    expect("one link for a release", "\n[Szczegóły 24 luk](%s)\n" % url in one[0]["body"], True)
 
     next_to = run_plan([raw([ghsa]), raw([cve2], component="Other")], [opened])
     expect("new id next to a covered one", [(types(next_to)), [e["ids"] for e in state_in(next_to[0])["findings"]]],
@@ -620,7 +719,7 @@ def self_test():
         raise ToolError("rate limit")
 
     worse = dict(raw([cve2], link=url), severity="MEDIUM")
-    expect("one effect per component", run_plan([raw([ghsa]), worse])[0]["body"].count("nie buduje się"), 1)
+    expect("one block per component", run_plan([raw([ghsa]), worse])[0]["body"].count("TLDR"), 1)
     failed = run_plan([enrich(raw([ghsa]), broken)])
     expect("failed enrichment still alarms", (types(failed), state_in(failed[0])["findings"][0]["fixed"]), (["create"], None))
 
@@ -665,7 +764,7 @@ def self_test():
     expect("a shared CVE does not silence a release", (types(rest), [e["ids"] for a in rest for e in state_in(a)["findings"]]),
            (["create"], [[three[1]], [three[2]]]))
     block = run_plan([net(three)])[0]["body"]
-    expect("one block for the release", (block.count("**.NET"), "\n%s · " % ", ".join(three) in block), (1, True))
+    expect("one block for the release", (block.count("TLDR"), "3 luki w .NET 10.0.12." in block), (1, True))
     bare = run_plan([net([])])
     expect("a release without ids is one entry", len(state_in(bare[0])["findings"]), 1)
 
@@ -718,7 +817,7 @@ def self_test():
 
     def note(places, fixed="18.1.2", **state):
         built = plan([(p, [raw([ghsa], fixed=fixed)]) for p in places], True, "full", [])[0]
-        return body_of(dict(state_in(built), **state)).split("** ", 1)[1].split("\n", 1)[0]
+        return body_of(dict(state_in(built), **state)).split("\n\n")[2]
 
     def tried(result, pr=None, ids=(ghsa,), attempts=1):
         return {"0123456789abcdef": {"result": result, "attempts": attempts, "pr": pr, "ids": list(ids)}}
@@ -737,14 +836,44 @@ def self_test():
     expect("resolved", note(["main"], resolved=True), "Zgłoszenie zakończone.")
     several = run_plan([raw([ghsa], fixed="18.1.2"), raw([cve2])])[0]
     expect("a fix for a part", "Poprawka (18.1.2) jest, ale tylko dla części luk." in several["body"], True)
-    expect("two in one component", (several["title"], "**YamlDotNet 18.1.0 ma 2 luki, w tym poważne.**" in several["body"]),
+    expect("two in one component", (several["title"], "2 luki w YamlDotNet 18.1.0. Brak krótkiego opisu." in several["body"]),
            ("Poważne luki: YamlDotNet", True))
     expect("counted", [gaps_word(n) for n in (1, 2, 5, 12, 22, 84)], ["luka", "luki", "luk", "luk", "luki", "luki"])
     nothing = run_plan([dict(raw([ghsa]), severity="UNKNOWN")])[0]
-    expect("unknown severity", (nothing["title"], "YamlDotNet 18.1.0 ma lukę." in nothing["body"]), ("Luka: YamlDotNet", True))
-    expect("last line, one", "Ręczne zamknięcie tego zgłoszenia wyłącza maile o tej luce." in single, True)
-    expect("last line, two", "Ręczne zamknięcie tego zgłoszenia wyłącza maile o tych lukach." in double, True)
-    expect("run link", "[przebieg](https://github.com/o/r/actions/runs/1)" in single, True)
+    expect("unknown severity", (nothing["title"], "**Severity:** nieznane\n" in nothing["body"]), ("Luka: YamlDotNet", True))
+
+    def bug(vector="", cwe="", summary="", description=""):
+        return threat_of({"cvss": {"vector_string": vector}, "cwes": [{"cwe_id": cwe}], "summary": summary, "description": description})
+
+    v3 = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:%s/I:%s/A:%s"
+    expect("only the availability", bug(v3 % ("N", "N", "H"), "CWE-416", "Remote Code Execution"), "stop")
+    expect("the summary before the type", bug(v3 % ("H", "H", "N"), "CWE-416", "Security Feature Bypass"), "bypass")
+    expect("the type", bug(v3 % ("H", "H", "H"), "CWE-94"), "code")
+    expect("only the confidentiality", bug(v3 % ("H", "N", "N")), "leak")
+    expect("version 4 of the vector", threat_of({"cvss": {"vector_string": None}, "cvss_severities": {"cvss_v4": {
+        "vector_string": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N"}}}), "stop")
+    expect("the description last", bug(v3 % ("H", "H", "H"), "CWE-1", "x", "resulting in a privilege escalation"), "rights")
+    expect("a vague type leaves it to the description", bug(v3 % ("H", "H", "H"), "CWE-184", "x", "resulting in a privilege escalation"),
+           "rights")
+    expect("nothing known", (bug(), threat_of({})), (None, None))
+    repeated = [n for _, _, numbers in THREATS.values() for n in numbers.split()]
+    expect("a type means one thing", len(repeated), len(set(repeated)))
+
+    release = [describe(f, lambda i: {"severity": "medium" if i == three[0] else "critical", "summary": "Denial of Service"
+                                      if i == three[0] else "Remote Code Execution"}) for f in split(net(three[:2]))]
+    mixed = run_plan(release)[0]
+    expect("a release by its advisories", (mixed["title"], mixed["body"].split("\n\n")[:2]),
+           ("Krytyczne luki: .NET", ["**TLDR:** 2 luki w .NET 10.0.12. Atakujący może: uruchomić własny kod, wyłączyć aplikację.",
+                                     "**Severity:** CRITICAL"]))
+    expect("an assumed severity is not shown", describe(net(three[:1]), broken)["severity"], "UNKNOWN")
+    expect("a severity from the check stays", describe(raw([ghsa]), broken)["severity"], "HIGH")
+    later = run_plan([dict(raw([ghsa]), threats=["leak"])], [opened])
+    expect("a description that comes later is silent", (types(later), "odczytać cudze dane" in later[0]["body"]), (["edit"], True))
+    apart = run_plan([raw([ghsa]), raw([cve2], link="https://e.com/2")])[0]["body"]
+    expect("links of several", "\nSzczegóły: [%s](%s), [%s](https://e.com/2)\n" % (ghsa, url, cve2) in apart, True)
+    expect("the run when there is no link", "[Szczegóły luki %s](https://github.com/o/r/actions/runs/1)" % ghsa
+           in run_plan([raw([ghsa], link=None)])[0]["body"], True)
+    expect("an unknown threat is dropped", "threats" in normalise(dict(raw([ghsa]), threats=["@evil"]), "main"), False)
 
     for failure in failures:
         print("FAIL " + failure)
@@ -769,14 +898,9 @@ def main(argv):
         tag = os.environ.get("TAG", "")
         mode = "full" if os.environ.get("ALARM_MODE") == "full" else "open-only"
         places, missing = collect(read_reports(argv[0]), refs, tag, mode)
-        cache = {}
-
-        def fetch(ghsa):
-            if ghsa not in cache:
-                cache[ghsa] = fetch_advisory(ghsa)
-            return cache[ghsa]
-
-        places = [(place, [enrich(f, fetch) for f in findings]) for place, findings in places]
+        places = [(place, [part for f in findings for part in split(f)]) for place, findings in places]
+        fetch = fetcher([f for _, findings in places for f in findings])
+        places = [(place, [describe(enrich(f, fetch), fetch) for f in findings]) for place, findings in places]
         actions = plan(places, not missing, mode, list_issues(repo), os.environ.get("RUN_URL", ""), tag)
         for action in actions:
             if dry:
