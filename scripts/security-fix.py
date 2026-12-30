@@ -408,13 +408,13 @@ def listed(label, lines):
 
 def footer():
     """`security-watch` must be in every text: the owner's mail filter lets those through to the inbox."""
-    return "<sub>security-watch dla @%s</sub>" % alarm.OWNER
+    return "<sub>security-watch · @%s</sub>" % alarm.OWNER
 
 
 def pr_body(plan, run_url):
     numbers = ", ".join("#%d" % n for n in [plan["issue"]] + plan["others"])
     return "\n".join([
-        "**Testy przeszły, poprawka czeka na merge.** Potem potrzebne jest nowe wydanie.", "",
+        "**TLDR:** Testy przeszły, poprawka czeka na merge. Potem potrzebne jest nowe wydanie.", "",
         listed("Zmiana", change_lines(plan)), "",
         "**Usuwa:** " + alarm.shown_ids(plan["ids"]),
         "**Zgłoszenie:** %s, zamknie się samo po wydaniu" % numbers, "",
@@ -424,7 +424,7 @@ def pr_body(plan, run_url):
 
 def failed_comment(plan, stage, run_url):
     return "\n".join([
-        "**Automatyczna poprawka się nie udała, trzeba ją zrobić ręcznie.**", "",
+        "**TLDR:** Automatyczna poprawka się nie udała, trzeba ją zrobić ręcznie.", "",
         listed("Próba", change_lines(plan)), "",
         "**Zatrzymała się na etapie:** " + STAGES.get(stage, "nieznany"), "",
         "[przebieg](%s)" % run_url, "",
@@ -434,7 +434,7 @@ def failed_comment(plan, stage, run_url):
 def branch_comment(plan, repo, run_url):
     link = "https://github.com/%s/compare/%s...%s?expand=1" % (repo, plan["base"], branch_of(plan))
     return "\n".join([
-        "**Testy przeszły, poprawka jest gotowa.** GitHub nie pozwolił automatowi otworzyć pull requesta: [otwórz go tutaj](%s)." % link,
+        "**TLDR:** Testy przeszły, poprawka jest gotowa. GitHub nie pozwolił automatowi otworzyć pull requesta: [otwórz go tutaj](%s)." % link,
         "",
         listed("Zmiana", change_lines(plan)), "",
         "**Usuwa:** " + alarm.shown_ids(plan["ids"]), "",
@@ -1015,12 +1015,12 @@ def self_test():
     expect("title of more", pr_title(together), "Poprawka gotowa: Microsoft.A 10.0.16 i 2 inne")
     expect("title of images", pr_title(moved), "Poprawka gotowa: obraz bazowy .NET")
     expect("body", pr_body(direct, run_url),
-           "**Testy przeszły, poprawka czeka na merge.** Potem potrzebne jest nowe wydanie.\n\n"
+           "**TLDR:** Testy przeszły, poprawka czeka na merge. Potem potrzebne jest nowe wydanie.\n\n"
            "**Zmiana:** YamlDotNet 18.1.0 na 18.1.2\n\n**Usuwa:** %s\n**Zgłoszenie:** #7, zamknie się samo po wydaniu\n\n"
-           "[przebieg testów](%s)\n\n<sub>security-watch dla @MckCieply</sub>\n" % (cve[0], run_url))
+           "[przebieg testów](%s)\n\n<sub>security-watch · @MckCieply</sub>\n" % (cve[0], run_url))
     expect("failed comment", failed_comment(direct, "tests", run_url),
-           "**Automatyczna poprawka się nie udała, trzeba ją zrobić ręcznie.**\n\n**Próba:** YamlDotNet 18.1.0 na 18.1.2\n\n"
-           "**Zatrzymała się na etapie:** testy\n\n[przebieg](%s)\n\n<sub>security-watch dla @MckCieply</sub>\n" % run_url)
+           "**TLDR:** Automatyczna poprawka się nie udała, trzeba ją zrobić ręcznie.\n\n**Próba:** YamlDotNet 18.1.0 na 18.1.2\n\n"
+           "**Zatrzymała się na etapie:** testy\n\n[przebieg](%s)\n\n<sub>security-watch · @MckCieply</sub>\n" % run_url)
     expect("compare link", "https://github.com/o/r/compare/main...security-watch/%s?expand=1" % key
            in branch_comment(direct, "o/r", run_url), True)
     expect("commit", commit_message(direct), "fix(deps): YamlDotNet 18.1.2 (%s)" % cve[0])
@@ -1031,7 +1031,7 @@ def self_test():
         texts = [pr_title(plan), pr_body(plan, run_url), commit_message(plan), failed_comment(plan, "tests", run_url),
                  branch_comment(plan, "o/r", run_url)]
         expect("no closing keyword, " + name, [t for t in texts if closing.search(t)], [])
-        expect("the mail filter word, " + name, all("security-watch dla" in t for t in [texts[1], texts[3], texts[4]]), True)
+        expect("the mail filter word, " + name, all("security-watch · @" in t for t in [texts[1], texts[3], texts[4]]), True)
         expect("commit without trailer, " + name, "\n" in texts[2], False)
 
     expect("tests passed", verdict("success", "checks", "passed"), ("pass", None))
