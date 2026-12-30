@@ -2,8 +2,13 @@
 # GitHub's dependency graph shows the NuGet packages without versions (central package management), and the .NET runtime inside
 # the Docker image is not a NuGet package at all. So three checks run every 2 hours: the NuGet packages (direct and transitive),
 # the runtime of the pinned base image against Microsoft's release metadata, and a Trivy scan of the published image.
-# A FAILED RUN IS THE ALARM: GitHub mails the owner when a scheduled run fails. It gates no merge (docs/operations/security-watch.md).
-# By hand: gh workflow run security-watch.yml -f ref=v0.6.0 (checks only that ref; the image scan is skipped).
+# THE ALARM IS AN ISSUE: the job `alarm` opens one for new findings (label security-watch) and closes it when they are gone. A failed
+# run means only that a check, the alarm or the fix itself broke (a tool or the network). It gates no merge
+# (docs/operations/security-watch.md).
+# THE AUTOMATIC FIX: after `alarm`, the jobs `fix-plan`, `fix-test` and `fix-pr` open a pull request with the patched versions when
+# there are any. The owner merges and releases.
+# By hand: gh workflow run security-watch.yml -f ref=v0.6.0 (checks only that ref, the image scan is skipped, a finding fails the run
+# and no issue is touched; with -f alarm=true it opens an issue for new findings and closes none).
 name: security-watch
 
 on:
@@ -15,9 +20,19 @@ on:
         description: 'Tag, branch or commit to check instead of main and the latest release (the image scan is skipped)'
         required: false
         type: string
+      alarm:
+        description: 'With ref: open an issue for new findings instead of failing the run (nothing is closed)'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
+
+# Two runs at once could open the same issue twice.
+concurrency:
+  group: security-watch
+  cancel-in-progress: false
 
 jobs:
   refs:
@@ -67,9 +82,10 @@ jobs:
       - name: NuGet packages of ${{ matrix.ref }}
         env:
           REF: ${{ matrix.ref }}
+          FINDINGS_FAIL: ${{ inputs.ref != '' && !inputs.alarm }}
         run: |
           set +e
-          python3 scripts/security-watch.py nuget target | tee findings.txt
+          python3 scripts/security-watch.py nuget target --json findings.json | tee findings.txt
           status=${PIPESTATUS[0]}
           {
             echo "### NuGet packages of \`$REF\` (exit $status)"
@@ -77,7 +93,19 @@ jobs:
             cat findings.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          # 0 and 1 are results (the job `alarm` reads them), anything else is a broken check. By hand with `ref` and without
+          # `alarm`, a finding fails the run.
+          if [ "$status" = 1 ] && [ "$FINDINGS_FAIL" != true ]; then status=0; fi
           exit "$status"
+      - name: Keep the findings
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: findings-nuget-${{ strategy.job-index }}
+          path: findings.json
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
 
   runtime:
     needs: refs
@@ -102,9 +130,10 @@ jobs:
       - name: .NET runtime of the base image at ${{ matrix.ref }}
         env:
           REF: ${{ matrix.ref }}
+          FINDINGS_FAIL: ${{ inputs.ref != '' && !inputs.alarm }}
         run: |
           set +e
-          python3 scripts/security-watch.py runtime target | tee findings.txt
+          python3 scripts/security-watch.py runtime target --json findings.json | tee findings.txt
           status=${PIPESTATUS[0]}
           {
             echo "### .NET runtime of the base image at \`$REF\` (exit $status)"
@@ -112,7 +141,19 @@ jobs:
             cat findings.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          # 0 and 1 are results (the job `alarm` reads them), anything else is a broken check. By hand with `ref` and without
+          # `alarm`, a finding fails the run.
+          if [ "$status" = 1 ] && [ "$FINDINGS_FAIL" != true ]; then status=0; fi
           exit "$status"
+      - name: Keep the findings
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: findings-runtime-${{ strategy.job-index }}
+          path: findings.json
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
 
   image:
     needs: refs
@@ -123,13 +164,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Self-test
+        run: python3 scripts/security-watch.py --self-test
       - name: Trivy scan of the published image of ${{ needs.refs.outputs.tag }}
         env:
           TAG: ${{ needs.refs.outputs.tag }}
+          REF: ${{ needs.refs.outputs.tag }}
         run: |
           set +e
           image="ghcr.io/mckcieply/auth-core:${TAG#v}"
-          docker run --rm -v "$PWD:/work:ro" aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress --ignorefile /work/.trivyignore.yaml "$image" | tee findings.txt
+          docker run --rm -v "$PWD:/work:ro" aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image --severity HIGH,CRITICAL --ignore-unfixed --format json --no-progress --ignorefile /work/.trivyignore.yaml "$image" > trivy.json
+          # Without --exit-code, Trivy exits non-zero only for its own errors: no report, and the next command says error.
+          trivy=$?
+          if [ "$trivy" != 0 ]; then echo "trivy exited $trivy"; rm -f trivy.json; fi
+          python3 scripts/security-watch.py image trivy.json --json findings.json | tee findings.txt
           status=${PIPESTATUS[0]}
           {
             echo "### Trivy scan of \`$image\` (exit $status)"
@@ -137,4 +185,153 @@ jobs:
             cat findings.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          # 0 and 1 are results (the job `alarm` reads them), anything else is a broken check.
+          if [ "$status" = 1 ]; then status=0; fi
           exit "$status"
+      - name: Keep the findings
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: findings-image
+          path: findings.json
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
+
+  alarm:
+    needs: [refs, nuget, runtime, image]
+    if: ${{ !cancelled() && (inputs.ref == '' || inputs.alarm) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    steps:
+      # The workflow's own commit only, never the checked ref: this job can write issues.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Self-test
+        run: python3 scripts/security-alarm.py --self-test
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: findings-*
+          path: results
+      - name: Open, update and close the issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REFS: ${{ needs.refs.outputs.refs }}
+          TAG: ${{ needs.refs.outputs.tag }}
+          ALARM_MODE: ${{ inputs.ref == '' && 'full' || 'open-only' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 scripts/security-alarm.py results
+
+  # The automatic fix (docs/operations/security-watch.md). This job decides what to change and resolves every value; it runs no code
+  # from packages. An empty plan skips the other two.
+  fix-plan:
+    needs: [refs, alarm]
+    if: ${{ !cancelled() && needs.alarm.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read
+      actions: read
+      pull-requests: read
+    outputs:
+      base: ${{ steps.base.outputs.base }}
+      plan: ${{ steps.plan.outputs.plan }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Self-test
+        run: python3 scripts/security-fix.py --self-test
+      - name: The branch to fix
+        id: base
+        env:
+          INPUT_REF: ${{ inputs.ref }}
+          INPUT_ALARM: ${{ inputs.alarm }}
+        run: python3 scripts/security-fix.py base
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ steps.base.outputs.base != '' }}
+        with:
+          ref: refs/heads/${{ steps.base.outputs.base }}
+          path: target
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ steps.base.outputs.base != '' }}
+        with:
+          pattern: findings-*
+          path: results
+      - name: Plan
+        id: plan
+        if: ${{ steps.base.outputs.base != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ steps.base.outputs.base }}
+        run: python3 scripts/security-fix.py plan results target
+
+  # New library code runs here, so this job can write nothing, and nothing it makes is used later: only its result and the two
+  # words `stage` and `outcome`, which the next job compares with a fixed list.
+  fix-test:
+    needs: fix-plan
+    if: ${{ !cancelled() && needs.fix-plan.result == 'success' && needs.fix-plan.outputs.plan != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    outputs:
+      stage: ${{ steps.test.outputs.stage }}
+      outcome: ${{ steps.test.outputs.outcome }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/${{ needs.fix-plan.outputs.base }}
+          path: target
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: target/global.json
+      - name: Self-test
+        run: python3 scripts/security-fix.py --self-test
+      - name: Apply, build and test
+        id: test
+        env:
+          PLAN: ${{ needs.fix-plan.outputs.plan }}
+        run: python3 scripts/security-fix.py test target
+
+  # The only job that can write the repository. It applies the same plan itself and never builds or runs anything of the base.
+  fix-pr:
+    needs: [fix-plan, fix-test]
+    if: ${{ !cancelled() && needs.fix-plan.result == 'success' && needs.fix-plan.outputs.plan != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/${{ needs.fix-plan.outputs.base }}
+          path: target
+          persist-credentials: false
+      - name: Self-test
+        run: python3 scripts/security-fix.py --self-test
+      - name: Open the pull request, or say why there is none
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAN: ${{ needs.fix-plan.outputs.plan }}
+          TEST_RESULT: ${{ needs.fix-test.result }}
+          TEST_STAGE: ${{ needs.fix-test.outputs.stage }}
+          TEST_OUTCOME: ${{ needs.fix-test.outputs.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 scripts/security-fix.py pr target
