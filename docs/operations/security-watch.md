@@ -17,7 +17,7 @@ The alarm is a GitHub issue with the label `security-watch`, written in Polish f
 
 Findings are matched by id, so the same CVE seen by two checks does not alarm twice. Each CVE of a .NET release counts on its own, so one CVE that is already known does not silence the others. Only issues with the label that `github-actions[bot]` wrote are read; the state is in a hidden comment of the issue body, so do not edit it.
 
-- **Resolve.** When a run in which every check gave a result finds none of the ids of an issue any more, the workflow comments on it and closes it. The comment says "fixed", except for an issue whose findings were seen only in the image: they may be gone because they are accepted, and the comment says so. If the same id comes back later, it alarms again.
+- **Resolve.** When a run in which every check gave a result finds none of the ids of an issue any more, the workflow changes its title and closes it. GitHub sends one mail about the closing, without a text of ours, so the title says "fixed" and a comment, which would be a second mail, is not written. An issue whose findings were seen only in the image says "end of the alarm" instead: they may be gone because they are accepted. The issue itself has the full sentence. If the same id comes back later, it alarms again.
 - **Mute.** Closing the issue by hand while the finding is still there mutes its ids: no new mail for them. When they are gone, the issue is marked resolved without a mail.
 - **A red run** means only that a check, the `alarm` job or the automatic fix itself broke (a tool or the network, exit status 2). A fix that does not pass its tests is not a red run: the comment on the issue says so. Such a run can still open an issue for what the other checks found, but it resolves nothing. A network error clears itself on the next run.
 
@@ -50,7 +50,7 @@ When a vulnerability on `main` has a patched version, the workflow prepares the 
 
 ## Accepting a finding for a limited time
 
-When a finding has no fix yet (for example the base image is not rebuilt), there is nothing to do but to know about it. One issue says so once, and closing it mutes it for good. To accept a finding for a limited time instead, add it to [`.trivyignore.yaml`](../../.trivyignore.yaml) with a `statement` that says why it is safe and an `expired_at` date, one week ahead at most. The image scan reads that file. An accepted finding that only the image scan sees counts as gone, so its issue is closed with a comment that says it is fixed or accepted for a time. On the `expired_at` date the entry stops working, a new issue is opened, and the finding must be fixed or accepted again on purpose. This covers the Trivy scan only; the NuGet and runtime checks have no such file.
+When a finding has no fix yet (for example the base image is not rebuilt), there is nothing to do but to know about it. One issue says so once, and closing it mutes it for good. To accept a finding for a limited time instead, add it to [`.trivyignore.yaml`](../../.trivyignore.yaml) with a `statement` that says why it is safe and an `expired_at` date, one week ahead at most. The image scan reads that file. An accepted finding that only the image scan sees counts as gone, so its issue is closed and says that it is fixed or accepted for a time. On the `expired_at` date the entry stops working, a new issue is opened, and the finding must be fixed or accepted again on purpose. This covers the Trivy scan only; the NuGet and runtime checks have no such file.
 
 ## Run it by hand
 
