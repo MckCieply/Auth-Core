@@ -1,7 +1,20 @@
 # Changelog
 
 All notable changes to Auth-Core. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are those of the tags
-(`v0.6.2` for the service and its image; `python-v0.2.0` for the Python package in `clients/python/`).
+(`v0.6.3` for the service and its image; `python-v0.2.0` for the Python package in `clients/python/`).
+
+## 0.6.3 - 2026-12-30
+
+A patch release of `0.6.2`: YamlDotNet 18.1.2, on the same .NET 10.0.16 and the same base images. Moving to `0.6.3` is a change
+of the image tag.
+
+### Security
+
+- CVE-2026-142212 (GHSA-r5w3-c3gf-w53h), a high-severity unbounded recursion in YamlDotNet 18.1.0 (fixed in 18.1.2), in
+  `GetHashCode` of the YAML node classes that `YamlStream.Load` builds. Every image up to `0.6.2` ships the affected library, but
+  Auth-Core does not use the affected part: it reads only the operator's manifest, without `YamlStream`. NuGet audit reports the
+  advisory and the build treats warnings as errors, so `0.6.2` and earlier no longer restore from source; `0.6.3` does. The
+  [security watch](docs/operations/security-watch.md) found it.
 
 ## 0.6.2 - 2026-12-18
 

@@ -1,4 +1,5 @@
 {
+  "0.6.3": "Ein Patch: derselbe Code mit der YAML-Bibliothek YamlDotNet 18.1.2, in der ein schwerwiegender Fehler behoben ist; damit lässt sich Auth-Core wieder aus dem Quellcode bauen. Auth-Core nutzt den betroffenen Teil der Bibliothek nicht, laufende Server waren also nicht gefährdet.",
   "0.6.2": "Ein Patch: derselbe Code auf neu gebauten Basis-Images mit .NET 10.0.16, die einen schwerwiegenden Fehler in der Systembibliothek glibc beheben, der jedes frühere Image betrifft.",
   "0.6.1": "Ein Patch: derselbe Code auf dem gepatchten .NET 10.0.16, das drei Denial-of-Service-Fehler in .NET und ASP.NET Core behebt, die jedes frühere Image betreffen.",
   "0.6.0": "Schaltet eine App API-Schlüssel ein, können Admins die Schlüssel ihres Unternehmens auf einer Seite selbst ausstellen, auflisten und widerrufen, ohne den Betreiber. Kein Schlüssel darf mehr als sein Aussteller. Zum Ausstellen braucht es eine Anmeldung oder Bestätigung, je höchstens fünf Minuten alt.",

@@ -12,6 +12,7 @@ project's text; a lesson about a product goes to that project's own lessons file
 - 2026-12-04 (auth-core-site): The users of an app are "użytkownicy"; where a text sets people against programs, "ludzie" is right. Why: the owner approved "ludzi" next to keys for programs, after an earlier lesson had banned it.
 - 2026-12-06 (auth-core-site): A limit that covers two nouns joined by "lub" goes after both as a phrase that agrees with both ("nie starsze niż …"), not as a trailing prepositional phrase. Why: the reviewer read a time limit as covering only the second noun.
 - 2026-12-15 (auth-core-site): Something that affects every item of a set reads more naturally with "wszystkich" and a plural noun than with "każdego" and a singular one. Why: the reviewer marked "każdego" in a sentence about earlier releases.
+- 2026-12-30 (auth-core-site): A relative pronoun after two nouns of the same gender ("której") must have one clear noun; use an adjective instead when it does not. Why: the reviewer could not tell which noun it meant.
 
 ## de
 
@@ -22,6 +23,7 @@ project's text; a lesson about a product goes to that project's own lessons file
 - 2026-12-04 (auth-core-site): A feature that is off is "ausgeschaltet"; "ist aus" is colloquial. Why: the reviewer marked it in a version summary.
 - 2026-12-06 (auth-core-site): "jeweils" spreads a qualifier over coordinated nouns; without it a trailing phrase reads as covering only the last one. Why: the reviewer read a time limit as covering only "Bestätigung".
 - 2026-12-06 (auth-core-site): A short sentence starting "Nötig ist" must say what it is needed for ("zum Ausstellen …"). Why: the re-reviewer could not tell what a sign-in was needed for.
+- 2026-12-30 (auth-core-site): Do not name the same noun twice in one relative clause ("die … darin"); write "in der …" once. Why: the reviewer read it as doubled.
 
 ## fr
 
@@ -35,6 +37,7 @@ project's text; a lesson about a product goes to that project's own lessons file
 - 2026-12-06 (auth-core-site): A time limit after "X ou Y" attaches to the nearest noun, and "toutes deux" reads as both being required; a plural adjective ("récentes") covers either one. Why: two review rounds read the limit first as covering only the confirmation, then as requiring both.
 - 2026-12-06 (auth-core-site): "Admins" is clipped jargon; write "administrateurs". Why: the reviewer marked it as a must-fix next to the plain register of the neighbouring entries.
 - 2026-12-15 (auth-core-site): A defect that affects something is "touche", not "présent dans", when the defect sits elsewhere. Why: the reviewer read "présentes" as placing the flaws inside the images.
+- 2026-12-30 (auth-core-site): Put U+202F before a colon, never a plain space, in catalog strings too. Why: the reviewer found plain spaces in two releases in a row.
 
 ## es
 
@@ -43,6 +46,7 @@ project's text; a lesson about a product goes to that project's own lessons file
 - 2026-12-06 (auth-core-site): A limit after "X o Y" is best given as a plural participle ("hechos en …"); "ambos" after "o" reads as both being required. Why: two review rounds read the limit first as covering only "confirmación", then as requiring both.
 - 2026-12-06 (auth-core-site): "su" plus a role ("su administrador") reads as whoever holds that role in general; name the person by what they do ("el administrador que la crea"). Why: a must-fix that changed whose permissions limit a key.
 - 2026-12-15 (auth-core-site): Where a bug sits takes "en", not "de"; "de" reads as the owner of the thing named before it. Why: the reviewer found an ambiguous "de" after "denegación de servicio".
+- 2026-12-30 (auth-core-site): Do not point twice at the same noun in one relative clause ("que … en ella"). Why: the reviewer read it as doubled.
 
 ## uk
 
